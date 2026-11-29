@@ -67,7 +67,7 @@ class _Courses extends EnglishCourseRepository {
 
 void main() {
   late _Courses courses;
-  late NarrationSynth synth;
+  late NarrationCloud synth;
   late TtsService tts;
   late MemoryNarrationCache cache;
   var played = 0;
@@ -75,13 +75,13 @@ void main() {
     await setUpHiveForTesting();
     await unlockParentForTesting();
     courses = _Courses();
-    synth = NarrationSynth();
+    synth = NarrationCloud();
     cache = MemoryNarrationCache();
     played = 0;
     tts = TtsService(
-      NarrationSettings(),
+      NarrationSettings()..enabled = true,
       flutterTts: NarrationEngine(),
-      fileSynthesizer: synth,
+      cloudClient: synth.client,
       narrationPlayerFactory: () {
         played++;
         return RecordingNarrationPlayer()..automatic = true;
@@ -96,9 +96,7 @@ void main() {
   List<Override> overrides({MockClient? client}) => [
     textbookListProvider.overrideWith((ref) => [englishBook()]),
     englishCourseRepositoryProvider.overrideWithValue(courses),
-    englishVoiceProvider.overrideWith(
-      (ref) => {'locale': 'en-US', 'name': 'test'},
-    ),
+    englishVoiceProvider.overrideWith((ref) => englishTestVoice),
     englishAudioProvider.overrideWith(
       (ref, key) => EnglishAudio(
         bookId: key.$1,

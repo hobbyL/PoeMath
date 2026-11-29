@@ -1,9 +1,9 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:poemath/core/services/english_course_generation_service.dart';
 import 'package:poemath/core/services/textbook_pdf_source.dart';
+import 'package:poemath/core/services/tts/tts_models.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/english_course.dart';
@@ -144,40 +144,36 @@ final englishProgressProvider = Provider.autoDispose
               .firstOrNull;
     });
 
-String get englishVoiceSettingKey => ProfileScope.key('english_voice_v1');
-String englishVoiceKey(Map<String, String> voice) =>
-    '${voice['locale']}|${voice['name']}';
-final englishVoicesProvider =
-    FutureProvider.autoDispose<List<Map<String, String>>>(
-      (ref) => ref.watch(ttsServiceProvider).getVoices(language: 'en'),
-    );
-final englishVoiceProvider = Provider<Map<String, String>?>((ref) {
+// 云端偏好单独存储，旧系统音色不能成为云端请求参数。
+String get englishVoiceSettingKey => ProfileScope.key('english_cloud_voice_v1');
+String englishVoiceKey(WorkerTtsVoice voice) =>
+    'cloud|${voice.locale}|${voice.shortName}';
+
+final _englishTtsEndpointProvider = Provider<String>((ref) {
+  ref.watch(_englishSettingsChanges);
+  return ref.watch(settingsRepositoryProvider).ttsCloudBaseUrl;
+});
+final englishVoicesProvider = FutureProvider.autoDispose<List<WorkerTtsVoice>>((
+  ref,
+) async {
+  ref.watch(_englishTtsEndpointProvider);
+  final voices = await ref
+      .watch(ttsServiceProvider)
+      .listCloudVoices(locale: 'en');
+  return voices
+      .where(
+        (voice) =>
+            voice.locale.split(RegExp('[-_]')).first.toLowerCase() == 'en',
+      )
+      .toList();
+});
+final englishVoiceProvider = Provider<WorkerTtsVoice?>((ref) {
   ref.watch(_englishSettingsChanges);
   ref.watch(_englishProfiles);
   final voices = ref.watch(englishVoicesProvider).valueOrNull ?? [];
-  final raw = HiveBoxes.settings.get(englishVoiceSettingKey);
-  Map<String, String>? saved;
-  if (raw is String) {
-    try {
-      saved = (jsonDecode(raw) as Map<String, dynamic>).map(
-        (k, v) => MapEntry(k, v as String),
-      );
-    } on Object {
-      /* stale setting */
-    }
-  }
-  if (saved != null) {
-    final exact = voices
-        .where((v) => englishVoiceKey(v) == englishVoiceKey(saved!))
-        .firstOrNull;
-    if (exact != null) return exact;
-  }
-  return voices
-          .where(
-            (v) => v['locale'] == 'en-US' && v['network_required'] != 'true',
-          )
-          .firstOrNull ??
-      voices.where((v) => v['network_required'] != 'true').firstOrNull ??
+  final saved = HiveBoxes.settings.get(englishVoiceSettingKey);
+  return voices.where((voice) => voice.shortName == saved).firstOrNull ??
+      voices.where((voice) => voice.locale == 'en-US').firstOrNull ??
       voices.firstOrNull;
 });
 

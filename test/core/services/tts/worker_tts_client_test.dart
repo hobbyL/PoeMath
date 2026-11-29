@@ -21,16 +21,16 @@ final _config = WorkerTtsConfig(base: _base, apiKey: _apiKey);
 final _audioBytes = Uint8List.fromList(List<int>.filled(32, 9));
 
 http.Response _audioResponse() => http.Response.bytes(
-      _audioBytes,
-      200,
-      headers: const {'content-type': 'audio/mpeg'},
-    );
+  _audioBytes,
+  200,
+  headers: const {'content-type': 'audio/mpeg'},
+);
 
 http.Response _jsonError(String message, int statusCode) => http.Response.bytes(
-      utf8.encode(jsonEncode(<String, Object>{'error': message})),
-      statusCode,
-      headers: const {'content-type': 'application/json; charset=utf-8'},
-    );
+  utf8.encode(jsonEncode(<String, Object>{'error': message})),
+  statusCode,
+  headers: const {'content-type': 'application/json; charset=utf-8'},
+);
 
 void main() {
   test('synthesize 发送正确请求体与认证头并返回 MP3 字节', () async {
@@ -55,10 +55,7 @@ void main() {
     expect(captured.url.host, 'tts.cloudm.cc');
     expect(captured.url.path, '/api/v1/tts');
     expect(captured.headers['authorization'], 'Bearer $_apiKey');
-    expect(
-      captured.headers['content-type'],
-      'application/json; charset=utf-8',
-    );
+    expect(captured.headers['content-type'], 'application/json; charset=utf-8');
     final body = jsonDecode(captured.body) as Map<String, dynamic>;
     expect(body['text'], '床前明月光');
     expect(body['voice'], 'zh-CN-XiaoxiaoNeural');
@@ -101,9 +98,7 @@ void main() {
 
   test('400 映射为 request 且透传服务端 message', () async {
     final client = WorkerTtsClient(
-      httpClient: MockClient(
-        (_) async => _jsonError('文本长度超过限制', 400),
-      ),
+      httpClient: MockClient((_) async => _jsonError('文本长度超过限制', 400)),
     );
 
     await expectLater(
@@ -116,11 +111,7 @@ void main() {
       ),
       throwsA(
         isA<WorkerTtsException>()
-            .having(
-              (error) => error.kind,
-              'kind',
-              WorkerTtsErrorKind.request,
-            )
+            .having((error) => error.kind, 'kind', WorkerTtsErrorKind.request)
             .having((error) => error.message, 'message', '文本长度超过限制'),
       ),
     );
@@ -319,9 +310,41 @@ void main() {
     expect(captured.headers.containsKey('authorization'), isFalse);
     expect(voices[0].shortName, 'zh-CN-XiaoxiaoNeural');
     expect(voices[0].localName, '晓晓');
+    expect(voices[0].locale, 'zh-CN');
     expect(voices[0].isDragonHd, isFalse);
     expect(voices[0].styleList, contains('poetry-reading'));
     expect(voices[1].isDragonHd, isTrue);
+  });
+
+  test('listVoices 可请求英语目录并保留地区与名称', () async {
+    final client = WorkerTtsClient(
+      httpClient: MockClient((request) async {
+        expect(request.url.queryParameters, {'locale': 'en'});
+        expect(request.headers.containsKey('authorization'), isFalse);
+        return http.Response(
+          jsonEncode([
+            {
+              'short_name': 'en-US-JennyNeural',
+              'local_name': 'Jenny',
+              'locale': 'en-US',
+            },
+            {
+              'short_name': 'en-GB-SoniaNeural',
+              'local_name': 'Sonia',
+              'locale': 'en-GB',
+            },
+          ]),
+          200,
+        );
+      }),
+    );
+    final voices = await client.listVoices(_base, locale: 'en');
+    expect(voices.map((voice) => voice.locale), ['en-US', 'en-GB']);
+    expect(voices.map((voice) => voice.shortName), [
+      'en-US-JennyNeural',
+      'en-GB-SoniaNeural',
+    ]);
+    client.close();
   });
 
   test('listVoices 返回空数组与无效条目过滤', () async {
@@ -378,10 +401,7 @@ void main() {
       WorkerTtsClient.normalizeBaseUrl('https://a.b.c').toString(),
       'https://a.b.c',
     );
-    expect(
-      () => WorkerTtsClient.normalizeBaseUrl(''),
-      throwsFormatException,
-    );
+    expect(() => WorkerTtsClient.normalizeBaseUrl(''), throwsFormatException);
     expect(
       () => WorkerTtsClient.normalizeBaseUrl('ftp://example.com'),
       throwsFormatException,
@@ -393,22 +413,24 @@ void main() {
   });
 
   test('normalizeBaseUrl 公网 http 拒绝（API Key 明文传输防护）', () {
-    // 公网 host 走 http 会导致 Bearer API Key 明文传输，强制 https。
-    // 注意：新契约下 `http://192.168.1.5:8787` 已被拒绝（192.168.x 非回环）。
-    expect(
-      () => WorkerTtsClient.normalizeBaseUrl('http://192.168.1.5'),
-      throwsA(
-        isA<FormatException>().having(
-          (e) => e.message,
-          'message',
-          '公网地址必须使用 https，请检查服务地址',
-        ),
-      ),
-    );
-    expect(
-      () => WorkerTtsClient.normalizeBaseUrl('http://tts.cloudm.cc'),
-      throwsFormatException,
-    );
+    for (final host in ['192.168.1.5', '10.0.2.2', '172.16.0.1', '[fd00::1]']) {
+      expect(
+        WorkerTtsClient.normalizeBaseUrl('http://$host:8787').scheme,
+        'http',
+      );
+    }
+    for (final host in [
+      'tts.cloudm.cc',
+      '172.32.0.1',
+      '192.168.1.5.evil.com',
+      '127.evil.com',
+      '8.8.8.8',
+    ]) {
+      expect(
+        () => WorkerTtsClient.normalizeBaseUrl('http://$host'),
+        throwsFormatException,
+      );
+    }
     // http 伪装为 https 子路径绕过的场景不涉及；补充回环 IPv6 字面量。
     expect(
       WorkerTtsClient.normalizeBaseUrl('http://[::1]:8787').toString(),

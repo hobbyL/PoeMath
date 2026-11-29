@@ -393,12 +393,12 @@ void main() {
       ],
     ).change({'endPage': 2});
     final course = englishCourse(book: english, lessons: [lesson]);
-    final narrationSynth = NarrationSynth();
+    final narrationSynth = NarrationCloud();
     final narrationPlayers = <RecordingNarrationPlayer>[];
     final tts = TtsService(
-      NarrationSettings(),
+      NarrationSettings()..enabled = true,
       flutterTts: NarrationEngine(),
-      fileSynthesizer: narrationSynth,
+      cloudClient: narrationSynth.client,
       narrationPlayerFactory: () {
         final player = RecordingNarrationPlayer()..automatic = true;
         narrationPlayers.add(player);
@@ -445,10 +445,7 @@ void main() {
               .overrideWith((ref) async => course),
           englishAudioProvider(englishAudioKey(english.pdfSha256))
               .overrideWith((ref) => createAudio()),
-          englishVoiceProvider.overrideWithValue(const {
-            'locale': 'en-US',
-            'name': 'English',
-          }),
+          englishVoiceProvider.overrideWithValue(englishTestVoice),
           englishTargetCardNumberProvider.overrideWith(
             (ref, key) async => {'card-one': 1, 'unreviewed': 2},
           ),
@@ -517,7 +514,7 @@ void main() {
     expect(narrationPlayers.expand((player) => player.audio), hasLength(2));
     expect(
       narrationPlayers.expand((player) => player.audio).last.format,
-      'wav',
+      'mp3',
     );
     expect(narrationSynth.texts, ['Who is he?']);
     viewerOptions!.onPageTap!(
@@ -709,10 +706,7 @@ void main() {
               .overrideWith((ref) async => course),
           englishAudioProvider(englishAudioKey(english.pdfSha256))
               .overrideWith((ref) => audio),
-          englishVoiceProvider.overrideWithValue(const {
-            'locale': 'en-US',
-            'name': 'English',
-          }),
+          englishVoiceProvider.overrideWithValue(englishTestVoice),
           textbookPreviewBuilderProvider.overrideWithValue(
             (_, options) => _Viewer(options),
           ),

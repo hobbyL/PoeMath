@@ -1,7 +1,17 @@
+import 'package:poemath/core/services/tts/tts_models.dart';
 import 'package:poemath/data/models/english_course.dart';
 import 'package:poemath/data/models/textbook.dart';
 
 import 'textbook_fixture.dart';
+
+const englishTestVoice = WorkerTtsVoice(
+  shortName: 'en-US-JennyNeural',
+  localName: 'Jenny',
+  locale: 'en-US',
+  gender: 'Female',
+  styleList: [],
+);
+const englishTestVoiceKey = 'cloud|en-US|en-US-JennyNeural';
 
 Textbook englishBook({int pages = 12}) => textbookFixture(
   subject: TextbookSubject.english,
@@ -24,7 +34,7 @@ EnglishTarget englishWord({
     spellingEnabled: true,
     origin: origin,
   );
-  return approved ? target.approve(voiceKey: 'en-US|test') : target;
+  return approved ? target.approve(voiceKey: englishTestVoiceKey) : target;
 }
 
 EnglishLesson englishLesson({

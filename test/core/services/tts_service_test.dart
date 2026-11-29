@@ -149,7 +149,7 @@ void main() {
     engine = _FakeFlutterTts();
     when(() => settings.ttsSpeed).thenReturn(0.5);
     when(() => settings.ttsVoice).thenReturn(null);
-    service = TtsService(settings, flutterTts: engine);
+    service = TtsService(settings, allowSystemFallback: true, flutterTts: engine);
   });
 
   test('首次 speak 前启用完成等待，且只初始化一次', () async {
@@ -479,6 +479,7 @@ void main() {
     final player = _HoldingStopCloudPlayer(stopGate);
     final cloudService = TtsService(
       settings,
+      allowSystemFallback: true,
       flutterTts: engine,
       cloudPlayer: player,
     );

@@ -28,11 +28,7 @@ enum WorkerTtsErrorKind {
 ///
 /// `toString()` 与 message 均不得包含 API Key。
 final class WorkerTtsException implements Exception {
-  const WorkerTtsException(
-    this.message, {
-    required this.kind,
-    this.statusCode,
-  });
+  const WorkerTtsException(this.message, {required this.kind, this.statusCode});
 
   final String message;
   final WorkerTtsErrorKind kind;
@@ -49,6 +45,7 @@ final class WorkerTtsVoice {
     required this.localName,
     required this.gender,
     required this.styleList,
+    this.locale = '',
     this.presetStyle,
   });
 
@@ -60,6 +57,9 @@ final class WorkerTtsVoice {
 
   /// `Female` / `Male`。
   final String gender;
+
+  /// 音色语言及地区，由服务目录提供（如 en-US）。
+  final String locale;
 
   /// 支持的风格列表。
   final List<String> styleList;
@@ -158,10 +158,7 @@ String workerRateFor(double speed) {
 /// 从风格列表按优先级匹配最佳朗读风格：
 /// poetry-reading → gentle → narration-relaxed → narration-professional → chat。
 /// 全部缺失时返回 [fallback]（默认 `general`）。
-String bestStyleFor(
-  List<String> styleList, {
-  String fallback = 'general',
-}) {
+String bestStyleFor(List<String> styleList, {String fallback = 'general'}) {
   const priority = <String>[
     'poetry-reading',
     'gentle',
@@ -212,7 +209,7 @@ abstract interface class CloudAudioPlayer {
 /// （stop 中断不触发 onPlayerComplete）；超时兜底防止底层异常导致永久挂起。
 final class AudioplayersCloudAudioPlayer implements CloudAudioPlayer {
   AudioplayersCloudAudioPlayer({AudioPlayer? player})
-      : _player = player ?? AudioPlayer();
+    : _player = player ?? AudioPlayer();
 
   /// 全文合成时服务端按句分段、并发合成并合并 MP3，产生的长音频
   /// 播放时长可超过 90 秒，因此超时上限取 300 秒。

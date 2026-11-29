@@ -252,6 +252,7 @@ void main() {
     final counter = _RequestCounter();
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: engine,
       cloudClient: _client(counter),
       cloudPlayer: player,
@@ -274,6 +275,7 @@ void main() {
       final counter = _RequestCounter();
       final service = TtsService(
         _stubSettings(cloudEnabled: true),
+        allowSystemFallback: true,
         flutterTts: engine,
         cloudClient: _client(counter, synthGate: gate, started: started),
         cloudPlayer: player,
@@ -312,6 +314,7 @@ void main() {
     final player = _FakeCloudAudioPlayer();
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: _UnavailableSystemTts(),
       cloudClient: client,
       cloudPlayer: player,
@@ -337,6 +340,7 @@ void main() {
     final player = _FakeCloudAudioPlayer();
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: _UnavailableSystemTts(),
       cloudClient: client,
       cloudPlayer: player,
@@ -367,6 +371,7 @@ void main() {
     addTearDown(client.close);
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: _FakeFlutterTts(),
       cloudClient: client,
       cloudPlayer: _FakeCloudAudioPlayer(),
@@ -385,6 +390,7 @@ void main() {
     addTearDown(blocked.close);
     final stopped = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: _FakeFlutterTts(),
       cloudClient: blocked,
       cloudPlayer: _FakeCloudAudioPlayer(),
@@ -409,6 +415,7 @@ void main() {
     final player = _FakeCloudAudioPlayer();
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: tts,
       cloudClient: _client(counter),
       cloudPlayer: player,
@@ -430,6 +437,7 @@ void main() {
     final player = _FakeCloudAudioPlayer();
     final service = TtsService(
       _stubSettings(cloudEnabled: false),
+      allowSystemFallback: true,
       flutterTts: tts,
       cloudClient: _client(counter),
       cloudPlayer: player,
@@ -447,6 +455,7 @@ void main() {
     final tts = _FakeFlutterTts();
     final service = TtsService(
       _stubSettings(cloudEnabled: true, verified: false),
+      allowSystemFallback: true,
       flutterTts: tts,
       cloudClient: _client(counter),
       cloudPlayer: _FakeCloudAudioPlayer(),
@@ -465,6 +474,7 @@ void main() {
     final player = _FakeCloudAudioPlayer(events: events);
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: tts,
       cloudClient: _client(counter),
       cloudPlayer: player,
@@ -490,6 +500,7 @@ void main() {
     final player = _FakeCloudAudioPlayer(holdPlayback: true);
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: _FakeFlutterTts(),
       cloudClient: _client(counter),
       cloudPlayer: player,
@@ -519,6 +530,7 @@ void main() {
     final tts = _FakeFlutterTts();
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: tts,
       cloudClient: _client(counter, failKind: WorkerTtsErrorKind.network),
       cloudPlayer: _FakeCloudAudioPlayer(),
@@ -539,6 +551,7 @@ void main() {
     final player = _FakeCloudAudioPlayer(events: <String>[]);
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: tts,
       cloudClient: _client(counter, synthGate: synthGate),
       cloudPlayer: player,
@@ -566,6 +579,7 @@ void main() {
     final player = _FakeCloudAudioPlayer()..throwOnPlay = true;
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: _FakeFlutterTts(),
       cloudClient: _client(counter),
       cloudPlayer: player,
@@ -595,6 +609,7 @@ void main() {
     final player = _FakeCloudAudioPlayer()..throwOnPlayLimit = 1;
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: tts,
       cloudClient: _client(counter),
       cloudPlayer: player,
@@ -618,6 +633,7 @@ void main() {
     final scripted = _ScriptedHttpClient(counter: counter);
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: _FakeFlutterTts(),
       cloudClient: WorkerTtsClient(httpClient: scripted),
       cloudPlayer: _FakeCloudAudioPlayer(),
@@ -639,6 +655,7 @@ void main() {
     final tts = _FakeFlutterTts();
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: tts,
       cloudClient: _client(counter, failKind: WorkerTtsErrorKind.network),
       cloudPlayer: _FakeCloudAudioPlayer(),
@@ -656,6 +673,7 @@ void main() {
     final player = _FakeCloudAudioPlayer();
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: tts,
       cloudClient: _client(counter, failKind: WorkerTtsErrorKind.network),
       cloudPlayer: player,
@@ -674,6 +692,7 @@ void main() {
     final tts = _FakeFlutterTts();
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: tts,
       cloudClient: _client(
         counter,
@@ -694,6 +713,7 @@ void main() {
     final player = _FakeCloudAudioPlayer()..throwOnPlay = true;
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: tts,
       cloudClient: _client(counter),
       cloudPlayer: player,
@@ -716,6 +736,7 @@ void main() {
     final player = _FakeCloudAudioPlayer();
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: tts,
       cloudClient: _client(counter),
       cloudPlayer: player,
@@ -742,6 +763,7 @@ void main() {
     final counter = _RequestCounter();
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: _FakeFlutterTts(),
       cloudClient: _client(counter),
       cloudPlayer: _FakeCloudAudioPlayer(),
@@ -759,6 +781,7 @@ void main() {
     final player = _FakeCloudAudioPlayer(holdPlayback: true, started: started);
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: _FakeFlutterTts(),
       cloudClient: _client(counter),
       cloudPlayer: player,
@@ -788,6 +811,7 @@ void main() {
     final player = _FakeCloudAudioPlayer();
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: _FakeFlutterTts(),
       cloudClient: _client(counter, synthGate: gate, started: started),
       cloudPlayer: player,
@@ -810,6 +834,7 @@ void main() {
     final player = _FakeCloudAudioPlayer(holdPlayback: true);
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: _FakeFlutterTts(),
       cloudClient: _client(counter),
       cloudPlayer: player,
@@ -837,6 +862,7 @@ void main() {
     final counter = _RequestCounter();
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: _FakeFlutterTts(),
       cloudClient: _client(counter, failKind: WorkerTtsErrorKind.request),
       cloudPlayer: _FakeCloudAudioPlayer(),
@@ -858,6 +884,7 @@ void main() {
     final counter = _RequestCounter();
     final service = TtsService(
       _stubSettings(cloudEnabled: true, verified: false),
+      allowSystemFallback: true,
       flutterTts: _FakeFlutterTts(),
       cloudClient: _client(counter),
       cloudPlayer: _FakeCloudAudioPlayer(),
@@ -882,6 +909,7 @@ void main() {
     final counter = _RequestCounter();
     final service = TtsService(
       _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
       flutterTts: _FakeFlutterTts(),
       cloudClient: _client(
         counter,
@@ -906,6 +934,7 @@ void main() {
 
     final service = TtsService(
       settings,
+      allowSystemFallback: true,
       flutterTts: _FakeFlutterTts(),
       cloudClient: WorkerTtsClient(httpClient: scripted),
       cloudPlayer: _FakeCloudAudioPlayer(),

@@ -23,7 +23,7 @@ void main() {
   test('旧播放器停止未完成时新入口等待，迟到的短文本入口不抢播', () async {
     final oldPlayer = _DelayedPlayer(); final freshPlayer = RecordingNarrationPlayer();
     var created = 0; final engine = NarrationEngine(); final cache = MemoryNarrationCache();
-    final service = TtsService(NarrationSettings(), flutterTts: engine, fileSynthesizer: NarrationSynth(),
+    final service = TtsService(NarrationSettings(), allowSystemFallback: true, flutterTts: engine, fileSynthesizer: NarrationSynth(),
       narrationPlayerFactory: () => created++ == 0 ? oldPlayer : freshPlayer,);
     final old = service.startNarration(['旧文。'], bookId: courseFixtureHash, cache: cache);
     await flushNarration(); oldPlayer.starts.single();
@@ -40,6 +40,7 @@ void main() {
     final cache = MemoryNarrationCache();
     final service = TtsService(
       settings,
+      allowSystemFallback: true,
       flutterTts: NarrationEngine(),
       fileSynthesizer: synth,
       narrationPlayerFactory: () =>
@@ -67,6 +68,7 @@ void main() {
     final players = <RecordingNarrationPlayer>[];
     final service = TtsService(
       settings,
+      allowSystemFallback: true,
       flutterTts: NarrationEngine(),
       cloudClient: cloud.client,
       fileSynthesizer: synth,
@@ -101,6 +103,7 @@ void main() {
     final cache = MemoryNarrationCache();
     final service = TtsService(
       NarrationSettings(),
+      allowSystemFallback: true,
       flutterTts: engine,
       fileSynthesizer: synth,
       narrationPlayerFactory: () {
@@ -135,7 +138,7 @@ void main() {
   });
 
   test('设置读取 Error 被包装且播放态归零；生成失败暂停后仍可恢复并重试', () async {
-    final broken = TtsService(_BrokenSettings(), flutterTts: NarrationEngine());
+    final broken = TtsService(_BrokenSettings(), allowSystemFallback: true, flutterTts: NarrationEngine());
     expect(
         () => broken.startNarration(['正文。'],
             bookId: courseFixtureHash, cache: MemoryNarrationCache(),),
@@ -146,7 +149,7 @@ void main() {
     final synth = NarrationSynth()..generate = (_) => gate.future;
     final states = <NarrationStatus>[];
     final p = RecordingNarrationPlayer();
-    final service = TtsService(NarrationSettings(),
+    final service = TtsService(NarrationSettings(), allowSystemFallback: true,
         flutterTts: NarrationEngine(),
         fileSynthesizer: synth,
         narrationPlayerFactory: () => p,);

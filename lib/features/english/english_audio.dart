@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:poemath/core/services/tts/tts_models.dart';
 import 'package:poemath/core/services/english_recording_store.dart';
 import 'package:poemath/core/services/speech/speech_audio_recorder.dart';
 import 'package:poemath/core/services/tts/narration_audio_cache.dart';
@@ -41,7 +42,7 @@ final englishAudioProvider = ChangeNotifierProvider.autoDispose
       return audio;
     });
 
-/// 独立本地音频会话：只用英文系统合成和麦克风，不启动 ASR。
+/// 英语音频会话：示范使用与中文共用的 TTS 服务，跟读录音保留在本机。
 class EnglishAudio extends ChangeNotifier {
   EnglishAudio({
     required this.bookId,
@@ -146,8 +147,8 @@ class EnglishAudio extends ChangeNotifier {
 
   Future<bool> speak(
     String text,
-    Map<String, String>? voice, {
-    double speed = .45,
+    WorkerTtsVoice? voice, {
+    double? speed,
   }) async {
     final request = ++_request;
     await _halt();
@@ -157,8 +158,8 @@ class EnglishAudio extends ChangeNotifier {
         !RegExp(
           r'^en(?:[-_]|$)',
           caseSensitive: false,
-        ).hasMatch(voice['locale'] ?? '')) {
-      message = '暂无英语音色，可在“英语声音”中选择或安装语音包';
+        ).hasMatch(voice.locale)) {
+      message = '暂无英语音色，请在“音频设置”中选择或刷新音色';
       _emit();
       return false;
     }
@@ -171,14 +172,15 @@ class EnglishAudio extends ChangeNotifier {
         [text],
         bookId: bookId,
         cache: cache,
-        systemVoice: voice,
+        cloudVoice: voice,
         speechSpeed: speed,
-        systemOnly: true,
         onState: (state, _) {
           if (_disposed || generation != _generation) {
             if (!done.isCompleted) done.complete(false);
             return;
           }
+          // 完成/失败后的资源释放还会发出 stopped，不能覆盖最终结果文案。
+          if (done.isCompleted) return;
           message = switch (state.status) {
             NarrationStatus.playing => '正在播放英语示范',
             NarrationStatus.failed => state.message ?? '英语示范暂时无法播放，请重试',

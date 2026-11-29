@@ -706,7 +706,7 @@ void main() {
       when(() => settings.ttsVoice).thenReturn(null);
       final pending = Completer<dynamic>();
       final engine = _RecordingFlutterTts()..pending = pending;
-      final service = TtsService(settings, flutterTts: engine);
+      final service = TtsService(settings, flutterTts: engine, allowSystemFallback: true);
       await _pumpPage(tester, service);
       await tester.tap(find.text('床前明月光，'));
       await tester.pump();

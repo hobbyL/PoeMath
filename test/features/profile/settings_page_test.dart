@@ -13,6 +13,7 @@ import 'package:poemath/core/services/notification_service.dart';
 import 'package:poemath/core/widgets/parent_access_boundary.dart';
 import 'package:poemath/core/widgets/app_tile.dart';
 import 'package:poemath/core/widgets/app_tile_group.dart';
+import 'package:poemath/core/widgets/app_selection_sheet.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/features/profile/settings_page.dart';
@@ -157,6 +158,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('AI 设置'), findsOneWidget);
     expect(find.text('音频设置'), findsOneWidget);
+    expect(find.text('英语声音'), findsNothing);
     expect(find.text('语音识别设置'), findsOneWidget);
     expect(find.text('音效'), findsNothing);
     expect(find.text('触觉反馈'), findsNothing);
@@ -285,6 +287,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500)); // 完成底部弹窗动画
 
     final sheet = find.byType(BottomSheet);
+    expect(find.byType(AppSelectionSheet), findsOneWidget);
+    expect(tester.widget<BottomSheet>(sheet).showDragHandle, isFalse);
     expect(
       find.descendant(of: sheet, matching: find.text('主题风格')),
       findsOneWidget,

@@ -26,14 +26,14 @@ final class WorkerTtsClient {
     CloudUsageService? usage,
     Duration synthesizeTimeout = const Duration(seconds: 30),
     this._probeTimeout = const Duration(seconds: 10),
-  })  : _usage = usage ?? CloudUsageService.instance,
-        _httpClient = BoundedHttpClient(
-          httpClient ?? http.Client(),
-          timeout: synthesizeTimeout,
-          maxResponseBytes: 8 * 1024 * 1024,
-        ),
-        _ownsHttpClient = httpClient == null,
-        _synthesizeTimeout = synthesizeTimeout;
+  }) : _usage = usage ?? CloudUsageService.instance,
+       _httpClient = BoundedHttpClient(
+         httpClient ?? http.Client(),
+         timeout: synthesizeTimeout,
+         maxResponseBytes: 8 * 1024 * 1024,
+       ),
+       _ownsHttpClient = httpClient == null,
+       _synthesizeTimeout = synthesizeTimeout;
 
   final BoundedHttpClient _httpClient;
   final CloudUsageService _usage;
@@ -54,10 +54,11 @@ final class WorkerTtsClient {
   /// 回环 IPv4 段（127.0.0.0/8）。必须四段点分数字：
   /// 简单的 `startsWith('127.')` 会放行 `127.evil.com` 这类公网子域名。
   /// 段值合法性（0-255）由 socket 层兜底。
-  static final RegExp _loopbackIpv4Pattern =
-      RegExp(r'^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$');
+  static final RegExp _loopbackIpv4Pattern = RegExp(
+    r'^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$',
+  );
 
-  /// 本地回环 host：http 明文 Bearer 仅放行这些地址（本地调试服务）。
+  /// 本地回环 host，与显式内网 IP 一并允许使用 HTTP。
   ///
   /// 语义对齐 `LlmClient._isLoopbackHost`（本地私有函数，不跨文件共享，
   /// 避免 services 内部耦合）。IPv6 字面量在 `uri.host` 中不带方括号
@@ -68,11 +69,24 @@ final class WorkerTtsClient {
       host == '::1' ||
       host == '[::1]';
 
+  /// 本地服务可使用显式内网 IP；公网域名仍要求 HTTPS。
+  static bool _isLocalServiceHost(String host) {
+    if (_isLoopbackHost(host)) return true;
+    final ip = InternetAddress.tryParse(host);
+    if (ip == null) return false;
+    final bytes = ip.rawAddress;
+    if (ip.type == InternetAddressType.IPv4) {
+      return bytes[0] == 10 ||
+          (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) ||
+          (bytes[0] == 192 && bytes[1] == 168);
+    }
+    return (bytes[0] & 0xfe) == 0xfc;
+  }
+
   /// 规范化服务地址：补 `https://` 前缀、去尾斜杠、校验 scheme 与 host。
   ///
   /// 非法输入（无 host、非 http/https scheme）抛出 [FormatException]；
-  /// http 仅放行回环地址，公网 host 必须使用 https（API Key 明文传输防护，
-  /// 对齐 LlmClient 既有契约）。
+  /// HTTP 允许回环与显式内网 IP，公网 host 必须使用 HTTPS。
   static Uri normalizeBaseUrl(String raw) {
     var trimmed = raw.trim();
     if (trimmed.isEmpty) {
@@ -87,12 +101,13 @@ final class WorkerTtsClient {
     final uri = Uri.tryParse(trimmed);
     if (uri == null ||
         uri.host.isEmpty ||
-        !(_validHostPattern.hasMatch(uri.host) || _isLoopbackHost(uri.host))) {
+        !(_validHostPattern.hasMatch(uri.host) ||
+            InternetAddress.tryParse(uri.host) != null)) {
       throw const FormatException('服务地址格式无效');
     }
     if (uri.scheme == 'http') {
       // 公网 host 走 http 会导致 API Key 明文传输，强制 https。
-      if (!_isLoopbackHost(uri.host)) {
+      if (!_isLocalServiceHost(uri.host)) {
         throw const FormatException('公网地址必须使用 https，请检查服务地址');
       }
     } else if (uri.scheme != 'https') {
@@ -157,9 +172,14 @@ final class WorkerTtsClient {
     );
   }
 
-  /// 拉取中文音色列表（该端点无需认证）。
-  Future<List<WorkerTtsVoice>> listVoices(Uri base) async {
-    final uri = base.resolve('$_voicesPath?locale=zh-CN');
+  /// 按语言或地区拉取音色列表（该端点无需认证）。
+  Future<List<WorkerTtsVoice>> listVoices(
+    Uri base, {
+    String locale = 'zh-CN',
+  }) async {
+    final uri = base
+        .resolve(_voicesPath)
+        .replace(queryParameters: {'locale': locale});
     http.Response response;
     try {
       response = await _httpClient.request(
@@ -220,6 +240,9 @@ final class WorkerTtsClient {
           shortName: shortName,
           localName: item['local_name']?.toString() ?? shortName,
           gender: item['gender']?.toString() ?? '',
+          locale:
+              item['locale']?.toString() ??
+              shortName.split('-').take(2).join('-'),
           styleList: styleList is List<Object?>
               ? styleList.map((e) => e.toString()).toList()
               : const <String>[],
@@ -264,6 +287,7 @@ final class WorkerTtsClient {
         throw http.RequestAbortedException(uri);
       }
     }
+
     try {
       await _usage.reserve(CloudUsageKind.tts, check: check);
       check();

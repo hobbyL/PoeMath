@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../helpers/hive_test_helper.dart';
+import '../../helpers/english_fixture.dart';
 import '../../helpers/parent_access_test_helper.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,8 +13,12 @@ import 'package:mocktail/mocktail.dart';
 import 'package:poemath/core/services/tts/tts_models.dart';
 import 'package:poemath/core/services/tts_service.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
+import 'package:poemath/core/theme/app_theme.dart';
+import 'package:poemath/core/theme/design_tokens.dart';
+import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
+import 'package:poemath/features/english/english_providers.dart';
 import 'package:poemath/features/profile/tts_settings_page.dart';
 
 class _MockTtsService extends Mock implements TtsService {}
@@ -39,6 +46,14 @@ const _testVoices = <WorkerTtsVoice>[
   ),
 ];
 
+const _englishHdVoice = WorkerTtsVoice(
+  shortName: 'en-US-Ava:DragonHDLatestNeural',
+  localName: 'Ava HD',
+  locale: 'en-US',
+  gender: 'Female',
+  styleList: [],
+);
+
 void _stubBaseSettings(
   _MockSettingsRepository settings, {
   bool verified = false,
@@ -56,6 +71,9 @@ void _stubBaseSettings(
 
 void _stubTtsIdle(_MockTtsService tts, {List<WorkerTtsVoice>? cloudVoices}) {
   when(() => tts.stop()).thenAnswer((_) async {});
+  when(() => tts.currentSessionId).thenReturn(1);
+  when(() => tts.previewCloud(any(), voice: any(named: 'voice')))
+      .thenAnswer((_) async {});
   when(() => tts.getChineseVoices())
       .thenAnswer((_) async => const <Map<String, String>>[]);
   when(() => tts.listCloudVoices())
@@ -66,27 +84,74 @@ Future<void> _pumpPage(
   WidgetTester tester, {
   required _MockTtsService tts,
   required _MockSettingsRepository settings,
+  List<WorkerTtsVoice> englishVoices = const [],
+  ThemeData? theme,
+  double textScale = 1,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         settingsRepositoryProvider.overrideWithValue(settings),
         ttsServiceProvider.overrideWithValue(tts),
+        englishVoicesProvider.overrideWith((ref) async => englishVoices),
       ],
-      child: const MaterialApp(home: TtsSettingsPage()),
+      child: MaterialApp(
+        theme: theme,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: const TtsSettingsPage(),
+      ),
     ),
   );
   await tester.pump();
   await tester.pump(const Duration(seconds: 2));
 }
 
+Future<void> _openVoiceSheet(WidgetTester tester, String title) async {
+  final entry = find.widgetWithText(AppTile, title);
+  if (entry.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      entry,
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
+  await Scrollable.ensureVisible(tester.element(entry), alignment: .5);
+  await tester.pumpAndSettle();
+  final group = find.ancestor(of: entry, matching: find.byType(AppTileGroup));
+  expect(group, findsOneWidget);
+  final rows = tester.widgetList<AppTile>(
+    find.descendant(of: group, matching: find.byType(AppTile)),
+  );
+  expect(rows.map((row) => row.title), ['中文音色', '英文音色']);
+  expect(rows.every((row) => row.flat), isTrue);
+  expect(
+    find.descendant(of: group, matching: find.byType(Divider)),
+    findsOneWidget,
+  );
+  await tester.tap(entry);
+  await tester.pumpAndSettle();
+}
+
 /// 点击指定音色 tile 的试听按钮。
+Finder _sheetText(String text) =>
+    find.descendant(of: find.byType(BottomSheet), matching: find.text(text));
+
 Future<void> _tapVoicePlay(WidgetTester tester, String voiceName) async {
+  if (find.byType(BottomSheet).evaluate().isEmpty) {
+    await _openVoiceSheet(tester, '中文音色');
+  }
   final playButton = find.descendant(
-    of: find.ancestor(of: find.text(voiceName), matching: find.byType(AppTile)),
+    of: find.ancestor(
+      of: _sheetText(voiceName),
+      matching: find.byType(AppTile),
+    ),
     matching: find.byIcon(Icons.play_circle_outline),
   );
-  await tester.ensureVisible(playButton);
+  await Scrollable.ensureVisible(tester.element(playButton), alignment: .5);
   await tester.pump(const Duration(milliseconds: 300));
   await tester.tap(playButton);
   await tester.pump();
@@ -103,48 +168,267 @@ void main() {
     await tearDownHiveForTesting();
   });
   setUpAll(() {
+    registerFallbackValue(englishTestVoice);
     registerFallbackValue(
       WorkerTtsConfig(base: Uri.parse('https://fallback.example'), apiKey: ''),
     );
   });
 
-  testWidgets('音色加载失败后退出加载状态并可重试', (tester) async {
-    final tts = _MockTtsService();
-    final settings = _MockSettingsRepository();
-    var loadAttempts = 0;
-
+  testWidgets('中英文共用服务并分别打开 Sheet，英文选择独立保存且收起列表', (tester) async {
+    tester.view.physicalSize = const Size(800, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final tts = _MockTtsService(), settings = _MockSettingsRepository();
+    const britishVoice = WorkerTtsVoice(
+      shortName: 'en-GB-SoniaNeural',
+      localName: 'Sonia',
+      locale: 'en-GB',
+      gender: 'Female',
+      styleList: [],
+    );
     _stubBaseSettings(settings);
     _stubTtsIdle(tts);
-    when(() => tts.getChineseVoices()).thenAnswer((_) async {
-      loadAttempts++;
-      if (loadAttempts == 1) {
-        throw const TtsException('系统音色不可用');
-      }
-      return const <Map<String, String>>[
-        <String, String>{'name': 'zh-cn', 'locale': 'zh-CN'},
-      ];
-    });
-
-    await _pumpPage(tester, tts: tts, settings: settings);
-
-    expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(find.text('音色加载失败，请检查系统语音服务'), findsOneWidget);
-    expect(find.text('重新加载'), findsOneWidget);
-
-    final reloadButton = find.text('重新加载');
-    await tester.ensureVisible(reloadButton);
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(reloadButton);
+    await _pumpPage(
+      tester,
+      tts: tts,
+      settings: settings,
+      englishVoices: [englishTestVoice, britishVoice],
+    );
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('Sonia'), findsNothing);
+    expect(find.text('系统默认'), findsNothing);
+    await _openVoiceSheet(tester, '中文音色');
+    expect(
+      find.descendant(of: find.byType(BottomSheet), matching: find.text('云希')),
+      findsOneWidget,
+    );
+    expect(find.text('Sonia'), findsNothing);
+    await tester.tapAt(const Offset(8, 8));
     await tester.pumpAndSettle();
-
-    expect(find.text('音色加载失败，请检查系统语音服务'), findsNothing);
-    expect(find.text('系统默认'), findsOneWidget);
-    expect(find.text('普通话语音'), findsOneWidget);
-    expect(loadAttempts, 2);
-
+    await _openVoiceSheet(tester, '英文音色');
+    expect(find.text('系统默认'), findsNothing);
+    final voice = find.widgetWithText(AppTile, 'Sonia');
+    await tester.runAsync(() => tester.tap(voice));
+    await drainHiveWritesForTesting(tester);
+    await tester.pumpAndSettle();
+    expect(HiveBoxes.settings.get(englishVoiceSettingKey), 'en-GB-SoniaNeural');
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('Sonia · en-GB'), findsOneWidget);
+    verify(
+      () => tts.previewCloud(
+        'Hello! Let us learn English together.',
+        voice: britishVoice,
+      ),
+    ).called(1);
+    verifyNever(() => settings.setTtsVoice(any()));
+    verifyNever(() => settings.setTtsCloudVoice(any()));
+    verifyNever(() => tts.getVoices(language: 'en'));
+    verifyNever(() => tts.getChineseVoices());
+    await _openVoiceSheet(tester, '英文音色');
+    final rows = tester.widgetList<AppTile>(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(AppTile),
+      ),
+    );
+    expect(rows.where((row) => row.selected).single.title, 'Sonia');
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 5));
   });
+
+  testWidgets('英文按标准和高清分组，试听会选择音色并保留 Sheet，失败后可重试', (tester) async {
+    final tts = _MockTtsService(), settings = _MockSettingsRepository();
+    _stubBaseSettings(settings, verified: true, cloudEnabled: true);
+    _stubTtsIdle(tts);
+    when(() => tts.previewCloud(any(), voice: _englishHdVoice)).thenThrow(
+      const WorkerTtsException(
+        '网络不可用，请检查网络后重试',
+        kind: WorkerTtsErrorKind.network,
+      ),
+    );
+    await _pumpPage(
+      tester,
+      tts: tts,
+      settings: settings,
+      englishVoices: [_englishHdVoice, englishTestVoice],
+    );
+    await _openVoiceSheet(tester, '英文音色');
+    expect(_sheetText('标准音色（Neural）'), findsOneWidget);
+    expect(_sheetText('高清音色（DragonHD）'), findsOneWidget);
+    expect(find.byIcon(Icons.radio_button_unchecked), findsNothing);
+    final play = find.descendant(
+      of: find.widgetWithText(AppTile, 'Ava HD'),
+      matching: find.byTooltip('试听'),
+    );
+    await Scrollable.ensureVisible(tester.element(play), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => tester.tap(play));
+    await drainHiveWritesForTesting(tester);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(
+      HiveBoxes.settings.get(englishVoiceSettingKey),
+      _englishHdVoice.shortName,
+    );
+    expect(_sheetText('网络不可用，请检查网络后重试'), findsOneWidget);
+    expect(
+      tester.widget<AppTile>(find.widgetWithText(AppTile, 'Ava HD')).selected,
+      isTrue,
+    );
+    verifyNever(() => settings.setTtsCloudVoice(any()));
+    verifyNever(() => settings.setTtsCloudStyle(any()));
+    when(() => tts.previewCloud(any(), voice: _englishHdVoice))
+        .thenAnswer((_) async {});
+    await tester.runAsync(() => tester.tap(play));
+    await drainHiveWritesForTesting(tester);
+    await tester.pumpAndSettle();
+    verify(() => tts.previewCloud(any(), voice: _englishHdVoice)).called(2);
+    expect(_sheetText('网络不可用，请检查网络后重试'), findsNothing);
+    expect(find.byType(BottomSheet), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('英文试听等待时禁止重复点击，关闭 Sheet 停止试听', (tester) async {
+    final tts = _MockTtsService(), settings = _MockSettingsRepository();
+    final preview = Completer<void>();
+    _stubBaseSettings(settings, verified: true, cloudEnabled: true);
+    _stubTtsIdle(tts);
+    when(() => tts.previewCloud(any(), voice: englishTestVoice))
+        .thenAnswer((_) => preview.future);
+    await _pumpPage(
+      tester,
+      tts: tts,
+      settings: settings,
+      englishVoices: [englishTestVoice],
+    );
+    await _openVoiceSheet(tester, '英文音色');
+    await tester.runAsync(() => tester.tap(find.byTooltip('试听')));
+    await drainHiveWritesForTesting(tester);
+    await tester.pump();
+    expect(
+      tester.widget<AppTile>(find.widgetWithText(AppTile, 'Jenny')).onTap,
+      isNull,
+    );
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await tester.tapAt(const Offset(8, 8));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    verify(() => tts.stop()).called(1);
+    preview.complete();
+    await tester.pumpAndSettle();
+    verify(() => tts.previewCloud(any(), voice: englishTestVoice)).called(1);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('英文点行选择后收起 Sheet 并继续试听，退出音频设置停止试听', (tester) async {
+    final tts = _MockTtsService(), settings = _MockSettingsRepository();
+    final preview = Completer<void>();
+    _stubBaseSettings(settings, verified: true, cloudEnabled: true);
+    _stubTtsIdle(tts);
+    when(() => tts.previewCloud(any(), voice: englishTestVoice))
+        .thenAnswer((_) => preview.future);
+    await _pumpPage(
+      tester,
+      tts: tts,
+      settings: settings,
+      englishVoices: [englishTestVoice],
+    );
+    await _openVoiceSheet(tester, '英文音色');
+    await tester.runAsync(
+      () => tester.tap(find.widgetWithText(AppTile, 'Jenny')),
+    );
+    await drainHiveWritesForTesting(tester);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    verify(() => tts.previewCloud(any(), voice: englishTestVoice)).called(1);
+    verifyNever(() => tts.stop());
+    await tester.pumpWidget(const SizedBox.shrink());
+    verify(() => tts.stop()).called(1);
+    preview.complete();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final subject in AppSubject.values) {
+    for (final brightness in Brightness.values) {
+      testWidgets('音色 Sheet ${subject.name} ${brightness.name} 窄屏大字和横屏可选择', (
+        tester,
+      ) async {
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final tts = _MockTtsService(), settings = _MockSettingsRepository();
+        _stubBaseSettings(settings, verified: true, cloudEnabled: true);
+        _stubTtsIdle(tts);
+        for (final size in [const Size(320, 740), const Size(844, 390)]) {
+          tester.view.physicalSize = size;
+          await _pumpPage(
+            tester,
+            tts: tts,
+            settings: settings,
+            englishVoices: [englishTestVoice],
+            textScale: 2,
+            theme: AppTheme.resolve(subject: subject, brightness: brightness),
+          );
+          for (final title in ['中文音色', '英文音色']) {
+            await _openVoiceSheet(tester, title);
+            final sheet = find.byType(BottomSheet);
+            expect(sheet, findsOneWidget);
+            expect(find.byType(AppSelectionSheet), findsOneWidget);
+            expect(tester.widget<BottomSheet>(sheet).showDragHandle, isFalse);
+            expect(find.byTooltip('关闭'), findsNothing);
+            expect(tester.getRect(sheet).width, closeTo(size.width, .1));
+            expect(
+              tester.getRect(sheet).height,
+              lessThanOrEqualTo(size.height * .7),
+            );
+            final heading = _sheetText(title);
+            final headingRect = tester.getRect(heading);
+            expect(headingRect.center.dx, closeTo(size.width / 2, .1));
+            expect(
+              headingRect.top - tester.getRect(sheet).top,
+              closeTo(SpacingTokens.md, .1),
+            );
+            expect(
+              tester.widget<Text>(heading).style?.fontWeight,
+              FontWeight.w600,
+            );
+            final group = find
+                .descendant(of: sheet, matching: find.byType(AppTileGroup))
+                .first;
+            expect(tester.getRect(group).left, tester.getRect(sheet).left);
+            expect(tester.getRect(group).width, tester.getRect(sheet).width);
+            final selectedRows = tester
+                .widgetList<AppTile>(
+                  find.descendant(of: sheet, matching: find.byType(AppTile)),
+                )
+                .where((row) => row.selected);
+            expect(selectedRows.single.title, title == '中文音色' ? '晓晓' : 'Jenny');
+            final target = find.descendant(
+              of: sheet,
+              matching: find.text(title == '中文音色' ? '晓晓' : 'Jenny'),
+            );
+            await Scrollable.ensureVisible(
+              tester.element(target),
+              alignment: .5,
+            );
+            await tester.pumpAndSettle();
+            expect(target.hitTestable(), findsOneWidget);
+            expect(tester.takeException(), isNull);
+            await tester.tapAt(const Offset(8, 8));
+            await tester.pumpAndSettle();
+          }
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(seconds: 5));
+        }
+      });
+    }
+  }
 
   testWidgets('AC1 未配置服务时开关禁用并展示配置表单', (tester) async {
     final tts = _MockTtsService();
@@ -154,7 +438,7 @@ void main() {
 
     await _pumpPage(tester, tts: tts, settings: settings);
 
-    expect(find.text('云端朗读音色（自建服务）'), findsOneWidget);
+    expect(find.text('TTS 服务'), findsOneWidget);
     expect(find.text('服务地址'), findsOneWidget);
     expect(find.text('API Key'), findsOneWidget);
     expect(find.text('保存并验证'), findsOneWidget);
@@ -195,7 +479,7 @@ void main() {
     await tester.enterText(find.byType(TextField).at(1), 'test-key');
 
     final saveButton = find.text('保存并验证');
-    await tester.ensureVisible(saveButton);
+    await Scrollable.ensureVisible(tester.element(saveButton), alignment: 0.5);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(saveButton);
     await tester.pumpAndSettle();
@@ -251,7 +535,7 @@ void main() {
     await tester.enterText(find.byType(TextField).at(1), 'wrong-key');
 
     final saveButton = find.text('保存并验证');
-    await tester.ensureVisible(saveButton);
+    await Scrollable.ensureVisible(tester.element(saveButton), alignment: 0.5);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(saveButton);
     await tester.pumpAndSettle();
@@ -289,9 +573,10 @@ void main() {
     await _pumpPage(tester, tts: tts, settings: settings);
 
     expect(find.text('已连接 · tts.cloudm.cc'), findsOneWidget);
+    await _openVoiceSheet(tester, '中文音色');
     expect(find.text('标准音色（Neural）', skipOffstage: false), findsOneWidget);
     expect(find.text('高清音色（DragonHD）', skipOffstage: false), findsOneWidget);
-    expect(find.text('晓晓', skipOffstage: false), findsOneWidget);
+    expect(_sheetText('晓晓'), findsOneWidget);
     expect(find.text('云希', skipOffstage: false), findsOneWidget);
     expect(find.text('晓晓高清', skipOffstage: false), findsOneWidget);
     expect(find.text('在线音色获取失败，已展示内置精选'), findsNothing);
@@ -317,8 +602,9 @@ void main() {
 
     await _pumpPage(tester, tts: tts, settings: settings);
 
+    await _openVoiceSheet(tester, '中文音色');
     expect(find.text('在线音色获取失败，已展示内置精选'), findsOneWidget);
-    expect(find.text('晓晓', skipOffstage: false), findsOneWidget);
+    expect(_sheetText('晓晓'), findsOneWidget);
     expect(find.text('云希', skipOffstage: false), findsOneWidget);
     // 兜底目录全部为标准 Neural 音色，无 DragonHD 分组。
     expect(find.text('高清音色（DragonHD）', skipOffstage: false), findsNothing);

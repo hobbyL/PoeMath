@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:poemath/core/services/tts/tts_models.dart';
 import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
@@ -120,7 +121,7 @@ class _EnglishPracticePageState extends ConsumerState<EnglishPracticePage>
     _watch.reset();
   }
 
-  void _init(EnglishCourse course, Map<String, String>? voice) {
+  void _init(EnglishCourse course, WorkerTtsVoice? voice) {
     if (_questions != null || _kind == null) return;
     _questions = [];
     try {

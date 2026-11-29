@@ -14,11 +14,11 @@ void main() {
       5,
     );
     final word = course.lessons.single.targets.first;
-    expect(word.audioApproved('en-US|test'), isTrue);
+    expect(word.audioApproved(englishTestVoiceKey), isTrue);
     expect(word.audioApproved('en-GB|test'), isFalse);
     final edited = word.change({'text': 'green kite'});
     expect(edited.approved, isFalse);
-    expect(edited.audioApproved('en-US|test'), isFalse);
+    expect(edited.audioApproved(englishTestVoiceKey), isFalse);
     expect(course.lessons.single.targets[1].approved, isTrue);
     expect(
       () => EnglishSource.fromJson({
@@ -56,7 +56,7 @@ void main() {
       buildEnglishQuestions(
         course,
         EnglishPracticeKind.listening,
-        voiceKey: 'en-US|test',
+        voiceKey: englishTestVoiceKey,
       ),
       hasLength(2),
     );

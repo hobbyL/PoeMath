@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:poemath/core/services/tts/tts_models.dart';
 import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/core/services/parent_access_service.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
@@ -775,7 +776,7 @@ class _EnglishLessonPageState extends ConsumerState<EnglishLessonPage>
     ThemeData theme, {
     bool readOnlyContent = false,
     EnglishAudio? audio,
-    Map<String, String>? voice,
+    WorkerTtsVoice? voice,
   }) => AppTile(
     flat: true,
     icon: readOnlyContent && target.kind == EnglishTargetKind.sentence
@@ -815,7 +816,7 @@ class _EnglishLessonPageState extends ConsumerState<EnglishLessonPage>
   Future<void> _speakSentence(
     BuildContext context,
     EnglishAudio audio,
-    Map<String, String>? voice,
+    WorkerTtsVoice? voice,
     String text,
   ) async {
     final played = await audio.speak(text, voice);

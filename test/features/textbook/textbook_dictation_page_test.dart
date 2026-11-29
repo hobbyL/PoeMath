@@ -47,6 +47,7 @@ void main() {
     automatic = true;
     tts = TtsService(
       NarrationSettings(),
+      allowSystemFallback: true,
       flutterTts: NarrationEngine(),
       fileSynthesizer: synth,
       narrationPlayerFactory: () {

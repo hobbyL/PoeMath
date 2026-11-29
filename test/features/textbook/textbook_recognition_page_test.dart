@@ -177,6 +177,7 @@ void main() {
     activityRepository = RecordingLearningActivityRepository();
     tts = TtsService(
       settings,
+      allowSystemFallback: true,
       flutterTts: NarrationEngine(),
       fileSynthesizer: synth,
       narrationPlayerFactory: () {

@@ -1,7 +1,6 @@
 // lib/core/services/tts_service.dart
 //
-// TTS 朗读服务：系统引擎（flutter_tts）+ 可选自建 Worker 云端合成。
-// 云端开启且服务已验证时云优先，合成失败回退系统，播放失败停止并提示。
+// 中英文共用已配置的 TTS 服务；应用默认禁止设备系统音色及自动回退。
 
 import 'dart:async';
 import 'dart:typed_data';
@@ -40,9 +39,13 @@ class TtsService {
   int _cloudCacheBytes = 0;
   int _cloudCacheGeneration = 0;
 
-  final FlutterTts _tts;
+  FlutterTts? _systemTts;
+  FlutterTts get _tts => _systemTts ??= FlutterTts();
   final SettingsRepository _settings;
   final WorkerTtsClient? _cloudClient;
+
+  /// 旧系统引擎的兼容接口，仅显式启用时可用；应用使用默认服务模式。
+  final bool allowSystemFallback;
 
   CloudAudioPlayer? _cloudPlayer;
   SystemTtsFileSynthesizer? _fileSynthesizer;
@@ -82,7 +85,8 @@ class TtsService {
     this._cloudPlayer,
     this._fileSynthesizer,
     this._narrationPlayerFactory,
-  }) : _tts = flutterTts ?? FlutterTts();
+    this.allowSystemFallback = false,
+  }) : _systemTts = flutterTts;
 
   /// 当前是否正在朗读。
   bool get isSpeaking => _isSpeaking;
@@ -163,7 +167,7 @@ class TtsService {
       final verified = await _settings.isWorkerTtsVerified();
       _cloudConfig = verified ? await _settings.readWorkerTtsConfig() : null;
     } on Object catch (error) {
-      AppLogger.w('读取云端朗读配置失败，本次使用系统音色：$error', tag: _logTag);
+      AppLogger.w('读取朗读服务配置失败：$error', tag: _logTag);
       _cloudConfig = null;
     }
   }
@@ -173,11 +177,14 @@ class TtsService {
       _cloudClient != null && _cloudConfig != null && !_cloudSessionDisabled;
 
   /// 严格合成：命中缓存或请求云端，异常上抛。
-  Future<Uint8List> _synthesizeStrict(String text) async {
-    final voice = _settings.ttsCloudVoice;
-    final style = _settings.ttsCloudStyle;
+  Future<Uint8List> _synthesizeStrict(
+    String text, {
+    WorkerTtsVoice? voice,
+  }) async {
+    final voiceName = voice?.shortName ?? _settings.ttsCloudVoice;
+    final style = voice == null ? _settings.ttsCloudStyle : 'general';
     final rate = workerRateFor(_settings.ttsSpeed);
-    final cacheKey = '$voice|$style|$rate|$text';
+    final cacheKey = '$voiceName|$style|$rate|$text';
     final cached = _cloudCache.remove(cacheKey);
     if (cached != null) {
       _cloudCache[cacheKey] = cached;
@@ -189,7 +196,7 @@ class TtsService {
     final bytes = await _cloudClient!.synthesize(
       config: _cloudConfig!,
       text: text,
-      voice: voice,
+      voice: voiceName,
       style: style,
       rate: rate,
     );
@@ -200,23 +207,26 @@ class TtsService {
     return bytes;
   }
 
-  /// 宽松合成：失败返回 null（调用方回退系统音色）。
+  /// 默认直接报告合成错误；仅旧引擎兼容模式允许返回 null 并回退。
   ///
   /// 鉴权类错误（401，key 被换/撤销）将本次朗读整段降级。
   Future<Uint8List?> _synthesizeCloud(String text) async {
     if (!_cloudMode) return null;
     try {
       return await _synthesizeStrict(text);
-    } on CloudQuotaExceededException {
+    } on CloudQuotaExceededException catch (error) {
+      if (!allowSystemFallback) throw TtsException(error.message);
       _cloudSessionDisabled = true;
       return null;
     } on WorkerTtsException catch (error) {
+      if (!allowSystemFallback) throw TtsException(error.message);
       if (error.kind == WorkerTtsErrorKind.authentication) {
         _cloudSessionDisabled = true;
       }
       AppLogger.w('云端合成失败，回退系统音色：${error.message}', tag: _logTag);
       return null;
     } on Object catch (error) {
+      if (!allowSystemFallback) throw TtsException('语音合成失败，请重试', cause: error);
       AppLogger.w('云端合成异常，回退系统音色：$error', tag: _logTag);
       return null;
     }
@@ -233,7 +243,7 @@ class TtsService {
     }
   }
 
-  /// 单段朗读统一入口：云端优先，失败回退系统引擎完成当段。
+  /// 单段朗读统一入口：使用已配置的服务，默认禁止系统引擎回退。
   ///
   /// [generation] 为本次朗读会话的代际令牌：在触发 [onFirstReady] 与
   /// 发起 `play(bytes)` / `speak(text)` **之前**校验（合成 await 返回后、
@@ -255,6 +265,9 @@ class TtsService {
   }) async {
     if (_stopRequested || generation != _sessionGeneration) {
       return;
+    }
+    if (!allowSystemFallback && !_cloudMode) {
+      throw const TtsException('请在“音频设置”中配置、验证并开启 TTS 服务');
     }
     if (!systemOnly && _cloudMode) {
       final bytes = await _synthesizeCloud(text);
@@ -280,6 +293,9 @@ class TtsService {
     }
     // 合成取消或旧请求返回时，不再初始化系统引擎触发额外错误。
     if (!_sessionCompleted(generation)) return;
+    if (!allowSystemFallback) {
+      throw const TtsException('TTS 服务暂时不可用，请重试');
+    }
     // 云音频可直接播放；只有实际回退系统朗读时才初始化本机引擎。
     await _ensureInitialized();
     // failureMessage 会被页面拼接前缀（如「朗读失败：${message}」），
@@ -418,11 +434,13 @@ class TtsService {
     await _settings.setTtsVoice(voice);
   }
 
-  /// 试听当前音色：朗读一段示例文本（系统音色路径）。
-  Future<void> preview(String text) => _speak(text, systemOnly: true);
+  /// 试听当前音色；只有显式兼容模式使用旧系统音色。
+  Future<void> preview(String text) =>
+      allowSystemFallback ? _speak(text, systemOnly: true) : previewCloud(text);
 
-  /// 云端音色试听：强制走云合成，失败上抛具体原因（设置页展示）。
-  Future<void> previewCloud(String text) async {
+  /// 使用已配置的服务试听，失败上抛具体原因（设置页展示）。
+  /// [voice] 仅覆盖本次试听的音色，并使用通用风格，不修改中文音色设置。
+  Future<void> previewCloud(String text, {WorkerTtsVoice? voice}) async {
     final stopping = stop();
     final generation = _sessionGeneration;
     await stopping;
@@ -437,7 +455,7 @@ class TtsService {
     }
     final Uint8List bytes;
     try {
-      bytes = await _synthesizeStrict(text);
+      bytes = await _synthesizeStrict(text, voice: voice);
     } on Object {
       if (generation != _sessionGeneration) return;
       rethrow;
@@ -463,7 +481,9 @@ class TtsService {
   /// 拉取云端音色目录（voices 端点无需认证）。
   ///
   /// 地址取自已保存的设置；失败上抛，调用方回退内置精选。
-  Future<List<WorkerTtsVoice>> listCloudVoices() async {
+  Future<List<WorkerTtsVoice>> listCloudVoices({
+    String locale = 'zh-CN',
+  }) async {
     final client = _cloudClient;
     if (client == null) {
       throw const WorkerTtsException(
@@ -473,6 +493,7 @@ class TtsService {
     }
     return client.listVoices(
       WorkerTtsClient.normalizeBaseUrl(_settings.ttsCloudBaseUrl),
+      locale: locale,
     );
   }
 
@@ -511,7 +532,9 @@ class TtsService {
         if (generation != _sessionGeneration) return;
       }
       if (!systemOnly) await _refreshCloudState();
-      if ((systemOnly || !_cloudMode) && _sessionCompleted(generation)) {
+      if (allowSystemFallback &&
+          (systemOnly || !_cloudMode) &&
+          _sessionCompleted(generation)) {
         await _ensureInitialized();
       }
       await _speakSegmentBestEffort(
@@ -631,7 +654,7 @@ class TtsService {
         if (generation != _sessionGeneration) return;
       }
       await _refreshCloudState();
-      if (!_cloudMode && _sessionCompleted(generation)) {
+      if (allowSystemFallback && !_cloudMode && _sessionCompleted(generation)) {
         await _ensureInitialized();
       }
       for (var i = 0; i < segments.length; i++) {
@@ -710,12 +733,14 @@ class TtsService {
         ),
       );
     }
-    unawaited(
-      _tts.stop().then<void>(
-        (_) {},
-        onError: (Object error, StackTrace stackTrace) {},
-      ),
-    );
+    if (_initialized) {
+      unawaited(
+        _tts.stop().then<void>(
+          (_) {},
+          onError: (Object error, StackTrace stackTrace) {},
+        ),
+      );
+    }
   }
 
   Future<void>? _retireNarration() {
@@ -744,11 +769,17 @@ class TtsService {
     Map<String, String>? systemVoice,
     double? speechSpeed,
     bool systemOnly = false,
+    WorkerTtsVoice? cloudVoice,
+    bool cloudOnly = false,
     void Function(NarrationState state, int sessionId)? onState,
     void Function(int index, int sessionId)? onSegmentStart,
     void Function(int index, NarrationAudioIdentity identity, int sessionId)?
     onAudioReady,
   }) {
+    cloudOnly = cloudOnly || !allowSystemFallback;
+    if (systemOnly && cloudOnly) {
+      throw ArgumentError('朗读不能同时限定为系统音色和云端音色');
+    }
     final retiring = _retireNarration();
     _finishSystemSpeech();
     _cloudClient?.cancelPending();
@@ -769,18 +800,20 @@ class TtsService {
 
     final double speed;
     final Map<String, String>? voice;
-    final String cloudVoice;
+    final String cloudVoiceName;
     final String style;
     final bool cloudEnabled;
     try {
       speed = speechSpeed ?? _settings.ttsSpeed;
-      voice = systemVoice != null
+      voice = cloudOnly
+          ? null
+          : systemVoice != null
           ? Map<String, String>.unmodifiable(systemVoice)
           : _settings.ttsVoice == null
           ? null
           : Map<String, String>.unmodifiable(_settings.ttsVoice!);
-      cloudVoice = _settings.ttsCloudVoice;
-      style = _settings.ttsCloudStyle;
+      cloudVoiceName = cloudVoice?.shortName ?? _settings.ttsCloudVoice;
+      style = cloudVoice == null ? _settings.ttsCloudStyle : 'general';
       cloudEnabled = !systemOnly && _settings.ttsCloudEnabled;
     } on Object catch (error) {
       _isSpeaking = false;
@@ -805,13 +838,16 @@ class TtsService {
       if (!current()) throw const NarrationException('已停止朗读');
       final cloud = await config();
       if (!current()) throw const NarrationException('已停止朗读');
+      if (cloudOnly && cloud == null) {
+        throw const NarrationException('请在“音频设置”中配置、验证并开启 TTS 服务');
+      }
       final text = texts[index];
       if (cloud != null) {
         final key = NarrationAudioCache.key([
           1,
           'cloud',
           cloud.base.toString(),
-          cloudVoice,
+          cloudVoiceName,
           style,
           rate,
           'mp3',
@@ -840,22 +876,28 @@ class TtsService {
                 return _cloudClient!.synthesize(
                   config: cloud,
                   text: text,
-                  voice: cloudVoice,
+                  voice: cloudVoiceName,
                   style: style,
                   rate: rate,
                 );
               },
             );
-          } on CloudQuotaExceededException {
+          } on CloudQuotaExceededException catch (error) {
+            if (cloudOnly) throw NarrationException(error.message);
             allowCloudRequest = false;
           } on WorkerTtsException catch (error) {
+            if (cloudOnly) throw NarrationException(error.message);
             if (error.kind == WorkerTtsErrorKind.authentication) {
               allowCloudRequest = false;
             }
           } on NarrationException {
+            if (cloudOnly) rethrow;
             /* 缺失段使用系统音色 */
           }
         }
+      }
+      if (cloudOnly) {
+        throw const NarrationException('云端朗读暂时不可用，请重试');
       }
       if (!current()) throw const NarrationException('已停止朗读');
       final synth = _fileSynthesizer ??= AndroidSystemTtsFileSynthesizer();

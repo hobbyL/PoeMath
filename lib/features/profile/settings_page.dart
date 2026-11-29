@@ -54,18 +54,6 @@ class SettingsPage extends ConsumerWidget {
 
   final _SettingsSection _section;
 
-  /// 将原始 voice name 映射为友好名称（用于 subtitle 显示）。
-  static String _friendlyVoiceName(String name) {
-    final lower = name.toLowerCase().replaceAll(RegExp(r'[-_]'), '');
-    const localeMap = {
-      'zh': '中文语音',
-      'zhcn': '普通话',
-      'zhtw': '台湾语音',
-      'zhhk': '粤语',
-    };
-    return localeMap[lower] ?? name;
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
@@ -89,14 +77,8 @@ class SettingsPage extends ConsumerWidget {
     };
 
     // 音频设置 subtitle
-    final rawVoiceName = settingsRepo.ttsVoice?['name'];
-    // 如果 voiceName 是纯 locale code（如 "zh"），映射为友好名称
-    final voiceLabel = rawVoiceName != null
-        ? _friendlyVoiceName(rawVoiceName)
-        : null;
-    final audioSubtitle = voiceLabel != null
-        ? '语速 ${settingsRepo.ttsSpeed.toStringAsFixed(1)} · $voiceLabel'
-        : '语速 ${settingsRepo.ttsSpeed.toStringAsFixed(1)}';
+    final audioSubtitle =
+        '中英文共用 TTS 服务 · 语速 ${settingsRepo.ttsSpeed.toStringAsFixed(1)}';
 
     final pageTitle = switch (_section) {
       _SettingsSection.hub => '设置',
@@ -254,14 +236,6 @@ class SettingsPage extends ConsumerWidget {
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: SpacingTokens.sm),
-              AppTile(
-                icon: Icons.translate_outlined,
-                iconColor: theme.colorScheme.primary,
-                title: '英语声音',
-                subtitle: '英语系统音色，与中文朗读分别设置',
-                onTap: () => context.push(AppRoutes.englishVoice),
               ),
               const SizedBox(height: SpacingTokens.md),
             ],
@@ -529,50 +503,24 @@ class SettingsPage extends ConsumerWidget {
     WidgetRef ref,
     AppSubject current,
   ) {
-    showModalBottomSheet<void>(
+    AppSelectionSheet.show<void>(
       context: context,
-      isScrollControlled: true,
-      builder: (ctx) {
-        return ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(ctx).height * 0.7,
-          ),
-          child: SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                const SizedBox(height: SpacingTokens.md),
-                Text(
-                  '主题风格',
-                  style: Theme.of(ctx).textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: SpacingTokens.sm),
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: AppTileChoiceGroup<AppSubject>(
-                      choices: [
-                        for (final choice in AppSubject.values)
-                          AppTileChoice(
-                            value: choice,
-                            title: choice.label,
-                            subtitle: choice.description,
-                          ),
-                      ],
-                      selectedValue: current,
-                      onChanged: (v) {
-                        ref.read(activeSubjectProvider.notifier).setSubject(v);
-                        Navigator.pop(ctx);
-                      },
-                    ),
-                  ),
-                ),
-                const SizedBox(height: SpacingTokens.md),
-              ],
+      title: '主题风格',
+      builder: (ctx) => AppTileChoiceGroup<AppSubject>(
+        choices: [
+          for (final choice in AppSubject.values)
+            AppTileChoice(
+              value: choice,
+              title: choice.label,
+              subtitle: choice.description,
             ),
-          ),
-        );
-      },
+        ],
+        selectedValue: current,
+        onChanged: (v) {
+          ref.read(activeSubjectProvider.notifier).setSubject(v);
+          Navigator.pop(ctx);
+        },
+      ),
     );
   }
 
@@ -581,59 +529,33 @@ class SettingsPage extends ConsumerWidget {
     WidgetRef ref,
     ThemeMode current,
   ) {
-    showModalBottomSheet<void>(
+    AppSelectionSheet.show<void>(
       context: context,
-      isScrollControlled: true,
-      builder: (ctx) {
-        return ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(ctx).height * 0.7,
+      title: '外观模式',
+      builder: (ctx) => AppTileChoiceGroup<ThemeMode>(
+        choices: const [
+          AppTileChoice(
+            value: ThemeMode.system,
+            title: '跟随系统',
+            icon: Icons.settings_suggest_outlined,
           ),
-          child: SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                const SizedBox(height: SpacingTokens.md),
-                Text(
-                  '外观模式',
-                  style: Theme.of(ctx).textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: SpacingTokens.sm),
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: AppTileChoiceGroup<ThemeMode>(
-                      choices: const [
-                        AppTileChoice(
-                          value: ThemeMode.system,
-                          title: '跟随系统',
-                          icon: Icons.settings_suggest_outlined,
-                        ),
-                        AppTileChoice(
-                          value: ThemeMode.light,
-                          title: '浅色',
-                          icon: Icons.light_mode_outlined,
-                        ),
-                        AppTileChoice(
-                          value: ThemeMode.dark,
-                          title: '深色',
-                          icon: Icons.dark_mode_outlined,
-                        ),
-                      ],
-                      selectedValue: current,
-                      onChanged: (v) {
-                        ref.read(themeModeProvider.notifier).setMode(v);
-                        Navigator.pop(ctx);
-                      },
-                    ),
-                  ),
-                ),
-                const SizedBox(height: SpacingTokens.md),
-              ],
-            ),
+          AppTileChoice(
+            value: ThemeMode.light,
+            title: '浅色',
+            icon: Icons.light_mode_outlined,
           ),
-        );
-      },
+          AppTileChoice(
+            value: ThemeMode.dark,
+            title: '深色',
+            icon: Icons.dark_mode_outlined,
+          ),
+        ],
+        selectedValue: current,
+        onChanged: (v) {
+          ref.read(themeModeProvider.notifier).setMode(v);
+          Navigator.pop(ctx);
+        },
+      ),
     );
   }
 

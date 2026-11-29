@@ -1,20 +1,20 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:poemath/core/services/tts/tts_models.dart';
+import 'package:poemath/core/services/tts_service.dart';
 import 'package:poemath/core/routing/app_routes.dart';
-import 'package:poemath/core/services/parent_access_service.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
+import 'package:poemath/core/utils/logger.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/core/utils/responsive_layout.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
-import 'package:poemath/core/widgets/parent_access_boundary.dart';
-import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/english_course.dart';
 import 'package:poemath/data/models/english_progress.dart';
 import 'package:poemath/data/models/textbook.dart';
+import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/repositories/english_progress_repository.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
 import 'package:poemath/domain/english_practice.dart';
@@ -22,6 +22,7 @@ import 'package:poemath/domain/english_phrase_generation.dart';
 import 'package:poemath/features/english/english_audio.dart';
 import 'package:poemath/features/english/english_phrase_controller.dart';
 import 'package:poemath/features/english/english_providers.dart';
+import 'package:poemath/features/english/widgets/english_voice_selector.dart';
 import 'package:poemath/features/english/english_widgets.dart';
 import 'package:poemath/features/home/home_section.dart';
 
@@ -91,7 +92,7 @@ class _EnglishStudyPageState extends ConsumerState<EnglishStudyPage>
 
   Future<void> _playVocabulary(
     EnglishTarget target,
-    Map<String, String>? voice,
+    WorkerTtsVoice? voice,
   ) async {
     final revision = ++_vocabularyPlaybackRevision;
     await _remember(target.id);
@@ -344,7 +345,7 @@ class _EnglishStudyPageState extends ConsumerState<EnglishStudyPage>
     EnglishLesson lesson,
     List<EnglishTarget> targets,
     EnglishAudio audio,
-    Map<String, String>? voice,
+    WorkerTtsVoice? voice,
     ThemeData theme,
   ) {
     if (targets.isEmpty) {
@@ -430,7 +431,7 @@ class _EnglishStudyPageState extends ConsumerState<EnglishStudyPage>
 
   Widget _vocabularyGrid(
     List<EnglishTarget> targets,
-    Map<String, String>? voice,
+    WorkerTtsVoice? voice,
     ThemeData theme,
   ) => ResponsiveCardGrid(
     preferredTileWidth: ResponsiveLayout.compactCardWidth,
@@ -468,7 +469,7 @@ class _EnglishStudyPageState extends ConsumerState<EnglishStudyPage>
     Textbook book,
     EnglishCourse course,
     EnglishTarget target,
-    Map<String, String>? voice,
+    WorkerTtsVoice? voice,
     ThemeData theme,
   ) {
     final play = target.hasSpeech ? () => _playVocabulary(target, voice) : null;
@@ -946,83 +947,43 @@ class _EnglishSpeakingPageState extends ConsumerState<EnglishSpeakingPage>
   }
 }
 
-class EnglishVoicePage extends ConsumerWidget {
+class EnglishVoicePage extends ConsumerStatefulWidget {
   const EnglishVoicePage({super.key});
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final selected = ref.watch(englishVoiceProvider);
-    return AppScaffold(
-      appBar: AppBar(title: const Text('英语声音')),
-      body: SafeArea(
-        top: false,
-        child: ref
-            .watch(englishVoicesProvider)
-            .when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (_, __) => AppEmptyState(
-                icon: Icons.volume_off_outlined,
-                title: '音色暂时无法读取',
-                actions: [
-                  TextButton(
-                    onPressed: () => ref.invalidate(englishVoicesProvider),
-                    child: const Text('重试'),
-                  ),
-                ],
-              ),
-              data: (voices) => ListView(
-                padding: const EdgeInsets.all(SpacingTokens.md),
-                children: [
-                  if (voices.isEmpty)
-                    const AppEmptyState(
-                      icon: Icons.volume_off_outlined,
-                      title: '没有英语音色',
-                      description: '安装系统英语语音包后刷新。',
-                    ),
-                  if (voices.isNotEmpty)
-                    AppTileGroup(
-                      children: [
-                        for (final voice in voices)
-                          AppTile(
-                            icon:
-                                selected != null &&
-                                    englishVoiceKey(selected) ==
-                                        englishVoiceKey(voice)
-                                ? Icons.check_circle_outline
-                                : Icons.volume_up_outlined,
-                            iconColor: Theme.of(context).colorScheme.primary,
-                            title: voice['name'] ?? '',
-                            subtitle:
-                                '${voice['locale']} · ${voice['network_required'] == 'true'
-                                    ? '需要网络'
-                                    : voice['network_required'] == 'false'
-                                    ? '可离线合成'
-                                    : '联网要求由系统决定'}',
-                            onTap: () async {
-                              try {
-                                assertParentAccess(context);
-                                final authorized = ParentAccessService.instance
-                                    .captureAuthorization();
-                                final key = englishVoiceSettingKey;
-                                authorized();
-                                await HiveBoxes.settings.put(
-                                  key,
-                                  jsonEncode(voice),
-                                );
-                              } on Object catch (e) {
-                                if (context.mounted) englishMessage(context, e);
-                              }
-                            },
-                          ),
-                      ],
-                    ),
-                  TextButton(
-                    onPressed: () => ref.invalidate(englishVoicesProvider),
-                    child: const Text('刷新系统音色'),
-                  ),
-                ],
-              ),
-            ),
-      ),
-    );
+  ConsumerState<EnglishVoicePage> createState() => _EnglishVoicePageState();
+}
+
+class _EnglishVoicePageState extends ConsumerState<EnglishVoicePage> {
+  late final TtsService _tts;
+
+  @override
+  void initState() {
+    super.initState();
+    _tts = ref.read(ttsServiceProvider);
   }
+
+  @override
+  void dispose() {
+    unawaited(
+      _tts.stop().onError((error, stackTrace) {
+        AppLogger.e('退出英语声音页时停止试听失败', error: error, stackTrace: stackTrace);
+      }),
+    );
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AppScaffold(
+    appBar: AppBar(title: const Text('英语声音')),
+    body: SafeArea(
+      top: false,
+      child: ListView(
+        padding: const EdgeInsets.all(SpacingTokens.md),
+        children: [
+          AppTileGroup(children: [buildEnglishVoiceTile(context, ref)]),
+        ],
+      ),
+    ),
+  );
 }

@@ -55,6 +55,7 @@ void main() {
     final players = <AudioPlayer>[];
     final service = TtsService(
       NarrationSettings(),
+      allowSystemFallback: true, // 此验收专测保留的旧系统合成接口。
       flutterTts: NarrationEngine(),
       fileSynthesizer: synth,
       narrationPlayerFactory: () {

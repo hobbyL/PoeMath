@@ -91,6 +91,7 @@ void main() {
     audioCache = MemoryNarrationCache();
     tts = TtsService(
       settings,
+      allowSystemFallback: true,
       flutterTts: NarrationEngine(),
       fileSynthesizer: synth,
       narrationPlayerFactory: RecordingNarrationPlayer.new,

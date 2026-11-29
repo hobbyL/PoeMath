@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:poemath/core/services/english_recording_store.dart';
 import 'package:poemath/core/services/speech/speech_audio_recorder.dart';
 import 'package:poemath/core/services/tts_service.dart';
+import 'package:poemath/core/services/tts/tts_models.dart';
 import 'package:poemath/features/english/english_audio.dart';
 
 import '../../../helpers/hive_test_helper.dart';
@@ -68,13 +69,18 @@ void main() {
     await tearDownHiveForTesting();
     await root.delete(recursive: true);
   });
-  test('英文显式声音绕过云端，之后中文仍使用原设置，同声缓存复用', () async {
+  test('中英文共用服务和语速，音色独立且缓存复用', () async {
     final settings = NarrationSettings()
+      ..enabled = true
       ..voice = {'locale': 'zh-CN', 'name': 'Chinese'};
-    final synth = _Synth(), cache = MemoryNarrationCache();
+    final cloud = NarrationCloud(),
+        synth = _Synth(),
+        cache = MemoryNarrationCache();
+    final engine = NarrationEngine();
     final tts = TtsService(
       settings,
-      flutterTts: NarrationEngine(),
+      flutterTts: engine,
+      cloudClient: cloud.client,
       fileSynthesizer: synth,
       narrationPlayerFactory: () =>
           RecordingNarrationPlayer()..automatic = true,
@@ -85,34 +91,111 @@ void main() {
       cache: cache,
       store: EnglishRecordingStore(directory: () async => root),
     );
-    settings.enabled = true;
-    expect(
-      await audio.speak('A red kite.', {'locale': 'en-US', 'name': 'English'}),
-      isTrue,
+    expect(await audio.speak('A red kite.', englishTestVoice), isTrue);
+    expect(cloud.texts, ['A red kite.']);
+    expect(cloud.requests.single['voice'], 'en-US-JennyNeural');
+    expect(cloud.requests.single['style'], 'general');
+    expect(synth.texts, isEmpty);
+    expect(synth.voices, isEmpty);
+    expect(engine.spoken, isEmpty);
+    expect(await audio.speak('A red kite.', englishTestVoice), isTrue);
+    expect(cloud.texts, hasLength(1));
+    const britishVoice = WorkerTtsVoice(
+      shortName: 'en-GB-SoniaNeural',
+      localName: 'Sonia',
+      gender: 'Female',
+      locale: 'en-GB',
+      styleList: [],
     );
-    expect(synth.texts, ['A red kite.']);
-    expect(synth.voices.last!['locale'], 'en-US');
-    await audio.speak('A red kite.', {'locale': 'en-US', 'name': 'English'});
-    expect(synth.texts, hasLength(1));
-    settings.enabled = false;
+    expect(await audio.speak('A red kite.', britishVoice), isTrue);
+    expect(cloud.requests.last['voice'], 'en-GB-SoniaNeural');
+    expect(cloud.texts, hasLength(2));
+    settings.speed = .7;
+    await audio.speak('New phrase.', englishTestVoice);
+    expect(cloud.requests.last['rate'], '+40');
     await tts
         .startNarration(['你好'], bookId: englishBook().pdfSha256, cache: cache)
         .completed;
-    expect(synth.voices.last!['locale'], 'zh-CN');
-    expect(synth.texts, ['A red kite.', '你好']);
+    expect(cloud.requests.last['voice'], 'zh-CN-XiaoxiaoNeural');
+    expect(cloud.requests.last['rate'], '+40');
+    expect(synth.voices, isEmpty);
+    expect(synth.texts, isEmpty);
+    expect(await audio.speak('no voice', null), isFalse);
     expect(
-      await audio.speak('no voice', {'locale': 'zh-CN', 'name': 'Chinese'}),
+      await audio.speak('wrong voice', kWorkerFallbackVoices.first),
       isFalse,
     );
     audio.dispose();
     tts.dispose();
   });
+
+  for (final failure in [
+    'disabled',
+    'unverified',
+    'unauthorized',
+    'network',
+    'quota',
+  ]) {
+    test('英语云端 $failure 时给出错误且不使用系统音色', () async {
+      final settings = NarrationSettings()
+        ..enabled = failure != 'disabled'
+        ..verified = failure != 'unverified';
+      final cloud = NarrationCloud()..unauthorized = failure == 'unauthorized';
+      if (failure == 'network') {
+        cloud.generate = (_) => throw const SocketException('offline');
+      }
+      cloud.usage.exhausted = failure == 'quota';
+      final synth = _Synth(), engine = NarrationEngine();
+      final players = <RecordingNarrationPlayer>[];
+      final tts = TtsService(
+        settings,
+        flutterTts: engine,
+        cloudClient: cloud.client,
+        fileSynthesizer: synth,
+        narrationPlayerFactory: () {
+          final player = RecordingNarrationPlayer()..automatic = true;
+          players.add(player);
+          return player;
+        },
+      );
+      final audio = EnglishAudio(
+        bookId: englishBook().pdfSha256,
+        tts: tts,
+        cache: MemoryNarrationCache(),
+        store: EnglishRecordingStore(directory: () async => root),
+      );
+      expect(
+        await audio
+            .speak('Hello.', englishTestVoice)
+            .timeout(const Duration(seconds: 3)),
+        isFalse,
+      );
+      expect(
+        audio.message,
+        contains(switch (failure) {
+          'disabled' || 'unverified' => '配置、验证并开启 TTS 服务',
+          'unauthorized' => 'API Key',
+          'network' => '网络',
+          _ => '额度',
+        }),
+      );
+      expect(audio.busy, isFalse);
+      expect(synth.texts, isEmpty);
+      expect(synth.voices, isEmpty);
+      expect(engine.spoken, isEmpty);
+      expect(players.expand((player) => player.audio), isEmpty);
+      audio.dispose();
+      tts.dispose();
+    });
+  }
+
   test('停止准备中的英语示范会清除过期准备提示', () async {
     final players = <RecordingNarrationPlayer>[];
+    final cloud = NarrationCloud();
     final tts = TtsService(
-      NarrationSettings(),
+      NarrationSettings()..enabled = true,
       flutterTts: NarrationEngine(),
-      fileSynthesizer: _Synth(),
+      cloudClient: cloud.client,
       narrationPlayerFactory: () {
         final player = RecordingNarrationPlayer();
         players.add(player);
@@ -125,17 +208,17 @@ void main() {
       cache: MemoryNarrationCache(),
       store: EnglishRecordingStore(directory: () async => root),
     );
-    final pending = audio.speak('Hello there.', {
-      'locale': 'en-US',
-      'name': 'English',
-    });
-    while (players.isEmpty || players.single.audio.isEmpty) {
+    final pending = audio.speak('Hello there.', englishTestVoice);
+    for (
+      var i = 0;
+      i < 100 && (players.isEmpty || players.single.audio.isEmpty);
+      i++
+    ) {
       await Future<void>.delayed(Duration.zero);
     }
+    expect(players.single.audio, hasLength(1));
     expect(audio.message, '准备英语示范');
-
     await audio.stop();
-
     expect(await pending, isFalse);
     expect(audio.busy, isFalse);
     expect(audio.message, isEmpty);

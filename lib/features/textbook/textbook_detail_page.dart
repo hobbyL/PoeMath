@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:poemath/core/services/tts/tts_models.dart';
 import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/services/textbook_page_number_service.dart';
@@ -470,7 +471,7 @@ class _TextbookDetailPageState extends ConsumerState<TextbookDetailPage>
     Offset position,
     Future<TextbookPageText> pageText,
     EnglishAudio audio,
-    Map<String, String>? voice,
+    WorkerTtsVoice? voice,
     int tapRevision,
   ) async {
     try {

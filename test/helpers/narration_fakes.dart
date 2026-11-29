@@ -198,13 +198,16 @@ class NarrationUsage extends Fake implements CloudUsageService {
 
 class NarrationCloud {
   final texts = <String>[];
+  final requests = <Map<String, dynamic>>[];
   final usage = NarrationUsage();
   Future<Uint8List> Function(String text)? generate;
   bool unauthorized = false;
   late final client = WorkerTtsClient(
     usage: usage,
     httpClient: MockClient((request) async {
-      final text = (jsonDecode(request.body) as Map)['text'] as String;
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      requests.add(body);
+      final text = body['text'] as String;
       texts.add(text);
       if (unauthorized) return http.Response('', 401);
       final bytes = generate == null ? Uint8List(16) : await generate!(text);

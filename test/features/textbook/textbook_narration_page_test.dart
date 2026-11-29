@@ -29,6 +29,7 @@ void main() {
     players = [];
     tts = TtsService(
       NarrationSettings(),
+      allowSystemFallback: true,
       flutterTts: NarrationEngine(),
       fileSynthesizer: synth,
       narrationPlayerFactory: () {

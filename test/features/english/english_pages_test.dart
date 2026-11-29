@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:poemath/core/services/tts/tts_models.dart';
 import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/core/services/english_recording_store.dart';
 import 'package:poemath/core/services/tts_service.dart';
@@ -118,11 +119,7 @@ void main() {
       (book, page) =>
           SizedBox(key: ValueKey('review-source-page-$page'), height: 120),
     ),
-    englishVoicesProvider.overrideWith(
-      (ref) async => [
-        {'locale': 'en-US', 'name': 'test', 'network_required': 'false'},
-      ],
-    ),
+    englishVoicesProvider.overrideWith((ref) async => [englishTestVoice]),
   ];
   Future<void> show(
     WidgetTester tester,
@@ -412,13 +409,13 @@ void main() {
   });
   testWidgets('单词详情整卡和导航可播放，正常状态不显示文字，异常可重试', (tester) async {
     final book = englishBook(), lesson = courses.course.lessons.single;
-    final synth = NarrationSynth();
+    final synth = NarrationCloud();
     final players = <RecordingNarrationPlayer>[];
-    Map<String, String>? voice = {'locale': 'en-US', 'name': 'test'};
+    WorkerTtsVoice? voice = englishTestVoice;
     final tts = TtsService(
-      NarrationSettings(),
+      NarrationSettings()..enabled = true,
       flutterTts: NarrationEngine(),
-      fileSynthesizer: synth,
+      cloudClient: synth.client,
       narrationPlayerFactory: () {
         final player = RecordingNarrationPlayer();
         players.add(player);
@@ -521,7 +518,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(SnackBar),
-        matching: find.text('暂无英语音色，可在“英语声音”中选择或安装语音包'),
+        matching: find.text('暂无英语音色，请在“音频设置”中选择或刷新音色'),
       ),
       findsOneWidget,
     );
@@ -543,7 +540,7 @@ void main() {
 
   testWidgets('词表朗读复用缓存，离页取消音频和等待保存位置的播放请求', (tester) async {
     final book = englishBook(), lesson = courses.course.lessons.single;
-    final synth = NarrationSynth();
+    final synth = NarrationCloud();
     final players = <RecordingNarrationPlayer>[];
     Completer<void>? pendingRemember;
     final progress = _Progress(
@@ -552,9 +549,9 @@ void main() {
       beforeRemember: () async => await pendingRemember?.future,
     );
     final tts = TtsService(
-      NarrationSettings(),
+      NarrationSettings()..enabled = true,
       flutterTts: NarrationEngine(),
-      fileSynthesizer: synth,
+      cloudClient: synth.client,
       narrationPlayerFactory: () {
         final player = RecordingNarrationPlayer();
         players.add(player);
@@ -565,9 +562,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         ...overrides(),
-        englishVoiceProvider.overrideWith(
-          (ref) => {'locale': 'en-US', 'name': 'test'},
-        ),
+        englishVoiceProvider.overrideWith((ref) => englishTestVoice),
         englishProgressRepositoryProvider.overrideWith((ref, id) => progress),
         englishAudioProvider.overrideWith(
           (ref, key) => EnglishAudio(
