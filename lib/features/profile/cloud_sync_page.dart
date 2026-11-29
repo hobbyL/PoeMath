@@ -472,89 +472,48 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
                       children: [
                         // 配置列表
                         Expanded(
-                          child: ListView.separated(
+                          child: ListView(
                             padding: const EdgeInsets.all(SpacingTokens.md),
-                            itemCount: configs.length,
-                            separatorBuilder: (_, __) =>
-                                const SizedBox(height: SpacingTokens.sm),
-                            itemBuilder: (context, index) {
-                              final config = configs[index];
-                              final selected = _selectedId == config.id;
-
-                              return ColoredCard(
-                                color: selected
-                                    ? theme.colorScheme.primary
-                                    : theme.colorScheme.outline,
-                                backgroundOpacity: selected ? 0.12 : 0.04,
-                                onTap: () =>
-                                    setState(() => _selectedId = config.id),
-                                child: Row(
-                                  children: [
-                                    // 选中标记
-                                    Icon(
-                                      selected
+                            children: [
+                              AppTileGroup(
+                                children: [
+                                  for (final config in configs)
+                                    AppTile(
+                                      flat: true,
+                                      selected: _selectedId == config.id,
+                                      icon: _selectedId == config.id
                                           ? Icons.radio_button_checked
                                           : Icons.radio_button_unchecked,
-                                      color: selected
-                                          ? theme.colorScheme.primary
-                                          : theme.colorScheme.onSurfaceVariant,
-                                      size: 22,
-                                    ),
-                                    const SizedBox(width: SpacingTokens.md),
-                                    // 配置信息
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            config.name,
-                                            style: theme.textTheme.titleSmall
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.w600,
-                                                ),
+                                      iconColor: theme.colorScheme.primary,
+                                      title: config.name,
+                                      subtitle: config.url,
+                                      allowTapWithTrailing: true,
+                                      trailing: PopupMenuButton<String>(
+                                        onSelected: (action) {
+                                          if (action == 'edit') {
+                                            _editConfig(config);
+                                          } else if (action == 'delete') {
+                                            _deleteConfig(config);
+                                          }
+                                        },
+                                        itemBuilder: (_) => [
+                                          const PopupMenuItem(
+                                            value: 'edit',
+                                            child: Text('编辑'),
                                           ),
-                                          const SizedBox(
-                                            height: SpacingTokens.xs,
-                                          ),
-                                          Text(
-                                            config.url,
-                                            style: theme.textTheme.bodySmall
-                                                ?.copyWith(
-                                                  color: theme
-                                                      .colorScheme
-                                                      .onSurfaceVariant,
-                                                ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
+                                          const PopupMenuItem(
+                                            value: 'delete',
+                                            child: Text('删除'),
                                           ),
                                         ],
                                       ),
+                                      onTap: () => setState(
+                                        () => _selectedId = config.id,
+                                      ),
                                     ),
-                                    // 操作按钮
-                                    PopupMenuButton<String>(
-                                      onSelected: (action) {
-                                        if (action == 'edit') {
-                                          _editConfig(config);
-                                        } else if (action == 'delete') {
-                                          _deleteConfig(config);
-                                        }
-                                      },
-                                      itemBuilder: (_) => [
-                                        const PopupMenuItem(
-                                          value: 'edit',
-                                          child: Text('编辑'),
-                                        ),
-                                        const PopupMenuItem(
-                                          value: 'delete',
-                                          child: Text('删除'),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ).animateListItem(context, index: index);
-                            },
+                                ],
+                              ).animateListItem(context, index: 0),
+                            ],
                           ),
                         ),
 

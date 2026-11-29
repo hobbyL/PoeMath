@@ -339,72 +339,74 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AppTile(
-          icon: Icons.history,
-          iconColor: theme.colorScheme.primary,
-          title: '本地保护历史',
-          subtitle: '最多保留 10 份，不含安全凭据；卸载应用会丢失',
-          trailing: TextButton(
-            onPressed: _busy
-                ? null
-                : () async {
-                    if (_busy) return;
-                    setState(() => _busy = true);
-                    try {
-                      if (!await ensureParentAccess(context) || !mounted) {
-                        return;
-                      }
-                      await history.create();
-                    } on Object catch (error) {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(
-                          context,
-                        ).showSnackBar(SnackBar(content: Text('快照失败：$error')));
-                      }
-                    } finally {
-                      if (mounted) {
-                        setState(() {
-                          _busy = false;
-                          _history = history.overview();
+        AppTileGroup(
+          children: [
+            AppTile(
+              icon: Icons.history,
+              iconColor: theme.colorScheme.primary,
+              title: '本地保护历史',
+              subtitle: '最多保留 10 份，不含安全凭据；卸载应用会丢失',
+              trailing: TextButton(
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        if (_busy) return;
+                        setState(() => _busy = true);
+                        try {
+                          if (!await ensureParentAccess(context) || !mounted) {
+                            return;
+                          }
+                          await history.create();
+                        } on Object catch (error) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('快照失败：$error')),
+                            );
+                          }
+                        } finally {
+                          if (mounted) {
+                            setState(() {
+                              _busy = false;
+                              _history = history.overview();
+                            });
+                          }
+                        }
+                      },
+                child: const Text('立即快照'),
+              ),
+            ),
+            AppTile(
+              icon: Icons.schedule,
+              iconColor: theme.colorScheme.primary,
+              title: '每日本地快照',
+              subtitle: '开启后，每天启动或回到应用时保存一次',
+              trailing: Switch(
+                value: history.dailyEnabled,
+                onChanged: _busy
+                    ? null
+                    : (value) async {
+                        await _changeHistoryPreference(() async {
+                          await history.setDailyEnabled(value);
+                          await history.maybeCreateDaily();
                         });
-                      }
-                    }
-                  },
-            child: const Text('立即快照'),
-          ),
-        ),
-        const SizedBox(height: SpacingTokens.sm),
-        AppTile(
-          icon: Icons.schedule,
-          iconColor: theme.colorScheme.primary,
-          title: '每日本地快照',
-          subtitle: '开启后，每天启动或回到应用时保存一次',
-          trailing: Switch(
-            value: history.dailyEnabled,
-            onChanged: _busy
-                ? null
-                : (value) async {
-                    await _changeHistoryPreference(() async {
-                      await history.setDailyEnabled(value);
-                      await history.maybeCreateDaily();
-                    });
-                  },
-          ),
-        ),
-        const SizedBox(height: SpacingTokens.sm),
-        AppTile(
-          icon: Icons.notification_important_outlined,
-          iconColor: theme.colorScheme.primary,
-          title: '外部备份提醒',
-          subtitle: '超过 7 天未导出或云端备份时在此提醒',
-          trailing: Switch(
-            value: history.reminderEnabled,
-            onChanged: (value) async {
-              await _changeHistoryPreference(
-                () => history.setReminderEnabled(value),
-              );
-            },
-          ),
+                      },
+              ),
+            ),
+            AppTile(
+              icon: Icons.notification_important_outlined,
+              iconColor: theme.colorScheme.primary,
+              title: '外部备份提醒',
+              subtitle: '超过 7 天未导出或云端备份时在此提醒',
+              trailing: Switch(
+                value: history.reminderEnabled,
+                onChanged: (value) async {
+                  await _changeHistoryPreference(
+                    () => history.setReminderEnabled(value),
+                  );
+                },
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: SpacingTokens.sm),
         FutureBuilder<BackupHistoryOverview>(
@@ -433,22 +435,24 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
                     icon: Icons.restore,
                     title: '暂无保护快照',
                     description: '恢复备份前会自动保护当前数据，可在这里找回。',
+                  )
+                else
+                  AppTileGroup(
+                    children: [
+                      for (final entry in entries)
+                        AppTile(
+                          icon: Icons.restore,
+                          iconColor: theme.colorScheme.primary,
+                          title: entry.label,
+                          subtitle: entry.createdAt
+                              .toLocal()
+                              .toString()
+                              .split('.')
+                              .first,
+                          onTap: _busy ? null : () => _restoreSnapshot(entry),
+                        ),
+                    ],
                   ),
-                for (final entry in entries) ...[
-                  AppTile(
-                    icon: Icons.restore,
-                    iconColor: theme.colorScheme.primary,
-                    title: entry.label,
-                    subtitle: entry.createdAt
-                        .toLocal()
-                        .toString()
-                        .split('.')
-                        .first,
-                    onTap: _busy ? null : () => _restoreSnapshot(entry),
-                  ),
-                  if (entry != entries.last)
-                    const SizedBox(height: SpacingTokens.sm),
-                ],
               ],
             );
           },

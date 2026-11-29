@@ -13,12 +13,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:poemath/core/services/llm/llm_scenario.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
+import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/data/models/llm_provider_config.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/providers/llm_runtime_providers.dart';
 import 'package:poemath/features/profile/llm_provider_display.dart';
 
-/// 「跟随默认」哨兵值（RadioGroup 不接受 null 选项值）。
+/// 「跟随默认」哨兵值，用于区分跟随默认与取消选择。
 const String _followDefaultValue = '__follow_default__';
 
 /// AppBar 内「当前模型 ｜ 供应商」展示 + 切换器（绑定 [LlmScenario.assistant]）。
@@ -32,6 +33,24 @@ class AssistantProviderSwitcher extends ConsumerStatefulWidget {
 
 class _AssistantProviderSwitcherState
     extends ConsumerState<AssistantProviderSwitcher> {
+  AppTile _selectionTile(
+    ThemeData theme, {
+    required String title,
+    String? subtitle,
+    required bool selected,
+    required VoidCallback onTap,
+  }) => AppTile(
+    icon: selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+    iconColor: selected
+        ? theme.colorScheme.primary
+        : theme.colorScheme.onSurfaceVariant,
+    title: title,
+    subtitle: subtitle ?? '',
+    trailing: const SizedBox.shrink(),
+    allowTapWithTrailing: true,
+    onTap: onTap,
+  );
+
   @override
   Widget build(BuildContext context) {
     ref.watch(llmSelectionVersionProvider);
@@ -55,8 +74,9 @@ class _AssistantProviderSwitcherState
       label = '未配置模型';
     } else {
       // 场景选中 model 仅在确有绑定时适用，且须 ∈ 候选，否则回落默认 model。
-      final selected =
-          boundId != null ? repo.modelForScenario(LlmScenario.assistant) : null;
+      final selected = boundId != null
+          ? repo.modelForScenario(LlmScenario.assistant)
+          : null;
       final model = (selected != null && current.models.contains(selected))
           ? selected
           : current.model;
@@ -75,23 +95,19 @@ class _AssistantProviderSwitcherState
         child: Text(
           label,
           overflow: TextOverflow.ellipsis,
-          style:
-              theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     );
   }
 
-  Future<void> _pick(
-    List<LlmProviderConfig> providers,
-    String? boundId,
-  ) async {
+  Future<void> _pick(List<LlmProviderConfig> providers, String? boundId) async {
     if (!await ensureParentAccess(context) || !mounted) return;
     if (providers.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('尚未配置供应商，请到 AI 设置 → 供应商设置 添加'),
-        ),
+        const SnackBar(content: Text('尚未配置供应商，请到 AI 设置 → 供应商设置 添加')),
       );
       return;
     }
@@ -113,8 +129,8 @@ class _AssistantProviderSwitcherState
     final models = cfg.models.isNotEmpty
         ? cfg.models
         : (cfg.model.trim().isEmpty
-            ? const <String>[]
-            : <String>[cfg.model.trim()]);
+              ? const <String>[]
+              : <String>[cfg.model.trim()]);
     String? model;
     if (models.length <= 1) {
       model = models.isEmpty ? null : models.first;
@@ -135,9 +151,8 @@ class _AssistantProviderSwitcherState
       );
     } on ArgumentError catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('配置不存在：${e.message ?? e}')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('配置不存在：${e.message ?? e}')));
       }
     }
     if (mounted) setState(() {});
@@ -156,21 +171,6 @@ class _AssistantProviderSwitcherState
       isScrollControlled: true,
       builder: (sheetContext) {
         final theme = Theme.of(sheetContext);
-        Widget tile(String value, String title, String? subtitle) {
-          final sel = value == groupValue;
-          return ListTile(
-            leading: Icon(
-              sel ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-              color: sel
-                  ? theme.colorScheme.primary
-                  : theme.colorScheme.onSurfaceVariant,
-            ),
-            title: Text(title),
-            subtitle: subtitle == null ? null : Text(subtitle),
-            onTap: () => Navigator.pop(sheetContext, value),
-          );
-        }
-
         return SafeArea(
           child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -188,13 +188,28 @@ class _AssistantProviderSwitcherState
                     shrinkWrap: true,
                     padding: const EdgeInsets.only(bottom: SpacingTokens.md),
                     children: <Widget>[
-                      tile(_followDefaultValue, '跟随默认', null),
-                      for (final (index, config) in providers.indexed)
-                        tile(
-                          config.id,
-                          providerDisplayName(index, config),
-                          providerHostSummary(config.baseUrl),
-                        ),
+                      AppTileGroup(
+                        children: [
+                          _selectionTile(
+                            theme,
+                            title: '跟随默认',
+                            selected: groupValue == _followDefaultValue,
+                            onTap: () => Navigator.pop(
+                              sheetContext,
+                              _followDefaultValue,
+                            ),
+                          ),
+                          for (final (index, config) in providers.indexed)
+                            _selectionTile(
+                              theme,
+                              title: providerDisplayName(index, config),
+                              subtitle: providerHostSummary(config.baseUrl),
+                              selected: config.id == groupValue,
+                              onTap: () =>
+                                  Navigator.pop(sheetContext, config.id),
+                            ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -240,19 +255,17 @@ class _AssistantProviderSwitcherState
                     shrinkWrap: true,
                     padding: const EdgeInsets.only(bottom: SpacingTokens.md),
                     children: <Widget>[
-                      for (final m in models)
-                        ListTile(
-                          leading: Icon(
-                            m == selected
-                                ? Icons.radio_button_checked
-                                : Icons.radio_button_unchecked,
-                            color: m == selected
-                                ? theme.colorScheme.primary
-                                : theme.colorScheme.onSurfaceVariant,
-                          ),
-                          title: Text(m),
-                          onTap: () => Navigator.pop(sheetContext, m),
-                        ),
+                      AppTileGroup(
+                        children: [
+                          for (final m in models)
+                            _selectionTile(
+                              theme,
+                              title: m,
+                              selected: m == selected,
+                              onTap: () => Navigator.pop(sheetContext, m),
+                            ),
+                        ],
+                      ),
                     ],
                   ),
                 ),

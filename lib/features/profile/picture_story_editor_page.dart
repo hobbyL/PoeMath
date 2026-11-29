@@ -144,10 +144,10 @@ class _PictureStoryEditorPageState
   }
 
   PictureStoryEditorDraft _currentDraft() => _draft!.copyWith(
-        fields: {
-          for (final entry in _controllers.entries) entry.key: entry.value.text,
-        },
-      );
+    fields: {
+      for (final entry in _controllers.entries) entry.key: entry.value.text,
+    },
+  );
 
   void _textChanged(String _) {
     setState(() {
@@ -268,11 +268,11 @@ class _PictureStoryEditorPageState
   }
 
   static String _message(Object error) => switch (error) {
-        FormatException(:final message) => message,
-        PictureStoryImageException(:final message) => message,
-        ParentAccessDenied() => error.toString(),
-        _ => '保存失败，填写的内容已保留。请检查设备存储空间后重试。',
-      };
+    FormatException(:final message) => message,
+    PictureStoryImageException(:final message) => message,
+    ParentAccessDenied() => error.toString(),
+    _ => '保存失败，填写的内容已保留。请检查设备存储空间后重试。',
+  };
 
   @override
   void dispose() {
@@ -407,87 +407,84 @@ class _PictureStoryEditorPageState
   }
 
   Widget _imageSection(ThemeData theme, PictureStoryEditorDraft draft) =>
-      ColoredCard(
-        color: theme.colorScheme.primary,
-        padding: EdgeInsets.zero,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (draft.image != null)
-              PictureStoryImageView(
-                image: draft.image!,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(SpacingTokens.radiusMedium),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ColoredCard(
+            color: theme.colorScheme.primary,
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (draft.image != null)
+                  PictureStoryImageView(
+                    image: draft.image!,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(SpacingTokens.radiusMedium),
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.all(SpacingTokens.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (draft.image == null) const Text('选择一张图片，让孩子观察后讲一讲。'),
+                      if (_editor.isPicking) ...[
+                        if (draft.image == null)
+                          const SizedBox(height: SpacingTokens.sm),
+                        const Text('正在获取图片，返回后可继续编辑。'),
+                      ],
+                    ],
+                  ),
                 ),
-              ),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: SpacingTokens.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (draft.image == null)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: SpacingTokens.md,
-                      ),
-                      child: Text('选择一张图片，让孩子观察后讲一讲。'),
-                    ),
-                  if (_editor.isPicking) ...[
-                    const SizedBox(height: SpacingTokens.sm),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: SpacingTokens.md,
-                      ),
-                      child: Text('正在获取图片，返回后可继续编辑。'),
-                    ),
-                  ],
-                  if (_editor.supportsGallery)
-                    AppTile(
-                      flat: true,
-                      iconColor: theme.colorScheme.primary,
-                      icon: Icons.photo_library_outlined,
-                      title: '从相册选择',
-                      subtitle: '',
-                      onTap: _busy
-                          ? null
-                          : () => _chooseImage(PictureStoryImageSource.gallery),
-                    ),
-                  AppTile(
-                    flat: true,
-                    iconColor: theme.colorScheme.primary,
-                    icon: Icons.folder_open_outlined,
-                    title: '从文件选择',
-                    subtitle: '',
-                    onTap: _busy
-                        ? null
-                        : () => _chooseImage(PictureStoryImageSource.file),
-                  ),
-                  if (_editor.supportsCamera)
-                    AppTile(
-                      flat: true,
-                      iconColor: theme.colorScheme.primary,
-                      icon: Icons.camera_alt_outlined,
-                      title: '拍照',
-                      subtitle: '',
-                      onTap: _busy
-                          ? null
-                          : () => _chooseImage(PictureStoryImageSource.camera),
-                    ),
-                  const SizedBox(height: SpacingTokens.sm),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: SpacingTokens.md,
-                    ),
-                    child: Text(
-                      '图片保存在本机。使用已配置的 AI 评价时，会发送题图和表达文字。',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ),
-                ],
-              ),
+              ],
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: SpacingTokens.sm),
+          AppTileGroup(
+            children: [
+              if (_editor.supportsGallery)
+                AppTile(
+                  iconColor: theme.colorScheme.primary,
+                  icon: Icons.photo_library_outlined,
+                  title: '从相册选择',
+                  subtitle: '',
+                  onTap: _busy
+                      ? null
+                      : () => _chooseImage(PictureStoryImageSource.gallery),
+                ),
+              AppTile(
+                iconColor: theme.colorScheme.primary,
+                icon: Icons.folder_open_outlined,
+                title: '从文件选择',
+                subtitle: '',
+                onTap: _busy
+                    ? null
+                    : () => _chooseImage(PictureStoryImageSource.file),
+              ),
+              if (_editor.supportsCamera)
+                AppTile(
+                  iconColor: theme.colorScheme.primary,
+                  icon: Icons.camera_alt_outlined,
+                  title: '拍照',
+                  subtitle: '',
+                  onTap: _busy
+                      ? null
+                      : () => _chooseImage(PictureStoryImageSource.camera),
+                ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: SpacingTokens.md,
+              vertical: SpacingTokens.sm,
+            ),
+            child: Text(
+              '图片保存在本机。使用已配置的 AI 评价时，会发送题图和表达文字。',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+        ],
       );
 
   Widget _basicSection(ThemeData theme, PictureStoryEditorDraft draft) =>
@@ -513,9 +510,10 @@ class _PictureStoryEditorPageState
                   onChanged: _busy
                       ? null
                       : (value) => setState(() {
-                            _draft = _currentDraft()
-                                .copyWith(enableForProfile: value);
-                          }),
+                          _draft = _currentDraft().copyWith(
+                            enableForProfile: value,
+                          );
+                        }),
                 ),
               ),
             ],
@@ -524,9 +522,9 @@ class _PictureStoryEditorPageState
       );
 
   Widget _field(PictureStoryEditorField field) => PictureStoryTextField(
-        field: field,
-        controller: _controllers[field]!,
-        enabled: !_busy,
-        onChanged: _textChanged,
-      );
+    field: field,
+    controller: _controllers[field]!,
+    enabled: !_busy,
+    onChanged: _textChanged,
+  );
 }

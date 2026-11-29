@@ -578,6 +578,7 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
 
             // ====== 云端朗读音色（自建 Worker 合成） ======
             _buildCloudCard(theme),
+            ..._buildCloudVoiceDirectory(theme),
 
             const SizedBox(height: SpacingTokens.lg),
 
@@ -628,7 +629,7 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
                 ],
               )
             else ...[
-              ResponsiveCardGrid(
+              AppTileGroup(
                 children: [
                   _buildVoiceTile(
                     theme: theme,
@@ -816,7 +817,6 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
                 ),
               ],
             ),
-            if (_cloudEnabled) ..._buildCloudVoiceDirectory(theme),
           ],
         ],
       ),
@@ -827,8 +827,10 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
   List<Widget> _buildCloudVoiceDirectory(ThemeData theme) {
     if (_cloudVoicesLoading) {
       return const [
-        SizedBox(height: SpacingTokens.sm),
-        Center(child: CircularProgressIndicator()),
+        Padding(
+          padding: EdgeInsets.all(SpacingTokens.md),
+          child: Center(child: CircularProgressIndicator()),
+        ),
       ];
     }
     final voices = _cloudVoices;
@@ -860,7 +862,7 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
         ),
       ),
       const SizedBox(height: SpacingTokens.sm),
-      ResponsiveCardGrid(
+      AppTileGroup(
         children: [
           for (final voice in standard) _buildCloudVoiceTile(theme, voice),
         ],
@@ -874,7 +876,7 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
           ),
         ),
         const SizedBox(height: SpacingTokens.sm),
-        ResponsiveCardGrid(
+        AppTileGroup(
           children: [
             for (final voice in dragonHd) _buildCloudVoiceTile(theme, voice),
           ],
@@ -883,7 +885,7 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
     ];
   }
 
-  Widget _buildCloudVoiceTile(ThemeData theme, WorkerTtsVoice voice) {
+  AppTile _buildCloudVoiceTile(ThemeData theme, WorkerTtsVoice voice) {
     final isSelected = voice.shortName == _cloudVoice;
     final subtitle =
         '${workerGenderLabel(voice.gender)} · ${workerStyleLabel(voice.bestStyle)}';
@@ -894,7 +896,6 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
           : theme.colorScheme.outline,
       title: voice.localName,
       subtitle: subtitle,
-      // AppTile 在 trailing 非空时忽略 onTap，交互由试听按钮承担。
       trailing: _cloudBusy && isSelected
           ? const SizedBox(
               width: 20,
@@ -909,10 +910,12 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
               tooltip: '试听',
               onPressed: _cloudBusy ? null : () => _selectCloudVoice(voice),
             ),
+      allowTapWithTrailing: true,
+      onTap: _cloudBusy ? null : () => _selectCloudVoice(voice),
     );
   }
 
-  Widget _buildVoiceTile({
+  AppTile _buildVoiceTile({
     required ThemeData theme,
     required String title,
     required String subtitle,
@@ -932,6 +935,7 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
         tooltip: '试听',
         onPressed: onTap,
       ),
+      allowTapWithTrailing: true,
       onTap: onTap,
     );
   }

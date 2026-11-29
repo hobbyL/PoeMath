@@ -62,18 +62,20 @@ class _LearningQualitySectionState
         if (report.recommendations.isNotEmpty) ...[
           Text('接下来练什么', style: theme.textTheme.titleMedium),
           const SizedBox(height: SpacingTokens.sm),
-          for (final quality in report.recommendations) ...[
-            AppTile(
-              icon: Icons.play_circle_outline,
-              iconColor: theme.colorScheme.primary,
-              title: '${quality.skill.label} · 再练 5 题',
-              subtitle: quality.isSmallSample
-                  ? '样本不足，补充练习后再判断掌握情况'
-                  : '本期正确率低于 80%，试试同知识点专项',
-              onTap: _opening ? null : () => _practice(quality),
-            ),
-            const SizedBox(height: SpacingTokens.sm),
-          ],
+          AppTileGroup(
+            children: [
+              for (final quality in report.recommendations)
+                AppTile(
+                  icon: Icons.play_circle_outline,
+                  iconColor: theme.colorScheme.primary,
+                  title: '${quality.skill.label} · 再练 5 题',
+                  subtitle: quality.isSmallSample
+                      ? '样本不足，补充练习后再判断掌握情况'
+                      : '本期正确率低于 80%，试试同知识点专项',
+                  onTap: _opening ? null : () => _practice(quality),
+                ),
+            ],
+          ),
         ],
         if (report.skills.isEmpty)
           const AppEmptyState(
@@ -81,18 +83,22 @@ class _LearningQualitySectionState
             title: '还没有可分类的知识点作答',
             description: '完成练习后可查看。',
           ),
-        for (final quality in report.skills) ...[
-          AppTile(
-            icon: Icons.analytics_outlined,
-            iconColor: theme.colorScheme.primary,
-            title:
-                '${quality.skill.label} · ${quality.grade}年级${quality.semester ?? '学期未知'}',
-            subtitle:
-                '${quality.correct}/${quality.total} 题正确 · ${(quality.accuracy * 100).round()}%\n${_changeLabel(quality)}',
-            trailing: const SizedBox.shrink(),
+        if (report.skills.isNotEmpty)
+          AppTileGroup(
+            children: [
+              for (final quality in report.skills)
+                AppTile(
+                  icon: Icons.analytics_outlined,
+                  iconColor: theme.colorScheme.primary,
+                  title:
+                      '${quality.skill.label} · ${quality.grade}年级${quality.semester ?? '学期未知'}',
+                  subtitle:
+                      '${quality.correct}/${quality.total} 题正确 · ${(quality.accuracy * 100).round()}%\n${_changeLabel(quality)}',
+                  trailing: const SizedBox.shrink(),
+                ),
+            ],
           ),
-          const SizedBox(height: SpacingTokens.sm),
-        ],
+        const SizedBox(height: SpacingTokens.sm),
         AppTile(
           icon: Icons.info_outline,
           iconColor: theme.colorScheme.primary,

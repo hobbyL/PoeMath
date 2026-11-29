@@ -35,3 +35,59 @@ class AppTileGroup extends StatelessWidget {
     );
   }
 }
+
+/// A shared, selectable list for settings and filter sheets.
+class AppTileChoiceGroup<T> extends StatelessWidget {
+  const AppTileChoiceGroup({
+    super.key,
+    required this.choices,
+    required this.selectedValue,
+    required this.onChanged,
+  });
+
+  final List<AppTileChoice<T>> choices;
+  final T selectedValue;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AppTileGroup(
+      children: [
+        for (final choice in choices)
+          AppTile(
+            icon: choice.icon,
+            iconColor: theme.colorScheme.primary,
+            title: choice.title,
+            subtitle: choice.subtitle,
+            flat: true,
+            selected: choice.value == selectedValue,
+            allowTapWithTrailing: true,
+            trailing: Icon(
+              choice.value == selectedValue
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_unchecked,
+              color: choice.value == selectedValue
+                  ? theme.colorScheme.onPrimaryContainer
+                  : theme.colorScheme.onSurfaceVariant,
+            ),
+            onTap: () => onChanged(choice.value),
+          ),
+      ],
+    );
+  }
+}
+
+class AppTileChoice<T> {
+  const AppTileChoice({
+    required this.value,
+    required this.title,
+    this.subtitle = '',
+    this.icon,
+  });
+
+  final T value;
+  final String title;
+  final String subtitle;
+  final IconData? icon;
+}

@@ -166,8 +166,9 @@ class _LlmProviderEditDialogState
       AppLogger.e(
         '读取已存 LLM API Key 失败（「留空沿用已存 Key」将不可用）',
         tag: 'LlmProviderEdit',
-        error:
-            widget.imageGeneration ? const FormatException('无法读取生图密钥') : error,
+        error: widget.imageGeneration
+            ? const FormatException('无法读取生图密钥')
+            : error,
         stackTrace: stackTrace,
       );
       return;
@@ -343,23 +344,27 @@ class _LlmProviderEditDialogState
                       child: ListView(
                         shrinkWrap: true,
                         children: [
-                          for (final model in models)
-                            AppTile(
-                              leading: Checkbox(
-                                value: chosen.contains(model),
-                                onChanged: (value) =>
-                                    choose(model, value ?? false),
-                              ),
-                              iconColor: theme.colorScheme.primary,
-                              title: model,
-                              subtitle: '',
-                              flat: true,
-                              selected: chosen.contains(model),
-                              allowTapWithTrailing: true,
-                              onTap: () =>
-                                  choose(model, !chosen.contains(model)),
-                              trailing: const SizedBox.shrink(),
-                            ),
+                          AppTileGroup(
+                            children: [
+                              for (final model in models)
+                                AppTile(
+                                  leading: Checkbox(
+                                    value: chosen.contains(model),
+                                    onChanged: (value) =>
+                                        choose(model, value ?? false),
+                                  ),
+                                  iconColor: theme.colorScheme.primary,
+                                  title: model,
+                                  subtitle: '',
+                                  flat: true,
+                                  selected: chosen.contains(model),
+                                  allowTapWithTrailing: true,
+                                  onTap: () =>
+                                      choose(model, !chosen.contains(model)),
+                                  trailing: const SizedBox.shrink(),
+                                ),
+                            ],
+                          ),
                         ],
                       ),
                     ),
@@ -810,12 +815,13 @@ class _LlmProviderEditDialogState
                         onDeleted: _busy
                             ? null
                             : () => setState(() {
-                                  _models.remove(m);
-                                  if (_modelController.text.trim() == m) {
-                                    _modelController.text =
-                                        _models.isNotEmpty ? _models.first : '';
-                                  }
-                                }),
+                                _models.remove(m);
+                                if (_modelController.text.trim() == m) {
+                                  _modelController.text = _models.isNotEmpty
+                                      ? _models.first
+                                      : '';
+                                }
+                              }),
                       ),
                   ],
                 ),

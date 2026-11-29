@@ -87,9 +87,7 @@ Future<void> _pumpPage(
   final store = credentialStore ?? _MemoryCredentialStore();
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [
-        secureCredentialStoreProvider.overrideWithValue(store),
-      ],
+      overrides: [secureCredentialStoreProvider.overrideWithValue(store)],
       child: const MaterialApp(home: LlmScenarioSettingsPage()),
     ),
   );
@@ -98,9 +96,9 @@ Future<void> _pumpPage(
 
 /// 场景选择弹层内的选项。
 Finder _sheetTile(String title) => find.descendant(
-      of: find.byType(BottomSheet),
-      matching: find.widgetWithText(ListTile, title),
-    );
+  of: find.byType(BottomSheet),
+  matching: find.widgetWithText(AppTile, title),
+);
 
 /// 点场景行打开选择弹层。
 /// 打开 tap 须在 runAsync 真实区：`await showModalBottomSheet` 的
@@ -167,14 +165,11 @@ void main() {
       findsOneWidget,
     );
     await tester.runAsync(() async {
-      final config =
-          (await repo.readLlmConfigForScenario(LlmScenario.poemExplain))!;
+      final config = (await repo.readLlmConfigForScenario(
+        LlmScenario.poemExplain,
+      ))!;
       expect(
-        await repo.promoteSuccessfulLlmModel(
-          config,
-          'B',
-          isActive: () => true,
-        ),
+        await repo.promoteSuccessfulLlmModel(config, 'B', isActive: () => true),
         isTrue,
       );
       container.read(llmSelectionVersionProvider.notifier).state++;
@@ -188,8 +183,9 @@ void main() {
   });
 
   for (final explicit in [false, true]) {
-    testWidgets('跨供应商成功刷新${explicit ? '显式场景' : '全局默认'}摘要，不重建仓储',
-        (tester) async {
+    testWidgets('跨供应商成功刷新${explicit ? '显式场景' : '全局默认'}摘要，不重建仓储', (
+      tester,
+    ) async {
       final store = _MemoryCredentialStore();
       await tester.runAsync(() async {
         await _seedTwo(store);
@@ -222,8 +218,9 @@ void main() {
       );
       addTearDown(client.close);
       await tester.runAsync(() async {
-        final config =
-            (await repo.readLlmConfigForScenario(LlmScenario.poemExplain))!;
+        final config = (await repo.readLlmConfigForScenario(
+          LlmScenario.poemExplain,
+        ))!;
         await client.explain(config: config, systemPrompt: '', userPrompt: '');
       });
       await tester.pumpAndSettle();
@@ -255,7 +252,10 @@ void main() {
     expect(find.text('口算解析'), findsOneWidget);
     expect(find.text('AI 助手'), findsOneWidget);
     // 四场景默认未绑定 → 跟随 active（p1 = DeepSeek）。
-    expect(find.text('跟随默认（DeepSeek）'), findsNWidgets(LlmScenario.values.length));
+    expect(
+      find.text('跟随默认（DeepSeek）'),
+      findsNWidgets(LlmScenario.values.length),
+    );
   });
 
   testWidgets('点行弹层点选厂商：持久化、副标题更新、重进页面保持', (tester) async {
@@ -310,7 +310,10 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('跟随默认（DeepSeek）'), findsNWidgets(LlmScenario.values.length - 1));
+    expect(
+      find.text('跟随默认（DeepSeek）'),
+      findsNWidgets(LlmScenario.values.length - 1),
+    );
 
     // 重进页面保持。
     await _pumpPage(tester, credentialStore: store);
@@ -353,6 +356,9 @@ void main() {
     final repo = _repoOf(tester);
     expect(repo.providerIdForScenario(LlmScenario.mathExplain), isNull);
     expect(HiveBoxes.settings.get('llm_provider_math_explain'), isNull);
-    expect(find.text('跟随默认（DeepSeek）'), findsNWidgets(LlmScenario.values.length));
+    expect(
+      find.text('跟随默认（DeepSeek）'),
+      findsNWidgets(LlmScenario.values.length),
+    );
   });
 }

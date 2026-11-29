@@ -80,8 +80,7 @@ class ProfileAvatarButton extends ConsumerWidget {
                   padding: const EdgeInsets.symmetric(
                     horizontal: SpacingTokens.sm,
                   ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
+                  child: AppTileGroup(
                     children: [
                       if (supportsCamera)
                         AppTile(
@@ -90,6 +89,8 @@ class ProfileAvatarButton extends ConsumerWidget {
                           iconColor: theme.colorScheme.primary,
                           title: '拍照',
                           subtitle: '',
+                          allowTapWithTrailing: true,
+                          trailing: const SizedBox.shrink(),
                           onTap: () => Navigator.pop(
                             sheetContext,
                             ProfileAvatarSource.camera,
@@ -101,6 +102,8 @@ class ProfileAvatarButton extends ConsumerWidget {
                         iconColor: theme.colorScheme.primary,
                         title: '从相册选择',
                         subtitle: '',
+                        allowTapWithTrailing: true,
+                        trailing: const SizedBox.shrink(),
                         onTap: () => Navigator.pop(
                           sheetContext,
                           ProfileAvatarSource.gallery,

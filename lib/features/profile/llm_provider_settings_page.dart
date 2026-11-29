@@ -206,53 +206,30 @@ class _LlmProviderSettingsPageState
                   '可保存多个厂商配置，在列表中点选切换生效。',
             )
           else
-            ColoredCard(
-              color: theme.colorScheme.primary,
-              padding: const EdgeInsets.symmetric(
-                horizontal: SpacingTokens.xs,
-                vertical: SpacingTokens.xs,
-              ),
-              width: double.infinity,
-              // ListTile 在最近的 Material 祖先上绘制背景与水波纹，
-              // ColoredCard 的 DecoratedBox 会遮挡；插入透明 Material
-              // 让点击反馈落在卡片内部。
-              child: Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(SpacingTokens.radiusMedium),
-                child: RadioGroup<String>(
-                  groupValue: activeId,
-                  onChanged: (value) {
-                    if (value != null) _setActive(value);
-                  },
-                  child: Column(
-                    children: [
-                      // 多配置之间插入分割线隔开（仅相邻两项之间，不含首项前）。
-                      for (final (index, config) in providers.indexed) ...[
-                        if (index > 0)
-                          const Divider(
-                            height: SpacingTokens.sm,
-                            indent: SpacingTokens.sm,
-                            endIndent: SpacingTokens.sm,
-                          ),
-                        AppTile(
-                          leading: Radio<String>(value: config.id),
-                          iconColor: theme.colorScheme.primary,
-                          title: providerDisplayName(index, config),
-                          subtitle: providerHostSummary(config.baseUrl),
-                          flat: true,
-                          selected: config.id == activeId,
-                          allowTapWithTrailing: true,
-                          onTap: () => _setActive(config.id),
-                          trailing: IconButton(
-                            icon: const Icon(Icons.edit_outlined),
-                            tooltip: '编辑此配置',
-                            onPressed: () => _openEditDialog(config),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
+            RadioGroup<String>(
+              groupValue: activeId,
+              onChanged: (value) {
+                if (value != null) _setActive(value);
+              },
+              child: AppTileGroup(
+                children: [
+                  for (final (index, config) in providers.indexed)
+                    AppTile(
+                      leading: Radio<String>(value: config.id),
+                      iconColor: theme.colorScheme.primary,
+                      title: providerDisplayName(index, config),
+                      subtitle: providerHostSummary(config.baseUrl),
+                      flat: true,
+                      selected: config.id == activeId,
+                      allowTapWithTrailing: true,
+                      onTap: () => _setActive(config.id),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.edit_outlined),
+                        tooltip: '编辑此配置',
+                        onPressed: () => _openEditDialog(config),
+                      ),
+                    ),
+                ],
               ),
             ),
           const SizedBox(height: SpacingTokens.sm),

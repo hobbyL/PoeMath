@@ -124,13 +124,17 @@ class _CompletionSoundPickerState extends ConsumerState<CompletionSoundPicker> {
             RadioGroup<AnswerFeedbackSound>(
               groupValue: settings.answerFeedbackSound,
               onChanged: _saving ? (_) {} : _selectAnswerFeedback,
-              child: Column(
+              child: AppTileGroup(
                 children: [
-                  for (final sound in AnswerFeedbackSound.values) ...[
+                  for (final sound in AnswerFeedbackSound.values)
                     AppTile(
                       iconColor: theme.colorScheme.primary,
                       title: sound.label,
                       subtitle: sound.description,
+                      allowTapWithTrailing: true,
+                      onTap: _saving
+                          ? null
+                          : () => _selectAnswerFeedback(sound),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -153,8 +157,6 @@ class _CompletionSoundPickerState extends ConsumerState<CompletionSoundPicker> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: SpacingTokens.sm),
-                  ],
                 ],
               ),
             ),
@@ -164,13 +166,15 @@ class _CompletionSoundPickerState extends ConsumerState<CompletionSoundPicker> {
             RadioGroup<CompletionSound>(
               groupValue: settings.completionSound,
               onChanged: _saving ? (_) {} : _select,
-              child: Column(
+              child: AppTileGroup(
                 children: [
-                  for (final sound in CompletionSound.values) ...[
+                  for (final sound in CompletionSound.values)
                     AppTile(
                       iconColor: theme.colorScheme.primary,
                       title: sound.label,
                       subtitle: sound.description,
+                      allowTapWithTrailing: true,
+                      onTap: _saving ? null : () => _select(sound),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -193,8 +197,6 @@ class _CompletionSoundPickerState extends ConsumerState<CompletionSoundPicker> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: SpacingTokens.sm),
-                  ],
                 ],
               ),
             ),

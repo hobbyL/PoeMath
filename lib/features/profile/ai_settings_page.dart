@@ -1,9 +1,9 @@
 // lib/features/profile/ai_settings_page.dart
 //
 // 层级：features/profile
-// 职责：AI 设置枢纽页 —— 设置→「AI 设置」的落地页。三个入口：
+// 职责：AI 设置枢纽页 —— 设置→「AI 设置」的落地页。AI 助手开关及四个入口：
 //       供应商设置（厂商配置与生效切换）、使用场景设置（场景绑定厂商）、
-//       提示词设置（生图、出题、讲解与助手人设自定义）。
+//       图片生成设置、提示词设置（生图、出题、讲解与助手人设自定义）。
 //       深链 AppRoutes.llmSettings 直达供应商设置（诗词/口算/出题页的
 //       「去设置」入口），不经过本页。
 
@@ -69,69 +69,71 @@ class _AiSettingsPageState extends ConsumerState<AiSettingsPage> {
       body: ListView(
         padding: const EdgeInsets.all(SpacingTokens.md),
         children: [
-          AppTile(
-            icon: Icons.smart_toy_outlined,
-            iconColor: theme.colorScheme.primary,
-            title: 'AI 助手',
-            subtitle: assistantEnabled ? '悬浮入口已开启' : '悬浮入口已关闭',
-            trailing: Switch(
-              value: assistantEnabled,
-              onChanged: (value) =>
-                  ref.read(assistantEnabledProvider.notifier).setEnabled(value),
-            ),
-          ),
-          const SizedBox(height: SpacingTokens.sm),
-          AppTile(
-            icon: Icons.dns_outlined,
-            iconColor: theme.colorScheme.primary,
-            title: '供应商设置',
-            subtitle: providerCount == 0 ? '未配置' : '已配置 $providerCount 个服务',
-            onTap: () => Navigator.push<void>(
-              context,
-              fadeSlideRoute(
-                builder: (_) => const ParentAccessBoundary(
-                  child: LlmProviderSettingsPage(),
+          AppTileGroup(
+            children: [
+              AppTile(
+                icon: Icons.smart_toy_outlined,
+                iconColor: theme.colorScheme.primary,
+                title: 'AI 助手',
+                subtitle: assistantEnabled ? '悬浮入口已开启' : '悬浮入口已关闭',
+                trailing: Switch(
+                  value: assistantEnabled,
+                  onChanged: (value) => ref
+                      .read(assistantEnabledProvider.notifier)
+                      .setEnabled(value),
                 ),
               ),
-            ),
-          ),
-          const SizedBox(height: SpacingTokens.sm),
-          AppTile(
-            icon: Icons.alt_route_outlined,
-            iconColor: theme.colorScheme.primary,
-            title: '使用场景设置',
-            subtitle: providerCount == 0 ? '请先配置供应商' : '为各功能指定厂商',
-            onTap: () => Navigator.push<void>(
-              context,
-              fadeSlideRoute(
-                builder: (_) => const ParentAccessBoundary(
-                  child: LlmScenarioSettingsPage(),
+              AppTile(
+                icon: Icons.dns_outlined,
+                iconColor: theme.colorScheme.primary,
+                title: '供应商设置',
+                subtitle: providerCount == 0 ? '未配置' : '已配置 $providerCount 个服务',
+                onTap: () => Navigator.push<void>(
+                  context,
+                  fadeSlideRoute(
+                    builder: (_) => const ParentAccessBoundary(
+                      child: LlmProviderSettingsPage(),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-          const SizedBox(height: SpacingTokens.sm),
-          AppTile(
-            icon: Icons.image_outlined,
-            iconColor: theme.colorScheme.primary,
-            title: '图片生成设置',
-            subtitle:
-                settingsRepo.imageGenerationProvider?.model ?? '为看图说话单独配置生图服务',
-            onTap: () => context.push(AppRoutes.imageGenerationSettings),
-          ),
-          const SizedBox(height: SpacingTokens.sm),
-          AppTile(
-            icon: Icons.edit_note_outlined,
-            iconColor: theme.colorScheme.primary,
-            title: '提示词设置',
-            subtitle: '生图、出题、英语短语、讲解与助手人设',
-            onTap: () => Navigator.push<void>(
-              context,
-              fadeSlideRoute(
-                builder: (_) =>
-                    const ParentAccessBoundary(child: PromptSettingsPage()),
+              AppTile(
+                icon: Icons.alt_route_outlined,
+                iconColor: theme.colorScheme.primary,
+                title: '使用场景设置',
+                subtitle: providerCount == 0 ? '请先配置供应商' : '为各功能指定厂商',
+                onTap: () => Navigator.push<void>(
+                  context,
+                  fadeSlideRoute(
+                    builder: (_) => const ParentAccessBoundary(
+                      child: LlmScenarioSettingsPage(),
+                    ),
+                  ),
+                ),
               ),
-            ),
+              AppTile(
+                icon: Icons.image_outlined,
+                iconColor: theme.colorScheme.primary,
+                title: '图片生成设置',
+                subtitle:
+                    settingsRepo.imageGenerationProvider?.model ??
+                    '为看图说话单独配置生图服务',
+                onTap: () => context.push(AppRoutes.imageGenerationSettings),
+              ),
+              AppTile(
+                icon: Icons.edit_note_outlined,
+                iconColor: theme.colorScheme.primary,
+                title: '提示词设置',
+                subtitle: '生图、出题、英语短语、讲解与助手人设',
+                onTap: () => Navigator.push<void>(
+                  context,
+                  fadeSlideRoute(
+                    builder: (_) =>
+                        const ParentAccessBoundary(child: PromptSettingsPage()),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),

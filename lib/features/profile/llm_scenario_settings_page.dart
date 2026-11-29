@@ -17,9 +17,6 @@ import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/providers/llm_runtime_providers.dart';
 import 'package:poemath/features/profile/llm_provider_display.dart';
 
-/// 场景选择弹层「跟随默认」选项的哨兵值（RadioGroup 不接受 null 选项值）。
-const String _followDefaultValue = '__follow_default__';
-
 /// 场景选择弹层的返回值。用包装类区分「取消」（返回 null）与
 /// 「选中跟随默认」（返回 id 为 null 的实例）。
 final class _ScenarioPick {
@@ -50,6 +47,24 @@ class LlmScenarioSettingsPage extends ConsumerStatefulWidget {
 
 class _LlmScenarioSettingsPageState
     extends ConsumerState<LlmScenarioSettingsPage> {
+  AppTile _selectionTile(
+    ThemeData theme, {
+    required String title,
+    String? subtitle,
+    required bool selected,
+    required VoidCallback onTap,
+  }) => AppTile(
+    icon: selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+    iconColor: selected
+        ? theme.colorScheme.primary
+        : theme.colorScheme.onSurfaceVariant,
+    title: title,
+    subtitle: subtitle ?? '',
+    trailing: const SizedBox.shrink(),
+    allowTapWithTrailing: true,
+    onTap: onTap,
+  );
+
   /// 应用场景选择：厂商 + 模型一次写入（null 厂商 = 跟随默认，连带清模型）。
   Future<void> _applyScenarioSelection(
     LlmScenario scenario, {
@@ -103,47 +118,31 @@ class _LlmScenarioSettingsPageState
                     shrinkWrap: true,
                     padding: const EdgeInsets.only(bottom: SpacingTokens.md),
                     children: [
-                      // 普通 ListTile（非 RadioGroup）：点「当前项」也要能继续
-                      // 进入第二级选模型（RadioGroup 对未改变的值不触发）。
-                      ListTile(
-                        leading: Icon(
-                          (currentId ?? _followDefaultValue) ==
-                                  _followDefaultValue
-                              ? Icons.radio_button_checked
-                              : Icons.radio_button_unchecked,
-                          color:
-                              (currentId ?? _followDefaultValue) ==
-                                  _followDefaultValue
-                              ? Theme.of(sheetContext).colorScheme.primary
-                              : Theme.of(sheetContext)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                        ),
-                        title: const Text('跟随默认'),
-                        onTap: () => Navigator.pop(
-                          sheetContext,
-                          const _ScenarioPick(null),
-                        ),
+                      // 点选当前供应商也要继续进入第二级选择模型。
+                      AppTileGroup(
+                        children: [
+                          _selectionTile(
+                            theme,
+                            title: '跟随默认',
+                            selected: currentId == null,
+                            onTap: () => Navigator.pop(
+                              sheetContext,
+                              const _ScenarioPick(null),
+                            ),
+                          ),
+                          for (final (index, config) in providers.indexed)
+                            _selectionTile(
+                              theme,
+                              title: providerDisplayName(index, config),
+                              subtitle: providerHostSummary(config.baseUrl),
+                              selected: config.id == currentId,
+                              onTap: () => Navigator.pop(
+                                sheetContext,
+                                _ScenarioPick(config.id),
+                              ),
+                            ),
+                        ],
                       ),
-                      for (final (index, config) in providers.indexed)
-                        ListTile(
-                          leading: Icon(
-                            config.id == currentId
-                                ? Icons.radio_button_checked
-                                : Icons.radio_button_unchecked,
-                            color: config.id == currentId
-                                ? Theme.of(sheetContext).colorScheme.primary
-                                : Theme.of(sheetContext)
-                                      .colorScheme
-                                      .onSurfaceVariant,
-                          ),
-                          title: Text(providerDisplayName(index, config)),
-                          subtitle: Text(providerHostSummary(config.baseUrl)),
-                          onTap: () => Navigator.pop(
-                            sheetContext,
-                            _ScenarioPick(config.id),
-                          ),
-                        ),
                     ],
                   ),
                 ),
@@ -219,19 +218,17 @@ class _LlmScenarioSettingsPageState
                     shrinkWrap: true,
                     padding: const EdgeInsets.only(bottom: SpacingTokens.md),
                     children: [
-                      for (final m in models)
-                        ListTile(
-                          leading: Icon(
-                            m == selected
-                                ? Icons.radio_button_checked
-                                : Icons.radio_button_unchecked,
-                            color: m == selected
-                                ? theme.colorScheme.primary
-                                : theme.colorScheme.onSurfaceVariant,
-                          ),
-                          title: Text(m),
-                          onTap: () => Navigator.pop(sheetContext, m),
-                        ),
+                      AppTileGroup(
+                        children: [
+                          for (final m in models)
+                            _selectionTile(
+                              theme,
+                              title: m,
+                              selected: m == selected,
+                              onTap: () => Navigator.pop(sheetContext, m),
+                            ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -311,28 +308,28 @@ class _LlmScenarioSettingsPageState
               title: '还没有可用的厂商配置',
               description: '请先到「供应商设置」添加配置，再回到这里为各场景指定使用的厂商。',
             )
-          else ...[
-            for (final scenario in LlmScenario.values) ...[
-              AppTile(
-                icon: _scenarioIcons[scenario]!,
-                iconColor: theme.colorScheme.primary,
-                title: scenario.label,
-                subtitle: _scenarioSummary(
-                  providers,
-                  settingsRepo.providerIdForScenario(scenario),
-                  activeId,
-                  settingsRepo.modelForScenario(scenario),
-                ),
-                onTap: () => _pickScenarioProvider(
-                  scenario,
-                  providers,
-                  settingsRepo.providerIdForScenario(scenario),
-                ),
-              ),
-              if (scenario != LlmScenario.values.last)
-                const SizedBox(height: SpacingTokens.sm),
-            ],
-          ],
+          else
+            AppTileGroup(
+              children: [
+                for (final scenario in LlmScenario.values)
+                  AppTile(
+                    icon: _scenarioIcons[scenario]!,
+                    iconColor: theme.colorScheme.primary,
+                    title: scenario.label,
+                    subtitle: _scenarioSummary(
+                      providers,
+                      settingsRepo.providerIdForScenario(scenario),
+                      activeId,
+                      settingsRepo.modelForScenario(scenario),
+                    ),
+                    onTap: () => _pickScenarioProvider(
+                      scenario,
+                      providers,
+                      settingsRepo.providerIdForScenario(scenario),
+                    ),
+                  ),
+              ],
+            ),
         ],
       ),
     );

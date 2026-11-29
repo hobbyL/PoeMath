@@ -144,106 +144,86 @@ class _AboutPageState extends State<AboutPage> {
                 const SizedBox(height: SpacingTokens.md),
 
                 // 功能信息
-                AppTile(
-                  icon: Icons.history_edu_outlined,
-                  iconColor: theme.colorScheme.primary,
-                  title: '语文学习',
-                  subtitle: '课本学习、看图说话与诗词背诵',
-                  onTap: () => context.go(AppRoutes.chineseTab),
-                ),
-                const SizedBox(height: SpacingTokens.sm),
-                AppTile(
-                  icon: Icons.calculate_outlined,
-                  iconColor: theme.colorScheme.primary,
-                  title: '数学练习',
-                  subtitle: '分级口算、应用题与错题回练',
-                  onTap: () => context.go(AppRoutes.mathTab),
-                ),
-                const SizedBox(height: SpacingTokens.sm),
-                AppTile(
-                  icon: Icons.translate_outlined,
-                  iconColor: theme.colorScheme.primary,
-                  title: '英语学习',
-                  subtitle: '课本图文、单词短语、词义与拼写练习',
-                  onTap: () => context.go(AppRoutes.englishTab),
-                ),
-                const SizedBox(height: SpacingTokens.sm),
-                AppTile(
-                  icon: Icons.emoji_events_outlined,
-                  iconColor: theme.colorScheme.primary,
-                  title: '成就体系',
-                  subtitle: '44枚成就勋章，记录成长足迹',
-                  onTap: () => context.push(AppRoutes.achievements),
-                ),
-                // 与其他 AppTile 之间保持一致（sm）；这里原为 md，导致
-                // 「成就体系 → 导出诊断日志」明显比别处疏。
-                const SizedBox(height: SpacingTokens.sm),
-
-                // 导出诊断日志（生产环境崩溃/异常排查入口）。
-                //
-                // 刻意**不加家长门禁**：诊断文本已在写入时 scrub，且不含学习数据，
-                // 不构成儿童隐私面；而加门禁恰恰会在用户最需要导出的时刻（应用
-                // 刚崩溃/家长不在场）把他卡住。这与 backup_restore_page.dart 的
-                // 处理有意不同。
-                AppTile(
-                  icon: Icons.bug_report_outlined,
-                  iconColor: theme.colorScheme.primary,
-                  title: '导出诊断日志',
-                  subtitle: _diagnosticCount == 0
-                      ? '暂无可导出的日志'
-                      : '最近 $_diagnosticCount 条记录',
-                  onTap: (_diagnosticCount == 0 || _exportingDiagnostics)
-                      ? null
-                      : () => _exportDiagnostics(context),
-                ),
-                const SizedBox(height: SpacingTokens.sm),
-
-                // 检查更新
-                //
-                // 入口**始终可点**：是否配置更新地址由更新页自己告知
-                //（`UpdateClient.fetchLatest` 未配置时抛
-                // `UpdateConfigurationException`，页面经 `friendlyUpdateError`
-                // 显示「当前安装包未配置更新检查地址。」）。
-                //
-                // 早先此处按 `hasUpdateCheckUrl` 把 `onTap` 设为 null，未配置的
-                // 构建（如本地 debug，`UPDATE_CHECK_URL` 未经 --dart-define 注入）
-                // 点上去毫无反应，用户无法区分「坏了」与「没配」。
-                AppTile(
-                  icon: Icons.system_update_outlined,
-                  iconColor: theme.colorScheme.primary,
-                  title: '检查更新',
-                  subtitle: '查看新版本并下载安装',
-                  onTap: () => context.push(AppRoutes.update),
-                ),
-                const SizedBox(height: SpacingTokens.sm),
-
-                // 隐私政策 & 开源许可
-                AppTile(
-                  icon: Icons.privacy_tip_outlined,
-                  iconColor: theme.colorScheme.primary,
-                  title: '隐私政策',
-                  subtitle: '了解我们如何保护您的数据',
-                  onTap: () => _showPrivacyPolicy(context),
-                ),
-                const SizedBox(height: SpacingTokens.sm),
-                AppTile(
-                  icon: Icons.description_outlined,
-                  iconColor: theme.colorScheme.primary,
-                  title: '开源许可',
-                  subtitle: '查看第三方库、音效及许可',
-                  onTap: () => showLicensePage(
-                    context: context,
-                    applicationName: AppConstants.appName,
-                    applicationVersion: version,
-                    applicationIcon: Padding(
-                      padding: const EdgeInsets.all(SpacingTokens.md),
-                      child: Icon(
-                        Icons.auto_stories_rounded,
-                        size: 48,
-                        color: theme.colorScheme.primary,
+                AppTileGroup(
+                  children: [
+                    AppTile(
+                      icon: Icons.history_edu_outlined,
+                      iconColor: theme.colorScheme.primary,
+                      title: '语文学习',
+                      subtitle: '课本学习、看图说话与诗词背诵',
+                      onTap: () => context.go(AppRoutes.chineseTab),
+                    ),
+                    AppTile(
+                      icon: Icons.calculate_outlined,
+                      iconColor: theme.colorScheme.primary,
+                      title: '数学练习',
+                      subtitle: '分级口算、应用题与错题回练',
+                      onTap: () => context.go(AppRoutes.mathTab),
+                    ),
+                    AppTile(
+                      icon: Icons.translate_outlined,
+                      iconColor: theme.colorScheme.primary,
+                      title: '英语学习',
+                      subtitle: '课本图文、单词短语、词义与拼写练习',
+                      onTap: () => context.go(AppRoutes.englishTab),
+                    ),
+                    AppTile(
+                      icon: Icons.emoji_events_outlined,
+                      iconColor: theme.colorScheme.primary,
+                      title: '成就体系',
+                      subtitle: '44枚成就勋章，记录成长足迹',
+                      onTap: () => context.push(AppRoutes.achievements),
+                    ),
+                    // 导出诊断日志（生产环境崩溃/异常排查入口）。
+                    // 刻意不加家长门禁：诊断文本已在写入时 scrub，且不含学习数据；
+                    // 刚崩溃时若家长不在，门禁会阻止用户导出所需信息。
+                    AppTile(
+                      icon: Icons.bug_report_outlined,
+                      iconColor: theme.colorScheme.primary,
+                      title: '导出诊断日志',
+                      subtitle: _diagnosticCount == 0
+                          ? '暂无可导出的日志'
+                          : '最近 $_diagnosticCount 条记录',
+                      onTap: (_diagnosticCount == 0 || _exportingDiagnostics)
+                          ? null
+                          : () => _exportDiagnostics(context),
+                    ),
+                    // 检查更新始终可点；未配置地址时更新页会显示说明。
+                    // 保持可进入可区分「未配置」与「点击无反应」。
+                    AppTile(
+                      icon: Icons.system_update_outlined,
+                      iconColor: theme.colorScheme.primary,
+                      title: '检查更新',
+                      subtitle: '查看新版本并下载安装',
+                      onTap: () => context.push(AppRoutes.update),
+                    ),
+                    AppTile(
+                      icon: Icons.privacy_tip_outlined,
+                      iconColor: theme.colorScheme.primary,
+                      title: '隐私政策',
+                      subtitle: '了解我们如何保护您的数据',
+                      onTap: () => _showPrivacyPolicy(context),
+                    ),
+                    AppTile(
+                      icon: Icons.description_outlined,
+                      iconColor: theme.colorScheme.primary,
+                      title: '开源许可',
+                      subtitle: '查看第三方库、音效及许可',
+                      onTap: () => showLicensePage(
+                        context: context,
+                        applicationName: AppConstants.appName,
+                        applicationVersion: version,
+                        applicationIcon: Padding(
+                          padding: const EdgeInsets.all(SpacingTokens.md),
+                          child: Icon(
+                            Icons.auto_stories_rounded,
+                            size: 48,
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
                 const SizedBox(height: SpacingTokens.xl),
 

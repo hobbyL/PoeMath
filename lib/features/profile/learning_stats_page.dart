@@ -265,22 +265,16 @@ class _LearningStatsPageState extends ConsumerState<LearningStatsPage> {
                     ?.copyWith(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: SpacingTokens.sm),
-              RadioGroup<int>(
-                groupValue: _days,
+              AppTileChoiceGroup<int>(
+                choices: [
+                  for (final entry in _dayOptions.entries)
+                    AppTileChoice(value: entry.key, title: entry.value),
+                ],
+                selectedValue: _days,
                 onChanged: (v) {
-                  if (v == null) return;
                   setState(() => _days = v);
                   Navigator.pop(ctx);
                 },
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: _dayOptions.entries.map((e) {
-                    return RadioListTile<int>(
-                      title: Text(e.value),
-                      value: e.key,
-                    );
-                  }).toList(),
-                ),
               ),
               const SizedBox(height: SpacingTokens.md),
             ],

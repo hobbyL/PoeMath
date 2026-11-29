@@ -550,24 +550,20 @@ class SettingsPage extends ConsumerWidget {
                 const SizedBox(height: SpacingTokens.sm),
                 Flexible(
                   child: SingleChildScrollView(
-                    child: RadioGroup<AppSubject>(
-                      groupValue: current,
+                    child: AppTileChoiceGroup<AppSubject>(
+                      choices: [
+                        for (final choice in AppSubject.values)
+                          AppTileChoice(
+                            value: choice,
+                            title: choice.label,
+                            subtitle: choice.description,
+                          ),
+                      ],
+                      selectedValue: current,
                       onChanged: (v) {
-                        if (v == null) return;
                         ref.read(activeSubjectProvider.notifier).setSubject(v);
                         Navigator.pop(ctx);
                       },
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          for (final choice in AppSubject.values)
-                            RadioListTile<AppSubject>(
-                              title: Text(choice.label),
-                              subtitle: Text(choice.description),
-                              value: choice,
-                            ),
-                        ],
-                      ),
                     ),
                   ),
                 ),
@@ -606,33 +602,29 @@ class SettingsPage extends ConsumerWidget {
                 const SizedBox(height: SpacingTokens.sm),
                 Flexible(
                   child: SingleChildScrollView(
-                    child: RadioGroup<ThemeMode>(
-                      groupValue: current,
+                    child: AppTileChoiceGroup<ThemeMode>(
+                      choices: const [
+                        AppTileChoice(
+                          value: ThemeMode.system,
+                          title: '跟随系统',
+                          icon: Icons.settings_suggest_outlined,
+                        ),
+                        AppTileChoice(
+                          value: ThemeMode.light,
+                          title: '浅色',
+                          icon: Icons.light_mode_outlined,
+                        ),
+                        AppTileChoice(
+                          value: ThemeMode.dark,
+                          title: '深色',
+                          icon: Icons.dark_mode_outlined,
+                        ),
+                      ],
+                      selectedValue: current,
                       onChanged: (v) {
-                        if (v == null) return;
                         ref.read(themeModeProvider.notifier).setMode(v);
                         Navigator.pop(ctx);
                       },
-                      child: const Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          RadioListTile<ThemeMode>(
-                            title: Text('跟随系统'),
-                            secondary: Icon(Icons.settings_suggest_outlined),
-                            value: ThemeMode.system,
-                          ),
-                          RadioListTile<ThemeMode>(
-                            title: Text('浅色'),
-                            secondary: Icon(Icons.light_mode_outlined),
-                            value: ThemeMode.light,
-                          ),
-                          RadioListTile<ThemeMode>(
-                            title: Text('深色'),
-                            secondary: Icon(Icons.dark_mode_outlined),
-                            value: ThemeMode.dark,
-                          ),
-                        ],
-                      ),
                     ),
                   ),
                 ),

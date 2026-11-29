@@ -277,42 +277,43 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage>
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                AppTile(
-                  icon: Icons.settings_outlined,
-                  iconColor: theme.colorScheme.primary,
-                  title: '系统通知',
-                  subtitle: _statusError
-                      ? '暂时无法读取通知状态，点击重试'
-                      : _deliveryStatus == null
-                      ? '正在检查通知权限'
-                      : _deliveryStatus!.notificationsEnabled
-                      ? '已允许，点击检查通知和角标设置'
-                      : '未开启，点击开启通知和角标',
-                  onTap: _busy
-                      ? null
-                      : _statusError
-                      ? _refreshDeliveryStatus
-                      : _openSystemNotificationSettings,
-                ),
-                const SizedBox(height: SpacingTokens.sm),
-                if (_deliveryStatus?.exactAlarmsEnabled != null) ...[
-                  AppTile(
-                    icon: Icons.alarm_outlined,
-                    iconColor: theme.colorScheme.primary,
-                    title: '准时提醒',
-                    subtitle: _deliveryStatus!.exactAlarmsEnabled!
-                        ? '已开启，按设置时间提醒'
-                        : '未开启，系统可能延后通知，点击开启',
-                    onTap: _busy ? null : _requestExactAlarmPermission,
-                  ),
-                  const SizedBox(height: SpacingTokens.sm),
-                ],
-                AppTile(
-                  icon: Icons.notification_add_outlined,
-                  iconColor: theme.colorScheme.primary,
-                  title: '发送测试通知',
-                  subtitle: '立即发送一条提醒，返回桌面查看角标',
-                  onTap: _busy ? null : _sendTestNotification,
+                AppTileGroup(
+                  children: [
+                    AppTile(
+                      icon: Icons.settings_outlined,
+                      iconColor: theme.colorScheme.primary,
+                      title: '系统通知',
+                      subtitle: _statusError
+                          ? '暂时无法读取通知状态，点击重试'
+                          : _deliveryStatus == null
+                          ? '正在检查通知权限'
+                          : _deliveryStatus!.notificationsEnabled
+                          ? '已允许，点击检查通知和角标设置'
+                          : '未开启，点击开启通知和角标',
+                      onTap: _busy
+                          ? null
+                          : _statusError
+                          ? _refreshDeliveryStatus
+                          : _openSystemNotificationSettings,
+                    ),
+                    if (_deliveryStatus?.exactAlarmsEnabled != null)
+                      AppTile(
+                        icon: Icons.alarm_outlined,
+                        iconColor: theme.colorScheme.primary,
+                        title: '准时提醒',
+                        subtitle: _deliveryStatus!.exactAlarmsEnabled!
+                            ? '已开启，按设置时间提醒'
+                            : '未开启，系统可能延后通知，点击开启',
+                        onTap: _busy ? null : _requestExactAlarmPermission,
+                      ),
+                    AppTile(
+                      icon: Icons.notification_add_outlined,
+                      iconColor: theme.colorScheme.primary,
+                      title: '发送测试通知',
+                      subtitle: '立即发送一条提醒，返回桌面查看角标',
+                      onTap: _busy ? null : _sendTestNotification,
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -320,19 +321,32 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage>
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                AppTile(
-                  icon: Icons.notifications_outlined,
-                  iconColor: theme.colorScheme.primary,
-                  title: '每日学习提醒',
-                  subtitle: '每天定时推送通知，提醒孩子学习诗词和口算',
-                  trailingInTitle: true,
-                  trailing: Semantics(
-                    label: '每日学习提醒',
-                    child: Switch(
-                      value: _reminderEnabled,
-                      onChanged: _busy ? null : _toggleReminder,
+                AppTileGroup(
+                  children: [
+                    AppTile(
+                      icon: Icons.notifications_outlined,
+                      iconColor: theme.colorScheme.primary,
+                      title: '每日学习提醒',
+                      subtitle: '每天定时推送通知，提醒孩子学习诗词和口算',
+                      trailingInTitle: true,
+                      trailing: Semantics(
+                        label: '每日学习提醒',
+                        child: Switch(
+                          value: _reminderEnabled,
+                          onChanged: _busy ? null : _toggleReminder,
+                        ),
+                      ),
                     ),
-                  ),
+                    if (_reminderEnabled)
+                      AppTile(
+                        icon: Icons.access_time,
+                        iconColor: theme.colorScheme.primary,
+                        title: '提醒时间：$_timeLabel',
+                        subtitle: '',
+                        trailingIcon: Icons.edit_outlined,
+                        onTap: _busy ? null : _pickTime,
+                      ),
+                  ],
                 ),
                 if (_reminderEnabled && _reminderWarning != null)
                   Padding(
@@ -348,36 +362,36 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage>
                       ),
                     ),
                   ),
-                if (_reminderEnabled) ...[
-                  const SizedBox(height: SpacingTokens.sm),
-                  AppTile(
-                    icon: Icons.access_time,
-                    iconColor: theme.colorScheme.primary,
-                    title: '提醒时间：$_timeLabel',
-                    subtitle: '',
-                    trailingIcon: Icons.edit_outlined,
-                    onTap: _busy ? null : _pickTime,
-                  ),
-                ],
               ],
             ),
             const SizedBox(height: SpacingTokens.sm),
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                AppTile(
-                  icon: Icons.insert_chart_outlined,
-                  iconColor: theme.colorScheme.primary,
-                  title: '学习周报推送',
-                  subtitle: '每周日 18:00 推送本周学习数据汇总通知',
-                  trailingInTitle: true,
-                  trailing: Semantics(
-                    label: '学习周报推送',
-                    child: Switch(
-                      value: _weeklyEnabled,
-                      onChanged: _busy ? null : _toggleWeekly,
+                AppTileGroup(
+                  children: [
+                    AppTile(
+                      icon: Icons.insert_chart_outlined,
+                      iconColor: theme.colorScheme.primary,
+                      title: '学习周报推送',
+                      subtitle: '每周日 18:00 推送本周学习数据汇总通知',
+                      trailingInTitle: true,
+                      trailing: Semantics(
+                        label: '学习周报推送',
+                        child: Switch(
+                          value: _weeklyEnabled,
+                          onChanged: _busy ? null : _toggleWeekly,
+                        ),
+                      ),
                     ),
-                  ),
+                    AppTile(
+                      icon: Icons.assessment_outlined,
+                      iconColor: theme.colorScheme.primary,
+                      title: '查看本周学习周报',
+                      subtitle: '',
+                      onTap: () => context.push(AppRoutes.weeklyReport),
+                    ),
+                  ],
                 ),
                 if (_weeklyEnabled && _weeklyWarning != null)
                   Padding(
@@ -393,14 +407,6 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage>
                       ),
                     ),
                   ),
-                const SizedBox(height: SpacingTokens.sm),
-                AppTile(
-                  icon: Icons.assessment_outlined,
-                  iconColor: theme.colorScheme.primary,
-                  title: '查看本周学习周报',
-                  subtitle: '',
-                  onTap: () => context.push(AppRoutes.weeklyReport),
-                ),
               ],
             ),
             if (_busy) ...[

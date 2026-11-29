@@ -12,6 +12,7 @@ import 'package:poemath/core/services/parent_access_service.dart';
 import 'package:poemath/core/services/notification_service.dart';
 import 'package:poemath/core/widgets/parent_access_boundary.dart';
 import 'package:poemath/core/widgets/app_tile.dart';
+import 'package:poemath/core/widgets/app_tile_group.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/features/profile/settings_page.dart';
@@ -283,22 +284,47 @@ void main() {
     await tester.pump(); // 触发 showModalBottomSheet
     await tester.pump(const Duration(milliseconds: 500)); // 完成底部弹窗动画
 
-    expect(find.text('主题风格'), findsOneWidget);
-    final choices = find.byType(RadioListTile<AppSubject>);
-    expect(choices, findsNWidgets(4));
-    expect(find.text('奶糖乐园'), findsOneWidget);
-    expect(find.text('星海探险'), findsOneWidget);
+    final sheet = find.byType(BottomSheet);
     expect(
-      find.descendant(of: choices, matching: find.text('宣纸 · 松墨')),
+      find.descendant(of: sheet, matching: find.text('主题风格')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: choices, matching: find.text('宣纸 · 赭石')),
+      find.descendant(
+        of: sheet,
+        matching: find.byType(AppTileChoiceGroup<AppSubject>),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.byType(AppTileGroup)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.byType(AppTile)),
+      findsNWidgets(4),
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.text('奶糖乐园')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.text('星海探险')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.text('宣纸 · 松墨')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.text('宣纸 · 赭石')),
       findsOneWidget,
     );
 
     // 选择宣纸 · 赭石 — 触发 activeSubjectProvider 变更 + Hive 持久化
-    await tester.tap(find.text('宣纸 · 赭石'));
+    await tester.tap(
+      find.descendant(of: sheet, matching: find.text('宣纸 · 赭石')),
+    );
     await tester.pump(); // 触发回调
     await tester.pump(const Duration(seconds: 1)); // 完成动画
 
