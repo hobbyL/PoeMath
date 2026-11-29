@@ -467,21 +467,23 @@ class _MathTextbookLearningEditorPageState
             ),
             const SizedBox(height: SpacingTokens.sm),
           ],
-          for (final row in rows)
-            Padding(
-              padding: const EdgeInsets.only(bottom: SpacingTokens.sm),
-              child: AppTile(
-                flat: true,
-                flatTrailingEdgeAligned: true,
-                iconColor: color,
-                title: row.$2,
-                subtitle: row.$3,
-                subtitleMaxLines: 2,
-                onTap: () => _edit(kind, row.$4),
-                trailingIcon: Icons.delete_outline,
-                trailingTooltip: '移除${row.$2}',
-                onTrailingTap: () => _remove(kind, row.$1),
-              ),
+          if (rows.isNotEmpty)
+            AppTileGroup(
+              children: [
+                for (final row in rows)
+                  AppTile(
+                    flat: true,
+                    flatTrailingEdgeAligned: true,
+                    iconColor: color,
+                    title: row.$2,
+                    subtitle: row.$3,
+                    subtitleMaxLines: 2,
+                    onTap: () => _edit(kind, row.$4),
+                    trailingIcon: Icons.delete_outline,
+                    trailingTooltip: '移除${row.$2}',
+                    onTrailingTap: () => _remove(kind, row.$1),
+                  ),
+              ],
             ),
         ],
       ),

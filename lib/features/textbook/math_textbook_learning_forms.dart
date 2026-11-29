@@ -526,48 +526,55 @@ class _MathLearningFormPageState extends State<_MathLearningFormPage> {
     _field('number', '原书题号（可选）', max: 40),
     _field('note', '题目补充说明（可选）', multiline: true, max: 5000),
     Text('关联知识点', style: Theme.of(context).textTheme.titleMedium),
-    for (final k
-        in widget.lesson.learning?.knowledgePoints ??
-            <MathTextbookKnowledgePoint>[])
-      Padding(
-        padding: const EdgeInsets.only(bottom: SpacingTokens.sm),
-        child: AppTile(
-          iconColor: Theme.of(context).colorScheme.primary,
-          title: k.title,
-          subtitle: '',
-          allowTapWithTrailing: true,
-          onTap: () => _change(() {
-            if (!_knowledgeIds.add(k.id)) _knowledgeIds.remove(k.id);
-          }),
-          trailing: Checkbox(
-            value: _knowledgeIds.contains(k.id),
-            onChanged: (v) => _change(() {
-              if (v == true) {
-                _knowledgeIds.add(k.id);
-              } else {
-                _knowledgeIds.remove(k.id);
-              }
+    AppTileGroup(
+      children: [
+        for (final k
+            in widget.lesson.learning?.knowledgePoints ??
+                <MathTextbookKnowledgePoint>[])
+          AppTile(
+            flat: true,
+            selected: _knowledgeIds.contains(k.id),
+            iconColor: Theme.of(context).colorScheme.primary,
+            title: k.title,
+            subtitle: '',
+            allowTapWithTrailing: true,
+            onTap: () => _change(() {
+              if (!_knowledgeIds.add(k.id)) _knowledgeIds.remove(k.id);
             }),
+            trailing: Checkbox(
+              value: _knowledgeIds.contains(k.id),
+              onChanged: (v) => _change(() {
+                if (v == true) {
+                  _knowledgeIds.add(k.id);
+                } else {
+                  _knowledgeIds.remove(k.id);
+                }
+              }),
+            ),
           ),
-        ),
-      ),
+      ],
+    ),
+    const SizedBox(height: SpacingTokens.md),
     Text('作答项（按原书顺序排列）', style: Theme.of(context).textTheme.titleMedium),
-    for (final field in _fields)
-      Padding(
-        padding: const EdgeInsets.only(bottom: SpacingTokens.sm),
-        child: AppTile(
-          iconColor: Theme.of(context).colorScheme.primary,
-          title: field.label,
-          subtitle: mathTextbookAnswerLabel(field.rule.kind),
-          onTap: () => _editAnswer(field),
-          trailingAction: IconButton(
-            tooltip: '移除${field.label}',
-            onPressed: () =>
-                _change(() => _fields.removeWhere((f) => f.id == field.id)),
-            icon: const Icon(Icons.delete_outline),
+    AppTileGroup(
+      children: [
+        for (final field in _fields)
+          AppTile(
+            flat: true,
+            iconColor: Theme.of(context).colorScheme.primary,
+            title: field.label,
+            subtitle: mathTextbookAnswerLabel(field.rule.kind),
+            onTap: () => _editAnswer(field),
+            trailingAction: IconButton(
+              tooltip: '移除${field.label}',
+              onPressed: () =>
+                  _change(() => _fields.removeWhere((f) => f.id == field.id)),
+              icon: const Icon(Icons.delete_outline),
+            ),
           ),
-        ),
-      ),
+      ],
+    ),
+    const SizedBox(height: SpacingTokens.sm),
     OutlinedButton.icon(
       onPressed: () => _editAnswer(null),
       icon: const Icon(Icons.add),

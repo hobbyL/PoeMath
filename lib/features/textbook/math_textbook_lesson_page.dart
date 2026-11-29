@@ -543,25 +543,32 @@ class _MathTextbookLessonPageState extends ConsumerState<MathTextbookLessonPage>
           description: noRequirement ? null : '可对照原书添加。',
           padding: const EdgeInsets.all(SpacingTokens.md),
         ),
-      for (final row in rows)
-        AppTile(
-          key: ValueKey('math-lesson-content-${row.$1}'),
-          flat: true,
-          flatTrailingEdgeAligned: true,
-          iconColor: Theme.of(context).colorScheme.primary,
-          title: row.$2,
-          subtitle: row.$3,
-          subtitleMaxLines: 2,
-          onTap: _saving
-              ? null
-              : () => _editLearning(
-                  section: section,
-                  startEditingKnowledgePointId:
-                      section == MathTextbookLearningSection.knowledge
-                      ? row.$1
-                      : null,
-                ),
+      if (rows.isNotEmpty) ...[
+        const SizedBox(height: SpacingTokens.sm),
+        AppTileGroup(
+          children: [
+            for (final row in rows)
+              AppTile(
+                key: ValueKey('math-lesson-content-${row.$1}'),
+                flat: true,
+                flatTrailingEdgeAligned: true,
+                iconColor: Theme.of(context).colorScheme.primary,
+                title: row.$2,
+                subtitle: row.$3,
+                subtitleMaxLines: 2,
+                onTap: _saving
+                    ? null
+                    : () => _editLearning(
+                        section: section,
+                        startEditingKnowledgePointId:
+                            section == MathTextbookLearningSection.knowledge
+                            ? row.$1
+                            : null,
+                      ),
+              ),
+          ],
         ),
+      ],
     ],
   );
 

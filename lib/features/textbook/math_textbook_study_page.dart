@@ -556,41 +556,40 @@ class _MathTextbookKnowledgePage extends StatelessWidget {
                   ),
                 ],
               )
-            : ListView.separated(
+            : ListView(
                 padding: const EdgeInsets.all(SpacingTokens.md),
-                itemCount: points.length + examples.length,
-                separatorBuilder: (_, __) =>
-                    const SizedBox(height: SpacingTokens.sm),
-                itemBuilder: (context, index) {
-                  if (index >= points.length) {
-                    final example = examples[index - points.length];
-                    return AppTile(
-                      icon: Icons.menu_book_outlined,
-                      iconColor: Theme.of(context).colorScheme.primary,
-                      title: example.title,
-                      titleMaxLines: 2,
-                      subtitle: '例题与解题过程',
-                      onTap: () => context.push(
-                        AppRoutes.mathTextbookStudyOf(
-                          book.pdfSha256,
-                          lesson.id,
-                          mode: AppRoutes.mathTextbookLearnMode,
-                          exampleId: example.id,
+                children: [
+                  AppTileGroup(
+                    children: [
+                      for (final point in points)
+                        AppTile(
+                          icon: Icons.lightbulb_outline,
+                          iconColor: Theme.of(context).colorScheme.primary,
+                          title: point.title,
+                          titleMaxLines: 2,
+                          subtitle: point.summary,
+                          subtitleMaxLines: 3,
+                          onTap: () => onKnowledge(point),
                         ),
-                      ),
-                    );
-                  }
-                  final point = points[index];
-                  return AppTile(
-                    icon: Icons.lightbulb_outline,
-                    iconColor: Theme.of(context).colorScheme.primary,
-                    title: point.title,
-                    titleMaxLines: 2,
-                    subtitle: point.summary,
-                    subtitleMaxLines: 3,
-                    onTap: () => onKnowledge(point),
-                  );
-                },
+                      for (final example in examples)
+                        AppTile(
+                          icon: Icons.menu_book_outlined,
+                          iconColor: Theme.of(context).colorScheme.primary,
+                          title: example.title,
+                          titleMaxLines: 2,
+                          subtitle: '例题与解题过程',
+                          onTap: () => context.push(
+                            AppRoutes.mathTextbookStudyOf(
+                              book.pdfSha256,
+                              lesson.id,
+                              mode: AppRoutes.mathTextbookLearnMode,
+                              exampleId: example.id,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
               ),
       ),
     );

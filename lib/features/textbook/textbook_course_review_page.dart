@@ -160,43 +160,47 @@ class _TextbookCourseReviewPageState
                         ?.copyWith(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: SpacingTokens.sm),
-                  if (pack != null)
-                    AppTile(
-                      flat: true,
-                      flatTrailingEdgeAligned: true,
-                      icon: Icons.info_outline,
-                      iconColor: Theme.of(sheetContext).colorScheme.primary,
-                      title: '版次与来源',
-                      subtitle: '',
-                      trailingText: textbookCourseReviewLabel(pack.edition),
-                      onTap: () => Navigator.pop(sheetContext, 'edition'),
-                    ),
-                  AppTile(
-                    flat: true,
-                    flatTrailingEdgeAligned: true,
-                    icon: Icons.file_open_outlined,
-                    iconColor: Theme.of(sheetContext).colorScheme.primary,
-                    title: '导入课程草稿',
-                    subtitle: '',
-                    onTap: () => Navigator.pop(sheetContext, 'import'),
-                  ),
-                  AppTile(
-                    flat: true,
-                    flatTrailingEdgeAligned: true,
-                    icon: Icons.file_download_outlined,
-                    iconColor: Theme.of(sheetContext).colorScheme.primary,
-                    title: '导出草稿 JSON',
-                    subtitle: '',
-                    onTap: () => Navigator.pop(sheetContext, 'export'),
-                  ),
-                  AppTile(
-                    flat: true,
-                    flatTrailingEdgeAligned: true,
-                    icon: Icons.refresh,
-                    iconColor: Theme.of(sheetContext).colorScheme.primary,
-                    title: '重新整理原书',
-                    subtitle: '保留人工修改',
-                    onTap: () => Navigator.pop(sheetContext, 'refresh'),
+                  AppTileGroup(
+                    children: [
+                      if (pack != null)
+                        AppTile(
+                          flat: true,
+                          flatTrailingEdgeAligned: true,
+                          icon: Icons.info_outline,
+                          iconColor: Theme.of(sheetContext).colorScheme.primary,
+                          title: '版次与来源',
+                          subtitle: '',
+                          trailingText: textbookCourseReviewLabel(pack.edition),
+                          onTap: () => Navigator.pop(sheetContext, 'edition'),
+                        ),
+                      AppTile(
+                        flat: true,
+                        flatTrailingEdgeAligned: true,
+                        icon: Icons.file_open_outlined,
+                        iconColor: Theme.of(sheetContext).colorScheme.primary,
+                        title: '导入课程草稿',
+                        subtitle: '',
+                        onTap: () => Navigator.pop(sheetContext, 'import'),
+                      ),
+                      AppTile(
+                        flat: true,
+                        flatTrailingEdgeAligned: true,
+                        icon: Icons.file_download_outlined,
+                        iconColor: Theme.of(sheetContext).colorScheme.primary,
+                        title: '导出草稿 JSON',
+                        subtitle: '',
+                        onTap: () => Navigator.pop(sheetContext, 'export'),
+                      ),
+                      AppTile(
+                        flat: true,
+                        flatTrailingEdgeAligned: true,
+                        icon: Icons.refresh,
+                        iconColor: Theme.of(sheetContext).colorScheme.primary,
+                        title: '重新整理原书',
+                        subtitle: '保留人工修改',
+                        onTap: () => Navigator.pop(sheetContext, 'refresh'),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -861,23 +865,17 @@ class _TextbookCoveragePageState extends ConsumerState<_TextbookCoveragePage> {
                       ?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: SpacingTokens.sm),
-                for (final entry in textbookCourseCoverageLabels.entries)
-                  if (entry.key == TextbookCoverage.pending ||
-                      hasContent == (entry.key == TextbookCoverage.complete))
-                    Semantics(
-                      selected: _values[category] == entry.key,
-                      child: AppTile(
-                        flat: true,
-                        flatTrailingEdgeAligned: true,
-                        iconColor: Theme.of(sheetContext).colorScheme.primary,
-                        title: entry.value,
-                        subtitle: '',
-                        trailingIcon: _values[category] == entry.key
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_unchecked,
-                        onTap: () => Navigator.pop(sheetContext, entry.key),
-                      ),
-                    ),
+                AppTileChoiceGroup<TextbookCoverage>(
+                  choices: [
+                    for (final entry in textbookCourseCoverageLabels.entries)
+                      if (entry.key == TextbookCoverage.pending ||
+                          hasContent ==
+                              (entry.key == TextbookCoverage.complete))
+                        AppTileChoice(value: entry.key, title: entry.value),
+                  ],
+                  selectedValue: _values[category] ?? TextbookCoverage.pending,
+                  onChanged: (value) => Navigator.pop(sheetContext, value),
+                ),
               ],
             ),
           ),
@@ -940,19 +938,24 @@ class _TextbookCoveragePageState extends ConsumerState<_TextbookCoveragePage> {
                 child: Text('请逐类对照原书。“原书无此要求”需要确认，不能因为草稿为空就选择。'),
               ),
               const SizedBox(height: SpacingTokens.sm),
-              for (final category in TextbookCoursePack.categories)
-                AppTile(
-                  key: ValueKey('coverage-$category'),
-                  flat: true,
-                  flatTrailingEdgeAligned: true,
-                  iconColor: Theme.of(context).colorScheme.primary,
-                  title: textbookCourseCategoryLabels[category]!,
-                  subtitle: '',
-                  trailingText: _values[category] == TextbookCoverage.pending
-                      ? null
-                      : textbookCourseCoverageLabels[_values[category]]!,
-                  onTap: _saving ? null : () => _pickCoverage(category),
-                ),
+              AppTileGroup(
+                children: [
+                  for (final category in TextbookCoursePack.categories)
+                    AppTile(
+                      key: ValueKey('coverage-$category'),
+                      flat: true,
+                      flatTrailingEdgeAligned: true,
+                      iconColor: Theme.of(context).colorScheme.primary,
+                      title: textbookCourseCategoryLabels[category]!,
+                      subtitle: '',
+                      trailingText:
+                          _values[category] == TextbookCoverage.pending
+                          ? null
+                          : textbookCourseCoverageLabels[_values[category]]!,
+                      onTap: _saving ? null : () => _pickCoverage(category),
+                    ),
+                ],
+              ),
             ],
           ),
         ),

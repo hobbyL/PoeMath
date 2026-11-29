@@ -248,52 +248,61 @@ class _MathTextbookReviewPageState extends ConsumerState<MathTextbookReviewPage>
           children: [
             Text('更多', style: Theme.of(sheet).textTheme.titleMedium),
             const SizedBox(height: SpacingTokens.sm),
-            for (final option
-                in <
-                  ({String id, IconData icon, String title, String subtitle})
-                >[
-                  (
-                    id: 'edition',
-                    icon: Icons.info_outline,
-                    title: '版次与来源',
-                    subtitle: '',
+            AppTileGroup(
+              children: [
+                for (final option
+                    in <
+                      ({
+                        String id,
+                        IconData icon,
+                        String title,
+                        String subtitle,
+                      })
+                    >[
+                      (
+                        id: 'edition',
+                        icon: Icons.info_outline,
+                        title: '版次与来源',
+                        subtitle: '',
+                      ),
+                      if (supportsCourseGeneration) ...[
+                        (
+                          id: 'refresh',
+                          icon: Icons.refresh,
+                          title: '重新整理原书',
+                          subtitle: '保留人工修改',
+                        ),
+                        (
+                          id: 'lesson',
+                          icon: Icons.add,
+                          title: '整理一个完整课时',
+                          subtitle: '补充或调整目录未能定位的课时',
+                        ),
+                      ],
+                      (
+                        id: 'read',
+                        icon: Icons.menu_book_outlined,
+                        title: '查看原书目录',
+                        subtitle: '',
+                      ),
+                      (
+                        id: 'history',
+                        icon: Icons.fact_check_outlined,
+                        title: '查看作答与家长核对',
+                        subtitle: '',
+                      ),
+                    ])
+                  AppTile(
+                    flat: true,
+                    flatTrailingEdgeAligned: true,
+                    icon: option.icon,
+                    iconColor: Theme.of(sheet).colorScheme.primary,
+                    title: option.title,
+                    subtitle: option.subtitle,
+                    onTap: () => Navigator.pop(sheet, option.id),
                   ),
-                  if (supportsCourseGeneration) ...[
-                    (
-                      id: 'refresh',
-                      icon: Icons.refresh,
-                      title: '重新整理原书',
-                      subtitle: '保留人工修改',
-                    ),
-                    (
-                      id: 'lesson',
-                      icon: Icons.add,
-                      title: '整理一个完整课时',
-                      subtitle: '补充或调整目录未能定位的课时',
-                    ),
-                  ],
-                  (
-                    id: 'read',
-                    icon: Icons.menu_book_outlined,
-                    title: '查看原书目录',
-                    subtitle: '',
-                  ),
-                  (
-                    id: 'history',
-                    icon: Icons.fact_check_outlined,
-                    title: '查看作答与家长核对',
-                    subtitle: '',
-                  ),
-                ])
-              AppTile(
-                flat: true,
-                flatTrailingEdgeAligned: true,
-                icon: option.icon,
-                iconColor: Theme.of(sheet).colorScheme.primary,
-                title: option.title,
-                subtitle: option.subtitle,
-                onTap: () => Navigator.pop(sheet, option.id),
-              ),
+              ],
+            ),
           ],
         ),
       ),
@@ -346,16 +355,20 @@ class _MathTextbookReviewPageState extends ConsumerState<MathTextbookReviewPage>
               children: [
                 Text('选择课时', style: Theme.of(sheet).textTheme.titleLarge),
                 const SizedBox(height: SpacingTokens.sm),
-                for (final lesson in lessons)
-                  AppTile(
-                    key: ValueKey('math-review-actions-${lesson.id}'),
-                    flat: true,
-                    flatTrailingEdgeAligned: true,
-                    iconColor: Theme.of(sheet).colorScheme.primary,
-                    title: lesson.title,
-                    subtitle: '',
-                    onTap: () => Navigator.pop(sheet, lesson),
-                  ),
+                AppTileGroup(
+                  children: [
+                    for (final lesson in lessons)
+                      AppTile(
+                        key: ValueKey('math-review-actions-${lesson.id}'),
+                        flat: true,
+                        flatTrailingEdgeAligned: true,
+                        iconColor: Theme.of(sheet).colorScheme.primary,
+                        title: lesson.title,
+                        subtitle: '',
+                        onTap: () => Navigator.pop(sheet, lesson),
+                      ),
+                  ],
+                ),
               ],
             ),
           );
@@ -380,22 +393,26 @@ class _MathTextbookReviewPageState extends ConsumerState<MathTextbookReviewPage>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (supportsCourseGeneration)
-              AppTile(
-                flat: true,
-                icon: Icons.refresh,
-                iconColor: Theme.of(sheet).colorScheme.primary,
-                title: '重新整理此课',
-                subtitle: '保留人工修改与审核，变化稿需比较后采纳',
-                onTap: () => Navigator.pop(sheet, 'refresh'),
-              ),
-            AppTile(
-              flat: true,
-              icon: Icons.delete_outline,
-              iconColor: Theme.of(sheet).colorScheme.primary,
-              title: '移除课时区间',
-              subtitle: '',
-              onTap: () => Navigator.pop(sheet, 'remove'),
+            AppTileGroup(
+              children: [
+                if (supportsCourseGeneration)
+                  AppTile(
+                    flat: true,
+                    icon: Icons.refresh,
+                    iconColor: Theme.of(sheet).colorScheme.primary,
+                    title: '重新整理此课',
+                    subtitle: '保留人工修改与审核，变化稿需比较后采纳',
+                    onTap: () => Navigator.pop(sheet, 'refresh'),
+                  ),
+                AppTile(
+                  flat: true,
+                  icon: Icons.delete_outline,
+                  iconColor: Theme.of(sheet).colorScheme.primary,
+                  title: '移除课时区间',
+                  subtitle: '',
+                  onTap: () => Navigator.pop(sheet, 'remove'),
+                ),
+              ],
             ),
           ],
         ),
