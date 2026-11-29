@@ -282,47 +282,54 @@ class PoemReviewPage extends ConsumerWidget {
                       ?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: SpacingTokens.sm),
-                ListTile(
-                  leading: const Icon(Icons.record_voice_over),
-                  title: const Text('背诵练习'),
-                  subtitle: const Text('渐进式背诵：首字提示 → 全隐 → 默写'),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _navigateAndComplete(
-                      context,
-                      ref,
-                      schedule,
-                      AppRoutes.poemReciteOf(schedule.poemId),
-                    );
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.hearing_outlined),
-                  title: const Text('诗词听写'),
-                  subtitle: const Text('逐句听写，支持点选或手写'),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _navigateAndComplete(
-                      context,
-                      ref,
-                      schedule,
-                      AppRoutes.poemDictationOf(schedule.poemId),
-                    );
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.checklist),
-                  title: const Text('选择题'),
-                  subtitle: const Text('根据上句选择正确的下句'),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _navigateAndComplete(
-                      context,
-                      ref,
-                      schedule,
-                      '${AppRoutes.poemQuizOf(schedule.poemId)}?type=choice',
-                    );
-                  },
+                AppTileGroup(
+                  children: [
+                    AppTile(
+                      icon: Icons.record_voice_over,
+                      iconColor: Theme.of(ctx).colorScheme.primary,
+                      title: '背诵练习',
+                      subtitle: '渐进式背诵：首字提示 → 全隐 → 默写',
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _navigateAndComplete(
+                          context,
+                          ref,
+                          schedule,
+                          AppRoutes.poemReciteOf(schedule.poemId),
+                        );
+                      },
+                    ),
+                    AppTile(
+                      icon: Icons.hearing_outlined,
+                      iconColor: Theme.of(ctx).colorScheme.primary,
+                      title: '诗词听写',
+                      subtitle: '逐句听写，支持点选或手写',
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _navigateAndComplete(
+                          context,
+                          ref,
+                          schedule,
+                          AppRoutes.poemDictationOf(schedule.poemId),
+                        );
+                      },
+                    ),
+                    AppTile(
+                      icon: Icons.checklist,
+                      iconColor: Theme.of(ctx).colorScheme.primary,
+                      title: '选择题',
+                      subtitle: '根据上句选择正确的下句',
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _navigateAndComplete(
+                          context,
+                          ref,
+                          schedule,
+                          '${AppRoutes.poemQuizOf(schedule.poemId)}?type=choice',
+                        );
+                      },
+                    ),
+                  ],
                 ),
                 const SizedBox(height: SpacingTokens.md),
               ],

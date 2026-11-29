@@ -213,27 +213,17 @@ class StudyHubPage extends ConsumerWidget {
                 const SizedBox(height: SpacingTokens.sm),
                 Flexible(
                   child: SingleChildScrollView(
-                    child: RadioGroup<String?>(
-                      groupValue: current,
+                    child: AppTileChoiceGroup<String?>(
+                      choices: [
+                        const AppTileChoice(value: null, title: '全部'),
+                        for (final category in categories)
+                          AppTileChoice(value: category, title: category),
+                      ],
+                      selectedValue: current,
                       onChanged: (v) {
                         ref.read(selectedCategoryProvider.notifier).state = v;
                         Navigator.pop(ctx);
                       },
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const RadioListTile<String?>(
-                            title: Text('全部'),
-                            value: null,
-                          ),
-                          ...categories.map((cat) {
-                            return RadioListTile<String?>(
-                              title: Text(cat),
-                              value: cat,
-                            );
-                          }),
-                        ],
-                      ),
                     ),
                   ),
                 ),

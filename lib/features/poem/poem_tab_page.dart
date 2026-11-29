@@ -541,21 +541,16 @@ class _PoemTabPageState extends ConsumerState<PoemTabPage> {
                 const SizedBox(height: SpacingTokens.sm),
                 Flexible(
                   child: SingleChildScrollView(
-                    child: RadioGroup<LearningStatus?>(
-                      groupValue: _localStatus,
+                    child: AppTileChoiceGroup<LearningStatus?>(
+                      choices: [
+                        for (final entry in _statusLabels.entries)
+                          AppTileChoice(value: entry.key, title: entry.value),
+                      ],
+                      selectedValue: _localStatus,
                       onChanged: (v) {
                         setState(() => _localStatus = v);
                         Navigator.pop(ctx);
                       },
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: _statusLabels.entries.map((e) {
-                          return RadioListTile<LearningStatus?>(
-                            title: Text(e.value),
-                            value: e.key,
-                          );
-                        }).toList(),
-                      ),
                     ),
                   ),
                 ),
@@ -591,8 +586,16 @@ class _PoemTabPageState extends ConsumerState<PoemTabPage> {
                 const SizedBox(height: SpacingTokens.sm),
                 Flexible(
                   child: SingleChildScrollView(
-                    child: RadioGroup<int?>(
-                      groupValue: _localGrade,
+                    child: AppTileChoiceGroup<int?>(
+                      choices: [
+                        const AppTileChoice(value: null, title: '全部'),
+                        for (final grade in grades)
+                          AppTileChoice(
+                            value: grade,
+                            title: _gradeLabels[grade] ?? '$grade 年级',
+                          ),
+                      ],
+                      selectedValue: _localGrade,
                       onChanged: (v) {
                         setState(() {
                           _localGrade = v;
@@ -601,21 +604,6 @@ class _PoemTabPageState extends ConsumerState<PoemTabPage> {
                         });
                         Navigator.pop(ctx);
                       },
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const RadioListTile<int?>(
-                            title: Text('全部'),
-                            value: null,
-                          ),
-                          ...grades.map((g) {
-                            return RadioListTile<int?>(
-                              title: Text(_gradeLabels[g] ?? '$g 年级'),
-                              value: g,
-                            );
-                          }),
-                        ],
-                      ),
                     ),
                   ),
                 ),
@@ -650,21 +638,16 @@ class _PoemTabPageState extends ConsumerState<PoemTabPage> {
                 const SizedBox(height: SpacingTokens.sm),
                 Flexible(
                   child: SingleChildScrollView(
-                    child: RadioGroup<String?>(
-                      groupValue: _localLayer,
+                    child: AppTileChoiceGroup<String?>(
+                      choices: [
+                        for (final entry in _layerLabels.entries)
+                          AppTileChoice(value: entry.key, title: entry.value),
+                      ],
+                      selectedValue: _localLayer,
                       onChanged: (v) {
                         setState(() => _localLayer = v);
                         Navigator.pop(ctx);
                       },
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: _layerLabels.entries.map((e) {
-                          return RadioListTile<String?>(
-                            title: Text(e.value),
-                            value: e.key,
-                          );
-                        }).toList(),
-                      ),
                     ),
                   ),
                 ),
@@ -707,27 +690,17 @@ class _PoemTabPageState extends ConsumerState<PoemTabPage> {
                 const SizedBox(height: SpacingTokens.sm),
                 Flexible(
                   child: SingleChildScrollView(
-                    child: RadioGroup<String?>(
-                      groupValue: current,
+                    child: AppTileChoiceGroup<String?>(
+                      choices: [
+                        AppTileChoice(value: null, title: allLabel),
+                        for (final item in items)
+                          AppTileChoice(value: item, title: item),
+                      ],
+                      selectedValue: current,
                       onChanged: (v) {
                         onChanged(v);
                         Navigator.pop(ctx);
                       },
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          RadioListTile<String?>(
-                            title: Text(allLabel),
-                            value: null,
-                          ),
-                          ...items.map((item) {
-                            return RadioListTile<String?>(
-                              title: Text(item),
-                              value: item,
-                            );
-                          }),
-                        ],
-                      ),
                     ),
                   ),
                 ),
