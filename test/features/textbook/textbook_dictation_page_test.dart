@@ -150,7 +150,7 @@ void main() {
     await start(tester);
     expect(find.text('听写·星月测试'), findsOneWidget);
     final first = synth.texts.single;
-    expect(first, anyOf('星月，请写第1个字。', '星月，请写第2个字。'));
+    expect(first, anyOf('请写：星，星𠀀的星。', '请写：月，星月的月。'));
     expect(find.text('第 1 / 2 题'), findsOneWidget);
     expect(find.text('星'), findsNothing);
     expect(find.text('月'), findsNothing);
@@ -163,12 +163,12 @@ void main() {
     expect(find.text('第 2 / 2 题'), findsOneWidget);
     expect(find.text('星'), findsNothing);
     expect(find.text('月'), findsNothing);
-    expect(synth.texts.toSet(), {'星月，请写第1个字。', '星月，请写第2个字。'});
+    expect(synth.texts.toSet(), {'请写：星，星𠀀的星。', '请写：月，星月的月。'});
 
     await tapKey(tester, 'dictation-next');
     expect(find.text('整轮核对'), findsOneWidget);
     expect(find.text('听写·星月测试'), findsOneWidget);
-    final expected = first.contains('第1') ? '星' : '月';
+    final expected = first.contains('请写：星，') ? '星' : '月';
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('dictation-review-0')),
@@ -183,7 +183,7 @@ void main() {
   testWidgets('全部核对后只重听错字，新一轮清除旧标记，全课重来恢复完整范围', (tester) async {
     await pump(tester);
     await start(tester);
-    final wrongCharacter = synth.texts.first.contains('第1') ? '星' : '月';
+    final wrongCharacter = synth.texts.first.contains('请写：星，') ? '星' : '月';
     await tapKey(tester, 'dictation-next');
     await tapKey(tester, 'dictation-next');
     await tapKey(tester, 'dictation-wrong-0');

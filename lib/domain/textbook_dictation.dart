@@ -19,32 +19,32 @@ class TextbookDictationTarget {
 
 List<TextbookDictationTarget> textbookDictationTargets(
   TextbookCourseLesson lesson,
-) =>
-    [
-      for (final node in lesson.writingCharacters)
-        () {
-          final pinyin = recognitionCardPinyin(lesson, node);
-          final pronunciation = recognitionPronunciation(pinyin);
-          String? cue;
-          if (pronunciation != null) {
-            for (final context in [...lesson.words, ...lesson.paragraphs]) {
-              cue = _contextPrompt(context, node.text, pronunciation);
-              if (cue != null) break;
-            }
-          }
-          return TextbookDictationTarget(
-            id: node.id,
-            text: node.text,
-            pinyin: pinyin,
-            // 缺少有注音的课内语境时明确降级；不虚构组词或读出拼音字母。
-            prompt: cue ?? '请写：${node.text}。',
-            hasContext: cue != null,
-          );
-        }(),
-    ];
+) => [
+  for (final node in lesson.writingCharacters)
+    () {
+      final pinyin = recognitionCardPinyin(lesson, node);
+      final pronunciation = recognitionPronunciation(pinyin);
+      String? cue;
+      if (pronunciation != null) {
+        // 优先读课文原句；课文没有合适语境时再使用课内词语。
+        for (final context in [...lesson.paragraphs, ...lesson.words]) {
+          cue = _contextPrompt(context, node.text, pronunciation);
+          if (cue != null) break;
+        }
+      }
+      return TextbookDictationTarget(
+        id: node.id,
+        text: node.text,
+        pinyin: pinyin,
+        // 提示总是明确说出目标字；缺少有注音的课内语境时不虚构语境。
+        prompt: cue ?? '请写：${node.text}。',
+        hasContext: cue != null,
+      );
+    }(),
+];
 
 /// 非空白码点与注音对齐，标点占 token。只在目标字的读音相符时采用
-/// 语境，并明确其在汉字词组中的位置，避免再孤立读一次多音字。
+/// 语境，并同时报出目标字与所在原句，避免只听到“请写第几个字”。
 String? _contextPrompt(
   TextbookCourseParagraph node,
   String target,
@@ -59,7 +59,7 @@ String? _contextPrompt(
     for (var i = 0; i < characters.length; i++) {
       if (characters[i] == target &&
           recognitionPronunciation(tokens[i]) == pronunciation) {
-        return '${characters.join()}，请写第${i + 1}个字。';
+        return '请写：$target，${characters.join()}的$target。';
       }
     }
     return null;
@@ -87,5 +87,4 @@ String? _contextPrompt(
 List<TextbookDictationTarget> shuffledDictationTargets(
   Iterable<TextbookDictationTarget> targets, {
   Random? random,
-}) =>
-    List<TextbookDictationTarget>.of(targets)..shuffle(random);
+}) => List<TextbookDictationTarget>.of(targets)..shuffle(random);
