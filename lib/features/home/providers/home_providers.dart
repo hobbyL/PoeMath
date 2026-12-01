@@ -4,6 +4,7 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:poemath/core/utils/calendar_dates.dart';
 import 'package:poemath/data/models/check_in.dart';
 import 'package:poemath/data/models/poem.dart';
 import 'package:poemath/data/models/user_stats.dart';
@@ -14,6 +15,7 @@ import 'package:poemath/data/repositories/achievement_repository.dart';
 import 'package:poemath/data/repositories/check_in_repository.dart';
 import 'package:poemath/data/repositories/user_stats_repository.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
+import 'package:poemath/domain/math_check_in_eligibility.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
 
 export 'package:poemath/data/providers/daily_practice_providers.dart'
@@ -85,6 +87,44 @@ final todayMathCountProvider = Provider<int>((ref) {
   final sessionRepo = ref.watch(mathSessionRepositoryProvider);
   final challengeRepo = ref.watch(challengeRecordRepositoryProvider);
   return sessionRepo.todayProblems + challengeRepo.todayProblems;
+});
+
+/// 今日是否完成过一组可满足口算打卡正确率要求的练习。
+/// 普通练习与挑战可达标；应用题和数学教材练习只计入原题量。
+final todayMathCheckInAccuracyMetProvider = Provider<bool>((ref) {
+  final day = DateTime.parse(ref.watch(dayKeyProvider));
+  final bounds = localDayBounds(day);
+  final sessionRepo = ref.watch(mathSessionRepositoryProvider);
+  final hasQualifiedSession = sessionRepo.getAll().any((session) {
+    if (!session.isComplete ||
+        session.problemType == 'llm_word_problem' ||
+        session.problemType == 'textbook') {
+      return false;
+    }
+    final finishedAt = session.finishedAt;
+    if (finishedAt == null ||
+        finishedAt.isBefore(bounds.start) ||
+        !finishedAt.isBefore(bounds.end)) {
+      return false;
+    }
+    return MathCheckInEligibility.meetsAccuracy(
+      correctCount: session.correctCount,
+      totalCount: session.totalProblems,
+    );
+  });
+  if (hasQualifiedSession) return true;
+
+  final challengeRepo = ref.watch(challengeRecordRepositoryProvider);
+  return challengeRepo.getAll().any((record) {
+    if (record.createdAt.isBefore(bounds.start) ||
+        !record.createdAt.isBefore(bounds.end)) {
+      return false;
+    }
+    return MathCheckInEligibility.meetsAccuracy(
+      correctCount: record.correctCount,
+      totalCount: record.totalAnswered,
+    );
+  });
 });
 
 class TodayLearningActivityCounts {

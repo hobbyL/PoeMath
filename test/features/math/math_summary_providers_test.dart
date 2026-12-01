@@ -8,7 +8,11 @@ import 'package:poemath/data/models/user_stats.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/math/providers/math_providers.dart';
 
+import '../../helpers/day_key_override.dart';
 import '../../helpers/hive_test_helper.dart';
+
+String _dayKey(DateTime date) =>
+    '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 
 void main() {
   setUp(() async {
@@ -87,5 +91,172 @@ void main() {
     addTearDown(container.dispose);
 
     expect(container.read(todayMathCountProvider), 14);
+  });
+
+  test('普通口算达到 95% 后满足今日资格，之后失败不撤销', () async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    await HiveBoxes.mathSessions.put(
+      'default_passed',
+      MathSession(
+        id: 'passed',
+        profileId: 'default',
+        grade: 1,
+        problemType: 'mixed',
+        totalProblems: 20,
+        correctCount: 19,
+        finishedAt: today.add(const Duration(hours: 8)),
+      ),
+    );
+    await HiveBoxes.mathSessions.put(
+      'default_failed_later',
+      MathSession(
+        id: 'failed_later',
+        profileId: 'default',
+        grade: 1,
+        problemType: 'mixed',
+        totalProblems: 10,
+        correctCount: 5,
+        finishedAt: today.add(const Duration(hours: 9)),
+      ),
+    );
+
+    final container = ProviderContainer(
+      overrides: [staticDayKeyOverride(_dayKey(today))],
+    );
+    addTearDown(container.dispose);
+
+    expect(container.read(todayMathCheckInAccuracyMetProvider), isTrue);
+  });
+
+  test('达到 95% 的挑战可满足今日资格', () async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    await HiveBoxes.challengeRecords.put(
+      'default_challenge_passed',
+      ChallengeRecord(
+        id: 'challenge_passed',
+        profileId: 'default',
+        mode: 'fixed',
+        score: 50,
+        totalAnswered: 20,
+        correctCount: 19,
+        bestCombo: 10,
+        grade: 1,
+        semester: '上',
+        difficulty: 'medium',
+        durationSeconds: 60,
+        createdAt: today.add(const Duration(hours: 10)),
+      ),
+    );
+
+    final container = ProviderContainer(
+      overrides: [staticDayKeyOverride(_dayKey(today))],
+    );
+    addTearDown(container.dispose);
+
+    expect(container.read(todayMathCheckInAccuracyMetProvider), isTrue);
+  });
+
+  test('应用题、教材会话和未完成会话只计原题量，不满足门槛', () async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final finishedAt = today.add(const Duration(hours: 11));
+    for (final (id, problemType, count) in [
+      ('word', 'llm_word_problem', 6),
+      ('textbook', 'textbook', 7),
+    ]) {
+      await HiveBoxes.mathSessions.put(
+        'default_$id',
+        MathSession(
+          id: id,
+          profileId: 'default',
+          grade: 1,
+          problemType: problemType,
+          totalProblems: count,
+          correctCount: count,
+          finishedAt: finishedAt,
+        ),
+      );
+    }
+    await HiveBoxes.mathSessions.put(
+      'default_incomplete',
+      MathSession(
+        id: 'incomplete',
+        profileId: 'default',
+        grade: 1,
+        problemType: 'mixed',
+        totalProblems: 10,
+        correctCount: 10,
+        finishedAt: finishedAt,
+        isComplete: false,
+      ),
+    );
+
+    final container = ProviderContainer(
+      overrides: [staticDayKeyOverride(_dayKey(today))],
+    );
+    addTearDown(container.dispose);
+
+    expect(container.read(todayMathCheckInAccuracyMetProvider), isFalse);
+    expect(container.read(todayMathCountProvider), 23);
+  });
+
+  test('昨日、明日和其他档案的达标记录不满足今日资格', () async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    await HiveBoxes.mathSessions.put(
+      'default_yesterday',
+      MathSession(
+        id: 'yesterday',
+        profileId: 'default',
+        grade: 1,
+        problemType: 'mixed',
+        totalProblems: 20,
+        correctCount: 20,
+        finishedAt: DateTime(today.year, today.month, today.day - 1, 12),
+      ),
+    );
+    await HiveBoxes.challengeRecords.put(
+      'default_tomorrow',
+      ChallengeRecord(
+        id: 'tomorrow',
+        profileId: 'default',
+        mode: 'fixed',
+        score: 50,
+        totalAnswered: 20,
+        correctCount: 20,
+        bestCombo: 10,
+        grade: 1,
+        semester: '上',
+        difficulty: 'medium',
+        durationSeconds: 60,
+        createdAt: DateTime(today.year, today.month, today.day + 1, 12),
+      ),
+    );
+    await HiveBoxes.challengeRecords.put(
+      'other_today',
+      ChallengeRecord(
+        id: 'other_today',
+        profileId: 'other',
+        mode: 'fixed',
+        score: 50,
+        totalAnswered: 20,
+        correctCount: 20,
+        bestCombo: 10,
+        grade: 1,
+        semester: '上',
+        difficulty: 'medium',
+        durationSeconds: 60,
+        createdAt: today.add(const Duration(hours: 12)),
+      ),
+    );
+
+    final container = ProviderContainer(
+      overrides: [staticDayKeyOverride(_dayKey(today))],
+    );
+    addTearDown(container.dispose);
+
+    expect(container.read(todayMathCheckInAccuracyMetProvider), isFalse);
   });
 }

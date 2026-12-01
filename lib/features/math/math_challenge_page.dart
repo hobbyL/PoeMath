@@ -26,10 +26,12 @@ import 'package:poemath/data/models/math_session.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
 import 'package:poemath/domain/achievement_check_helper.dart';
+import 'package:poemath/domain/daily_goal_activity.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/math/providers/math_providers.dart';
 import 'package:poemath/features/math/math_practice_request.dart';
+import 'package:poemath/features/math/widgets/math_check_in_accuracy_notice.dart';
 import 'package:poemath/features/math/widgets/math_text.dart';
 import 'package:poemath/features/math/widgets/number_keypad.dart';
 import 'package:poemath/features/math/widgets/practice_scheme_selector.dart';
@@ -430,6 +432,7 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
       ref.invalidate(userStatsProvider);
       ref.invalidate(todayCheckInProvider);
       ref.invalidate(todayMathCountProvider);
+      ref.invalidate(todayMathCheckInAccuracyMetProvider);
       ref.invalidate(unlockedAchievementsCountProvider);
       ref.invalidate(challengeRecordRepoProvider);
       ref.invalidate(totalProblemsCountProvider);
@@ -557,6 +560,9 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final checkInAccuracyRequired =
+        ref.watch(dailyGoalTypesProvider).contains(DailyGoalActivity.math) &&
+        !ref.watch(todayMathCheckInAccuracyMetProvider);
     final selectedGrade = ref.watch(mathGradeProvider);
     final selectedSemester = ref.watch(mathSemesterProvider);
     final grade = _challengeRequest?.grade ?? selectedGrade;
@@ -589,7 +595,10 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
           child: Padding(
             padding: const EdgeInsets.all(SpacingTokens.md),
             child: _finished
-                ? _buildResult(theme)
+                ? _buildResult(
+                    theme,
+                    checkInAccuracyRequired: checkInAccuracyRequired,
+                  )
                 : _started
                 ? _buildChallenge(theme)
                 : _buildStart(theme),
@@ -1006,10 +1015,14 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
     );
   }
 
-  Widget _buildResult(ThemeData theme) {
-    final accuracy = _totalAnswered > 0
-        ? (_correctCount / _totalAnswered * 100).round()
-        : 0;
+  Widget _buildResult(
+    ThemeData theme, {
+    required bool checkInAccuracyRequired,
+  }) {
+    final accuracy = formatMathAccuracyPercent(
+      correctCount: _correctCount,
+      totalCount: _totalAnswered,
+    );
 
     return Center(
       child: AnimatedPageBody(
@@ -1109,7 +1122,7 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
                     ),
                     _buildResultStat(
                       theme,
-                      '$accuracy%',
+                      accuracy,
                       '正确率',
                       theme.semantic.secondaryForeground,
                     ),
@@ -1125,6 +1138,12 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
             ),
           ),
           const SizedBox(height: SpacingTokens.lg),
+
+          MathCheckInAccuracyNotice(
+            requiredForCheckIn: checkInAccuracyRequired,
+            correctCount: _correctCount,
+            totalCount: _totalAnswered,
+          ),
 
           if (_isSaving) ...[
             const CircularProgressIndicator(),

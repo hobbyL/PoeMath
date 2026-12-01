@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/core/theme/app_theme.dart';
 import 'package:poemath/core/widgets/app_tile.dart';
+import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
 import 'package:poemath/domain/today_plan.dart';
 import 'package:poemath/features/home/home_page.dart';
@@ -49,6 +50,7 @@ void main() {
             dailyMathGoalProvider.overrideWithValue(10),
             todayPoemCountProvider.overrideWithValue(1),
             todayMathCountProvider.overrideWithValue(20),
+            todayMathCheckInAccuracyMetProvider.overrideWithValue(true),
           ],
           child: MaterialApp.router(
             theme: AppTheme.resolve(
@@ -89,6 +91,48 @@ void main() {
       await drainHiveWritesForTesting(tester);
     });
   }
+
+  testWidgets('题量达标但普通练习和挑战都未达标时，打卡仍引导重练', (tester) async {
+    tester.view.physicalSize = const Size(411, 914);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: '/', builder: (_, __) => const HomePage()),
+        GoRoute(
+          path: AppRoutes.mathTab,
+          builder: (_, __) => const Scaffold(body: Text('数学学习入口')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          staticDayKeyOverride(),
+          dailyGoalTypesProvider.overrideWithValue({DailyGoalActivity.math}),
+          dailyMathGoalProvider.overrideWithValue(10),
+          todayMathCountProvider.overrideWithValue(10),
+          todayMathCheckInAccuracyMetProvider.overrideWithValue(false),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text('口算 10/10 题'), findsOneWidget);
+    expect(find.textContaining('普通口算或挑战需达到 95%'), findsOneWidget);
+    await tester.ensureVisible(find.widgetWithText(FilledButton, '去练口算'));
+    await tester.tap(find.widgetWithText(FilledButton, '去练口算'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('数学学习入口'), findsOneWidget);
+    expect(HiveBoxes.checkIns.values, isEmpty);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await drainHiveWritesForTesting(tester);
+  });
 
   for (final poem in [true, false]) {
     testWidgets('已完成练习清单仍显示真实打卡差额，进入${poem ? '诗词' : '口算'}', (tester) async {

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/domain/math_adventure_catalog.dart';
 import 'package:poemath/features/math/adventure/adventure_artwork.dart';
+import 'package:poemath/features/math/widgets/math_check_in_accuracy_notice.dart';
 
 class SessionResultDialog extends StatelessWidget {
   const SessionResultDialog({
@@ -16,6 +17,7 @@ class SessionResultDialog extends StatelessWidget {
     required this.durationSeconds,
     required this.starsEarned,
     this.reviewLabel = '查看错题',
+    this.checkInAccuracyRequired = false,
     this.adventureFeedback,
     this.adventureNode,
     this.adventureSouvenirs = const {},
@@ -26,6 +28,7 @@ class SessionResultDialog extends StatelessWidget {
   final int durationSeconds;
   final int starsEarned;
   final String reviewLabel;
+  final bool checkInAccuracyRequired;
   final String? adventureFeedback;
   final MathAdventureNode? adventureNode;
   final Set<MathAdventureRegion> adventureSouvenirs;
@@ -153,10 +156,19 @@ class SessionResultDialog extends StatelessWidget {
           _buildStatRow(
             context,
             '正确率',
-            '${(accuracy * 100).toStringAsFixed(0)}%',
+            formatMathAccuracyPercent(
+              correctCount: correctCount,
+              totalCount: totalProblems,
+            ),
           ),
           const SizedBox(height: SpacingTokens.sm),
           _buildStatRow(context, '用时', _durationText),
+
+          MathCheckInAccuracyNotice(
+            requiredForCheckIn: checkInAccuracyRequired,
+            correctCount: correctCount,
+            totalCount: totalProblems,
+          ),
 
           const SizedBox(height: SpacingTokens.lg),
 

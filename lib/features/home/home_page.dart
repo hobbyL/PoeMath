@@ -23,6 +23,7 @@ import 'package:poemath/data/models/user_stats.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/domain/achievement_check_helper.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
+import 'package:poemath/domain/math_check_in_eligibility.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/home/home_check_in_header.dart';
 import 'package:poemath/features/home/home_section.dart';
@@ -550,6 +551,11 @@ class _HomePageState extends ConsumerState<HomePage> {
             titleMaxLines: 1,
             subtitle: goal.isComplete
                 ? '目标已完成'
+                : goal.type == DailyGoalActivity.math &&
+                      goal.count >= goal.goal &&
+                      !goal.additionalRequirementMet
+                ? '普通口算或挑战需达到 '
+                      '${MathCheckInEligibility.minimumAccuracyPercent}% · ${goal.action}'
                 : '还差 ${goal.goal - goal.count} ${goal.unit} · ${goal.action}',
             onTap: () => context.go(goal.route),
           ),
@@ -599,6 +605,9 @@ class _HomePageState extends ConsumerState<HomePage> {
         type: type,
         count: ref.watch(todayMathCountProvider),
         goal: ref.watch(dailyMathGoalProvider),
+        additionalRequirementMet: ref.watch(
+          todayMathCheckInAccuracyMetProvider,
+        ),
         unit: '题',
         icon: Icons.calculate_outlined,
         action: '去练口算',
@@ -648,6 +657,7 @@ class _DailyGoalStatus {
     required this.icon,
     required this.action,
     required this.route,
+    this.additionalRequirementMet = true,
   });
 
   final DailyGoalActivity type;
@@ -657,8 +667,9 @@ class _DailyGoalStatus {
   final IconData icon;
   final String action;
   final String route;
+  final bool additionalRequirementMet;
 
-  bool get isComplete => count >= goal;
+  bool get isComplete => count >= goal && additionalRequirementMet;
   String get title => '${type.label} $count/$goal $unit';
 }
 

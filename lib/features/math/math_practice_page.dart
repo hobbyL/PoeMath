@@ -24,6 +24,7 @@ import 'package:poemath/data/models/achievement.dart';
 import 'package:poemath/data/models/user_stats.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/domain/achievement_check_helper.dart';
+import 'package:poemath/domain/daily_goal_activity.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/math/providers/math_providers.dart';
@@ -1011,6 +1012,7 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
     ref.invalidate(userStatsProvider);
     ref.invalidate(todayCheckInProvider);
     ref.invalidate(todayMathCountProvider);
+    ref.invalidate(todayMathCheckInAccuracyMetProvider);
     ref.invalidate(unlockedAchievementsCountProvider);
     ref.invalidate(recentSessionsProvider);
     ref.invalidate(totalProblemsCountProvider);
@@ -1041,6 +1043,9 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
         correctCount: correctCount,
         durationSeconds: duration,
         starsEarned: stars,
+        checkInAccuracyRequired:
+            ref.read(dailyGoalTypesProvider).contains(DailyGoalActivity.math) &&
+            !ref.read(todayMathCheckInAccuracyMetProvider),
         reviewLabel: '看本轮错题（${problems.length - correctCount}）',
         adventureFeedback: _adventureFeedback,
         adventureNode: widget.adventureNode,

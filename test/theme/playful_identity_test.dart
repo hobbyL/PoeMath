@@ -190,6 +190,7 @@ void main() {
   testWidgets('童趣页头根据当天目标切换学习操作与打卡', (tester) async {
     final poems = StateProvider<int>((ref) => 0);
     final math = StateProvider<int>((ref) => 4);
+    final mathAccuracy = StateProvider<bool>((ref) => false);
     final goals = StateProvider<Set<DailyGoalActivity>>(
       (ref) => {DailyGoalActivity.poem, DailyGoalActivity.math},
     );
@@ -198,6 +199,9 @@ void main() {
         staticDayKeyOverride(),
         todayPoemCountProvider.overrideWith((ref) => ref.watch(poems)),
         todayMathCountProvider.overrideWith((ref) => ref.watch(math)),
+        todayMathCheckInAccuracyMetProvider.overrideWith(
+          (ref) => ref.watch(mathAccuracy),
+        ),
         dailyGoalTypesProvider.overrideWith((ref) => ref.watch(goals)),
       ],
     );
@@ -216,6 +220,9 @@ void main() {
     await tester.pump();
     expect(find.widgetWithText(FilledButton, '去练口算'), findsOneWidget);
     container.read(math.notifier).state = 12;
+    await tester.pump();
+    expect(find.widgetWithText(FilledButton, '去练口算'), findsOneWidget);
+    container.read(mathAccuracy.notifier).state = true;
     await tester.pump();
     expect(find.widgetWithText(FilledButton, '打卡'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());

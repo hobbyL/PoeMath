@@ -12,7 +12,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
+import 'package:poemath/domain/daily_goal_activity.dart';
 import 'package:poemath/features/math/math_challenge_page.dart';
+import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/features/math/widgets/number_keypad.dart';
 import 'package:poemath/features/math/widgets/vertical_calc_widget.dart';
@@ -20,6 +22,7 @@ import 'package:poemath/features/math/widgets/vertical_process_input.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 import 'package:poemath/math_engine/models/vertical_attempt.dart';
 
+import '../../helpers/day_key_override.dart';
 import '../../helpers/hive_test_helper.dart';
 
 Future<void> _pumpPage(WidgetTester tester) async {
@@ -29,8 +32,9 @@ Future<void> _pumpPage(WidgetTester tester) async {
   addTearDown(tester.view.resetDevicePixelRatio);
 
   await tester.pumpWidget(
-    const ProviderScope(
-      child: MaterialApp(home: MathChallengePage()),
+    ProviderScope(
+      overrides: [staticDayKeyOverride()],
+      child: const MaterialApp(home: MathChallengePage()),
     ),
   );
   await tester.pumpAndSettle();
@@ -120,7 +124,12 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final container = ProviderContainer();
+      final container = ProviderContainer(
+        overrides: [
+          staticDayKeyOverride(),
+          dailyGoalTypesProvider.overrideWithValue({DailyGoalActivity.math}),
+        ],
+      );
       addTearDown(container.dispose);
       await tester.pumpWidget(
         UncontrolledProviderScope(
@@ -222,6 +231,7 @@ void main() {
       expect(record.difficulty, 'medium');
       expect(record.totalAnswered, 1);
       expect(record.correctCount, 0);
+      expect(find.textContaining('未达到口算打卡要求（至少 95%）'), findsOneWidget);
       expect(tester.takeException(), isNull);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpWidget(const SizedBox.shrink());

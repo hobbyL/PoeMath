@@ -12,6 +12,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:poemath/core/theme/app_theme.dart';
 import 'package:poemath/features/math/widgets/session_result_dialog.dart';
 
 /// 打开弹窗并记录其返回值；`null` 表示尚未返回。
@@ -19,6 +20,8 @@ Future<void> _pumpDialog(
   WidgetTester tester, {
   required int totalProblems,
   required int correctCount,
+  bool checkInAccuracyRequired = false,
+  ThemeData? theme,
   required void Function(String? result) onResult,
 }) async {
   // 默认 800x600 视口下 AlertDialog content 高度上限约 384，
@@ -30,6 +33,7 @@ Future<void> _pumpDialog(
 
   await tester.pumpWidget(
     MaterialApp(
+      theme: theme,
       home: Scaffold(
         body: Builder(
           builder: (context) => Center(
@@ -43,6 +47,7 @@ Future<void> _pumpDialog(
                     correctCount: correctCount,
                     durationSeconds: 75,
                     starsEarned: 2,
+                    checkInAccuracyRequired: checkInAccuracyRequired,
                   ),
                 );
                 onResult(result);
@@ -84,6 +89,7 @@ void main() {
                       correctCount: 3,
                       durationSeconds: 75,
                       starsEarned: 0,
+                      checkInAccuracyRequired: true,
                     ),
                   );
                 },
@@ -102,6 +108,34 @@ void main() {
       expect(result, 'retry');
     });
   }
+
+  for (final subject in AppSubject.values) {
+    for (final brightness in Brightness.values) {
+      testWidgets('$subject/$brightness 的口算打卡提示跟随主题配色', (tester) async {
+        final theme = AppTheme.resolve(
+          subject: subject,
+          brightness: brightness,
+        );
+        await _pumpDialog(
+          tester,
+          totalProblems: 19,
+          correctCount: 18,
+          checkInAccuracyRequired: true,
+          theme: theme,
+          onResult: (_) {},
+        );
+
+        final notice = find.textContaining('未达到口算打卡要求（至少 95%）');
+        expect(notice, findsOneWidget);
+        expect(
+          tester.widget<Text>(notice).style!.color,
+          theme.colorScheme.onSurfaceVariant,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
   group('SessionResultDialog 返回值契约', () {
     testWidgets('右上角关闭图标返回 null', (tester) async {
       String? result;
@@ -165,6 +199,49 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(result, 'review');
+    });
+
+    testWidgets('低于95%时提示重练并显示未四舍五入的正确率', (tester) async {
+      String? result;
+      await _pumpDialog(
+        tester,
+        totalProblems: 19,
+        correctCount: 18,
+        checkInAccuracyRequired: true,
+        onResult: (r) => result = r,
+      );
+
+      expect(find.text('94.7%'), findsOneWidget);
+      expect(find.textContaining('未达到口算打卡要求（至少 95%）'), findsOneWidget);
+      await tester.ensureVisible(find.text('再练一组'));
+      await tester.tap(find.text('再练一组'));
+      await tester.pumpAndSettle();
+      expect(result, 'retry');
+    });
+
+    testWidgets('达到95%或未选口算目标时不显示未达标提示', (tester) async {
+      String? result;
+      await _pumpDialog(
+        tester,
+        totalProblems: 20,
+        correctCount: 19,
+        checkInAccuracyRequired: true,
+        onResult: (r) => result = r,
+      );
+      expect(find.textContaining('未达到口算打卡要求'), findsNothing);
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+      expect(result, isNull);
+
+      await _pumpDialog(
+        tester,
+        totalProblems: 19,
+        correctCount: 18,
+        onResult: (r) => result = r,
+      );
+      expect(find.textContaining('未达到口算打卡要求'), findsNothing);
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
     });
 
     testWidgets('全对时不显示「查看错题」，且关闭图标仍可退出', (tester) async {
