@@ -86,6 +86,53 @@ void main() {
     expect(state.hasCredentials, isTrue);
     expect(state.isVerified, isFalse);
     expect(state.preferRealtime, isFalse);
+    expect(state.mode, SpeechRecognitionMode.tencent);
+  });
+
+  test('语音模式缺失或损坏时默认为腾讯云，选择仅在本机保存', () async {
+    expect(repository.speechRecognitionMode, SpeechRecognitionMode.tencent);
+
+    await HiveBoxes.settings.put('speech_recognition_mode', 'unknown');
+    expect(repository.speechRecognitionMode, SpeechRecognitionMode.tencent);
+
+    await repository.setSpeechRecognitionMode(SpeechRecognitionMode.offline);
+    expect(
+      SettingsRepository(credentialStore: credentialStore)
+          .speechRecognitionMode,
+      SpeechRecognitionMode.offline,
+    );
+    expect(HiveBoxes.settings.get('speech_recognition_mode'), 'offline');
+
+    await repository.setSpeechRecognitionMode(SpeechRecognitionMode.doubao);
+    expect(repository.speechRecognitionMode, SpeechRecognitionMode.doubao);
+    expect(HiveBoxes.settings.get('speech_recognition_mode'), 'doubao');
+
+    await repository.setSpeechRecognitionMode(SpeechRecognitionMode.wetype);
+    expect(repository.speechRecognitionMode, SpeechRecognitionMode.wetype);
+    expect(HiveBoxes.settings.get('speech_recognition_mode'), 'wetype');
+  });
+
+  test('切换到离线和切回腾讯云都保留已验证的云凭据状态', () async {
+    credentialStore.credentials = const TencentAsrCredentials(
+      secretId: 'AKID',
+      secretKey: 'SK',
+    );
+    await repository.markTencentAsrCredentialsVerified(
+      testedCredentials: credentialStore.credentials!,
+      verifiedAt: DateTime(2026, 1, 2),
+    );
+
+    await repository.setSpeechRecognitionMode(SpeechRecognitionMode.offline);
+    final offline = await repository.loadSpeechRecognitionSettings();
+    expect(offline.mode, SpeechRecognitionMode.offline);
+    expect(offline.isVerified, isTrue);
+    expect(offline.verifiedAt, DateTime(2026, 1, 2));
+
+    await repository.setSpeechRecognitionMode(SpeechRecognitionMode.tencent);
+    final cloud = await repository.loadSpeechRecognitionSettings();
+    expect(cloud.mode, SpeechRecognitionMode.tencent);
+    expect(cloud.isVerified, isTrue);
+    expect(cloud.verifiedAt, DateTime(2026, 1, 2));
   });
 
   test('未配置 APPID 时无法开启实时优先，旧偏好也不能绕过', () async {

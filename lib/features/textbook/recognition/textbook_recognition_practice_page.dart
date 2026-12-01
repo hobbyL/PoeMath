@@ -66,9 +66,7 @@ class _PracticeState
         widget.bookId == bookId;
     if (current) setState(() => noRound = false);
     try {
-      final settings = await ref
-          .read(settingsRepositoryProvider)
-          .loadSpeechRecognitionSettingsSnapshot();
+      final settings = await _loadSpeechSettingsForMode();
       if (sameEntry()) setState(() => _oralSettings = settings);
     } on Object {
       if (sameEntry()) setState(() => _oralMessage = '读取语音识别设置失败，仍可听示范练习');
@@ -116,6 +114,33 @@ class _PracticeState
         reduce: (latest, _) => latest.copy(session: s),
       ),
     );
+  }
+
+  Future<SpeechRecognitionSettingsSnapshot> _loadSpeechSettingsForMode() async {
+    final repository = ref.read(settingsRepositoryProvider);
+    final mode = repository.speechRecognitionMode;
+    if (mode == SpeechRecognitionMode.offline) {
+      return const SpeechRecognitionSettingsSnapshot(
+        credentials: null,
+        settings: SpeechRecognitionSettingsState(
+          hasCredentials: false,
+          isVerified: false,
+          mode: SpeechRecognitionMode.offline,
+        ),
+      );
+    }
+    if (mode == SpeechRecognitionMode.doubao ||
+        mode == SpeechRecognitionMode.wetype) {
+      return SpeechRecognitionSettingsSnapshot(
+        credentials: null,
+        settings: SpeechRecognitionSettingsState(
+          hasCredentials: false,
+          isVerified: false,
+          mode: mode,
+        ),
+      );
+    }
+    return repository.loadSpeechRecognitionSettingsSnapshot();
   }
 
   @override
@@ -248,13 +273,16 @@ class _PracticeState
     try {
       await super.stopAudio();
       if (!current || generation != _oralGeneration) return;
-      final settings = await ref
-          .read(settingsRepositoryProvider)
-          .loadSpeechRecognitionSettingsSnapshot();
+      final settings = await _loadSpeechSettingsForMode();
       if (!current || generation != _oralGeneration) return;
       setState(() => _oralSettings = settings);
-      if (!settings.settings.hasCredentials) {
+      if (settings.settings.mode == SpeechRecognitionMode.tencent &&
+          !settings.settings.hasCredentials) {
         throw const SpeechRecognitionException('请家长先保存语音识别密钥');
+      }
+      if (settings.settings.mode == SpeechRecognitionMode.offline &&
+          !await ref.read(offlineAsrModelManagerProvider).isReady()) {
+        throw const SpeechRecognitionException('请先在语音识别设置中下载离线模型');
       }
       _oral ??= ref.read(speechRecognitionServiceFactoryProvider)();
       await _oral!.initialize();
@@ -313,9 +341,7 @@ class _PracticeState
       _evaluating = true;
     });
     try {
-      final latest = await ref
-          .read(settingsRepositoryProvider)
-          .loadSpeechRecognitionSettingsSnapshot();
+      final latest = await _loadSpeechSettingsForMode();
       if (!current || generation != _oralGeneration) return;
       if (!_sameConfiguration(settings, latest)) {
         throw const SpeechRecognitionException('语音识别配置已变化，请重新进入练习');
@@ -328,9 +354,7 @@ class _PracticeState
         transcript: recognized.text,
         contexts: [...lesson!.words, ...lesson!.paragraphs],
       );
-      final after = await ref
-          .read(settingsRepositoryProvider)
-          .loadSpeechRecognitionSettingsSnapshot();
+      final after = await _loadSpeechSettingsForMode();
       if (!current ||
           generation != _oralGeneration ||
           progress?.session?.id != session.id ||
@@ -384,10 +408,13 @@ class _PracticeState
   bool _sameConfiguration(
     SpeechRecognitionSettingsSnapshot a,
     SpeechRecognitionSettingsSnapshot b,
-  ) =>
-      b.settings.hasCredentials &&
-      a.credentials?.secretId == b.credentials?.secretId &&
-      a.credentials?.secretKey == b.credentials?.secretKey;
+  ) {
+    if (a.settings.mode != b.settings.mode) return false;
+    if (a.settings.mode != SpeechRecognitionMode.tencent) return true;
+    return b.settings.hasCredentials &&
+        a.credentials?.secretId == b.credentials?.secretId &&
+        a.credentials?.secretKey == b.credentials?.secretKey;
+  }
 
   @override
   void playAudio(
@@ -608,7 +635,10 @@ class _PracticeState
           const SizedBox(height: SpacingTokens.md),
           if (_oralMessage != null) Text(_oralMessage!),
           if (recognitionPronunciation(t.pinyin) != null &&
-              _oralSettings?.settings.hasCredentials == true) ...[
+              (_oralSettings?.settings.mode == SpeechRecognitionMode.offline ||
+                  _oralSettings?.settings.mode == SpeechRecognitionMode.doubao ||
+                  _oralSettings?.settings.mode == SpeechRecognitionMode.wetype ||
+                  _oralSettings?.settings.hasCredentials == true)) ...[
             FilledButton.icon(
               onPressed: busy || _starting || _evaluating
                   ? null

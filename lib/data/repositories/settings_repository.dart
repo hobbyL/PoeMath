@@ -693,7 +693,10 @@ class SettingsRepository {
       'tencent_asr_credential_fingerprint';
   static const String _keyTencentAsrVerifiedAt = 'tencent_asr_verified_at';
   // 依赖本机安全存储中的 APPID，不单独随普通备份迁移。
-  static const String _keyTencentAsrPreferRealtime = 'tencent_asr_prefer_realtime';
+  static const String _keyTencentAsrPreferRealtime =
+      'tencent_asr_prefer_realtime';
+  // 设备本地语音后端选择，不进入普通备份。
+  static const String _keySpeechRecognitionMode = 'speech_recognition_mode';
   static const String _keyTtsCloudEnabled = 'tts_cloud_enabled';
   static const String _keyTtsCloudBaseUrl = 'tts_cloud_base_url';
   static const String _keyTtsCloudVoice = 'tts_cloud_voice';
@@ -1951,6 +1954,21 @@ class SettingsRepository {
 
   // ============ 语音识别设置 ============
 
+  SpeechRecognitionMode get speechRecognitionMode {
+    return switch (HiveBoxes.settings.get(_keySpeechRecognitionMode)) {
+      'offline' => SpeechRecognitionMode.offline,
+      'doubao' => SpeechRecognitionMode.doubao,
+      'wetype' => SpeechRecognitionMode.wetype,
+      'tencent' || null => SpeechRecognitionMode.tencent,
+      _ => SpeechRecognitionMode.tencent,
+    };
+  }
+
+  Future<void> setSpeechRecognitionMode(SpeechRecognitionMode mode) async {
+    ParentAccessService.instance.assertAllowed();
+    await HiveBoxes.settings.put(_keySpeechRecognitionMode, mode.name);
+  }
+
   DateTime? get tencentAsrVerifiedAt {
     final value = HiveBoxes.settings.get(_keyTencentAsrVerifiedAt);
     if (value is! int) return null;
@@ -1991,12 +2009,15 @@ class SettingsRepository {
       hasCredentials: credentials != null,
       isVerified: isVerified,
       verifiedAt: isVerified ? verifiedAt : null,
+      mode: speechRecognitionMode,
       // 已配置 APPID 的旧用户保留实时优先；未配置时始终使用一句话。
-      preferRealtime: credentials?.hasRealtimeCredentials == true &&
+      preferRealtime:
+          credentials?.hasRealtimeCredentials == true &&
           HiveBoxes.settings.get(
-            _keyTencentAsrPreferRealtime,
-            defaultValue: true,
-          ) == true,
+                _keyTencentAsrPreferRealtime,
+                defaultValue: true,
+              ) ==
+              true,
     );
   }
 

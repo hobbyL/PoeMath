@@ -183,6 +183,8 @@ void main() {
     when(() => tts.stop()).thenAnswer((_) async {});
     when(() => settings.hapticEnabled).thenReturn(false);
     when(() => settings.soundEnabled).thenReturn(false);
+    when(() => settings.speechRecognitionMode)
+        .thenReturn(SpeechRecognitionMode.tencent);
     when(() => settings.loadSpeechRecognitionSettings())
         .thenAnswer((_) async => _verifiedSettings);
   });

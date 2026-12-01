@@ -9,6 +9,7 @@ import 'package:poemath/core/routing/app_router.dart';
 import 'package:poemath/core/services/speech/preferred_speech_recognition_service.dart';
 import 'package:poemath/core/services/speech/tencent_speech_recognition_service.dart';
 import 'package:poemath/core/services/speech/speech_recognition_models.dart';
+import 'package:poemath/core/services/speech/offline_asr_model_manager.dart';
 import 'package:poemath/core/services/speech/tencent_asr_client.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:hive/hive.dart';
@@ -57,10 +58,13 @@ class MemoryBox extends Fake implements Box<dynamic> {
 class OralSettings extends SettingsRepository {
   bool enabled = true;
   bool hasCredentials = true;
+  SpeechRecognitionMode mode = SpeechRecognitionMode.tencent;
   bool failEntryRead = false;
   int entryReads = 0;
   Completer<SpeechRecognitionSettingsState>? entryRead;
   String secretId = 'id';
+  @override
+  SpeechRecognitionMode get speechRecognitionMode => mode;
   @override
   Future<SpeechRecognitionSettingsState> loadSpeechRecognitionSettings() async {
     entryReads++;
@@ -70,16 +74,53 @@ class OralSettings extends SettingsRepository {
 
   @override
   Future<SpeechRecognitionSettingsSnapshot>
-      loadSpeechRecognitionSettingsSnapshot() async =>
-          SpeechRecognitionSettingsSnapshot(
-            credentials: hasCredentials
-                ? TencentAsrCredentials(secretId: secretId, secretKey: 'key')
-                : null,
-            settings: SpeechRecognitionSettingsState(
-              hasCredentials: hasCredentials,
-              isVerified: hasCredentials && enabled,
-            ),
-          );
+  loadSpeechRecognitionSettingsSnapshot() async =>
+      SpeechRecognitionSettingsSnapshot(
+        credentials: hasCredentials
+            ? TencentAsrCredentials(secretId: secretId, secretKey: 'key')
+            : null,
+        settings: SpeechRecognitionSettingsState(
+          hasCredentials: hasCredentials,
+          isVerified: hasCredentials && enabled,
+          mode: mode,
+        ),
+      );
+}
+
+final class FakeOfflineAsrModelManager implements OfflineAsrModelManager {
+  FakeOfflineAsrModelManager({this.ready = true});
+
+  bool ready;
+  int checks = 0;
+
+  @override
+  OfflineAsrModelState get state => OfflineAsrModelState(
+    phase: ready ? OfflineAsrModelPhase.ready : OfflineAsrModelPhase.missing,
+  );
+
+  @override
+  Stream<OfflineAsrModelState> get stateChanges => const Stream.empty();
+
+  @override
+  Future<String> get modelDirectoryPath async => '/test/offline-model';
+
+  @override
+  Future<bool> isReady() async {
+    checks++;
+    return ready;
+  }
+
+  @override
+  Future<void> downloadAndInstall() async {}
+
+  @override
+  Future<void> deleteModel() async {}
+
+  @override
+  Future<void> cancelDownload() async {}
+
+  @override
+  Future<void> dispose() async {}
 }
 
 class FakeOralService
@@ -130,8 +171,7 @@ class MemoryCourses extends TextbookCourseRepository {
   Future<T> withCurrentPack<T>(
     Textbook book,
     Future<T> Function(TextbookCoursePack?) action,
-  ) =>
-      action(current);
+  ) => action(current);
   @override
   Future<void> save(
     Textbook book,
@@ -159,6 +199,7 @@ void main() {
   late MemoryNarrationCache audioCache;
   late OralSettings oralSettings;
   late FakeOralService oral;
+  late FakeOfflineAsrModelManager offlineModelManager;
   late RecordingLearningActivityRepository activityRepository;
   setUp(() async {
     ProfileScope.reset();
@@ -174,6 +215,7 @@ void main() {
     audioCache = MemoryNarrationCache();
     oralSettings = OralSettings()..enabled = false;
     oral = FakeOralService();
+    offlineModelManager = FakeOfflineAsrModelManager();
     activityRepository = RecordingLearningActivityRepository();
     tts = TtsService(
       settings,
@@ -195,11 +237,11 @@ void main() {
     await tearDownHiveForWidgetTesting();
   });
   TextbookRecognitionRepository repo() => TextbookRecognitionRepository(
-        book: courseFixtureBook(),
-        editionId: courses.current.edition.id,
-        courses: courses,
-        box: box,
-      );
+    book: courseFixtureBook(),
+    editionId: courses.current.edition.id,
+    courses: courses,
+    box: box,
+  );
   Future<void> pump(
     WidgetTester tester,
     Widget page, {
@@ -209,12 +251,12 @@ void main() {
     GoRouter? router,
   }) async {
     Widget scaled(BuildContext context, Widget? child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            textScaler: TextScaler.linear(scale),
-            disableAnimations: disableAnimations,
-          ),
-          child: child!,
-        );
+      data: MediaQuery.of(context).copyWith(
+        textScaler: TextScaler.linear(scale),
+        disableAnimations: disableAnimations,
+      ),
+      child: child!,
+    );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -223,6 +265,7 @@ void main() {
             activityRepository,
           ),
           settingsRepositoryProvider.overrideWithValue(oralSettings),
+          offlineAsrModelManagerProvider.overrideWithValue(offlineModelManager),
           speechRecognitionServiceFactoryProvider.overrideWithValue(() => oral),
           textbookListProvider.overrideWithValue([courseFixtureBook()]),
           textbookCourseRepositoryProvider.overrideWithValue(courses),
@@ -359,9 +402,8 @@ void main() {
           ),
           GoRoute(
             path: AppRoutes.speechRecognitionSettings,
-            builder: (_, __) => Scaffold(
-              appBar: AppBar(title: const Text('语音识别配置页')),
-            ),
+            builder: (_, __) =>
+                Scaffold(appBar: AppBar(title: const Text('语音识别配置页'))),
           ),
           GoRoute(
             path: '/other',
@@ -395,8 +437,9 @@ void main() {
       findsNothing,
     );
     expect(find.widgetWithText(TextButton, '认字'), findsNothing);
-    final card =
-        tester.getRect(find.byKey(const ValueKey('recognition-card-star')));
+    final card = tester.getRect(
+      find.byKey(const ValueKey('recognition-card-star')),
+    );
     final button = tester.getRect(entry);
     expect(button.right, lessThanOrEqualTo(card.right));
     expect(button.bottom, lessThanOrEqualTo(card.bottom));
@@ -419,10 +462,7 @@ void main() {
     expect(players.single.disposed, true);
     final saved = await repo().load();
     expect(saved.session!.recognitionFirst, true);
-    expect(
-      saved.session!.questions.map((q) => q.targetId).toList(),
-      ['star'],
-    );
+    expect(saved.session!.questions.map((q) => q.targetId).toList(), ['star']);
     expect(saved.session!.question.kind, RecognitionQuestionKind.read);
     expect(find.text('请家长核对生字'), findsNothing);
     expect(find.text('xīng'), findsNothing);
@@ -465,8 +505,9 @@ void main() {
         },
       ],
     });
-    (((raw['units'] as List).single as Map)['lessonIds'] as List)
-        .add('lesson-002');
+    (((raw['units'] as List).single as Map)['lessonIds'] as List).add(
+      'lesson-002',
+    );
     courses.current = TextbookCoursePack.fromJson(raw);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 640);
@@ -521,7 +562,10 @@ void main() {
     await tester.pumpAndSettle();
     expect((await repo().load()).records.values.single.oralCorrect, 1);
     await tap(tester, '看看这一轮');
-    expect(activityRepository.records.values.single.activityType, 'textbookRecognition');
+    expect(
+      activityRepository.records.values.single.activityType,
+      'textbookRecognition',
+    );
     await tap(tester, '回到本课');
     await openCard(tester, 'moon');
     expect(find.text('月'), findsOneWidget);
@@ -592,8 +636,9 @@ void main() {
   });
 
   for (final verified in [false, true]) {
-    testWidgets('密钥已保存${verified ? '已验证' : '未验证'}时可进入认字并主动录音完成认读',
-        (tester) async {
+    testWidgets('密钥已保存${verified ? '已验证' : '未验证'}时可进入认字并主动录音完成认读', (
+      tester,
+    ) async {
       oralSettings.enabled = verified;
       await seed(
         RecognitionQuestionKind.read,
@@ -616,6 +661,53 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
+
+  testWidgets('独立离线模式无需腾讯云密钥且模型就绪时可以认读', (tester) async {
+    oralSettings
+      ..mode = SpeechRecognitionMode.offline
+      ..hasCredentials = false;
+    offlineModelManager.ready = true;
+    await seed(
+      RecognitionQuestionKind.read,
+      recognitionFirst: true,
+      targetId: 'star',
+    );
+    final router = recognitionRouter(RouteObserver<ModalRoute<dynamic>>());
+    addTearDown(router.dispose);
+    await pump(tester, const SizedBox(), router: router);
+    await openCard(tester, 'star');
+
+    expect(find.byType(TextbookRecognitionPracticePage), findsOneWidget);
+    expect(find.text('语音识别配置页'), findsNothing);
+    expect(find.text('读一读'), findsOneWidget);
+    await tap(tester, '读一读');
+    expect(oral.starts, 1);
+    await tap(tester, '读完了，听听结果');
+    oral.pending!.complete(const SpeechRecognitionResult(text: '星'));
+    await tester.pumpAndSettle();
+    expect((await repo().load()).records.values.single.oralCorrect, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('独立离线模式未安装模型时不发起录音', (tester) async {
+    oralSettings
+      ..mode = SpeechRecognitionMode.offline
+      ..hasCredentials = false;
+    offlineModelManager.ready = false;
+    await seed(
+      RecognitionQuestionKind.read,
+      recognitionFirst: true,
+      targetId: 'star',
+    );
+    final router = recognitionRouter(RouteObserver<ModalRoute<dynamic>>());
+    addTearDown(router.dispose);
+    await pump(tester, const SizedBox(), router: router);
+    await openCard(tester, 'star');
+
+    expect(find.text('语音识别配置页'), findsOneWidget);
+    expect(oral.starts, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('未配置密钥进入设置，返回后保存密钥即可进入认字', (tester) async {
     oralSettings.hasCredentials = false;
@@ -921,9 +1013,7 @@ void main() {
     expect(find.text('xīng'), findsNothing);
     await tap(tester, '读一读');
     await tap(tester, '读完了，听听结果');
-    oral.pending!.complete(
-      const SpeechRecognitionResult(text: '星'),
-    );
+    oral.pending!.complete(const SpeechRecognitionResult(text: '星'));
     await flush(tester);
     expect((await repo().load()).records.values.single.oralCorrect, 1);
     expect(courses.current.toJson(), before);
@@ -948,9 +1038,7 @@ void main() {
     expect(oral.starts, 1);
     await tap(tester, '读完了，听听结果');
     box.fail = true;
-    oral.pending!.complete(
-      const SpeechRecognitionResult(text: '星'),
-    );
+    oral.pending!.complete(const SpeechRecognitionResult(text: '星'));
     await flush(tester);
     expect((await repo().load()).records, isEmpty);
     await tap(tester, '重试');
@@ -991,16 +1079,12 @@ void main() {
     expect(synth.texts, ['星']);
     await tap(tester, '读一读');
     await tap(tester, '读完了，听听结果');
-    oral.pending!.complete(
-      const SpeechRecognitionResult(text: ''),
-    );
+    oral.pending!.complete(const SpeechRecognitionResult(text: ''));
     await flush(tester);
     expect((await repo().load()).records, isEmpty);
     await tap(tester, '读一读');
     await tap(tester, '读完了，听听结果');
-    oral.pending!.complete(
-      const SpeechRecognitionResult(text: '星'),
-    );
+    oral.pending!.complete(const SpeechRecognitionResult(text: '星'));
     await flush(tester);
     final record = (await repo().load()).records.values.single;
     expect(record.oralCorrect, 0);
@@ -1032,9 +1116,7 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await flush(tester);
     await tap(tester, '读一读');
-    pending.complete(
-      const SpeechRecognitionResult(text: '星'),
-    );
+    pending.complete(const SpeechRecognitionResult(text: '星'));
     await flush(tester);
     expect((await repo().load()).records, isEmpty);
     expect(find.text('读完了，听听结果'), findsOneWidget);
@@ -1217,128 +1299,129 @@ void main() {
 
   for (final viewport in <Size>[const Size(320, 640), const Size(640, 320)]) {
     testWidgets(
-        '小屏/横屏 ${viewport.width}×${viewport.height}：两倍字号和减少动画仍可准备、练习和抽查',
-        (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = viewport;
-      addTearDown(tester.view.resetDevicePixelRatio);
-      addTearDown(tester.view.resetPhysicalSize);
-      courses.current = recognitionFixture(approved: false);
-      await pump(
-        tester,
-        TextbookRecognitionPreparePage(
-          bookId: courseFixtureHash,
-          lessonId: 'lesson-001',
-        ),
-        scale: 2,
-        disableAnimations: true,
-      );
-      await tap(tester, '已确认课目归属、来源页和本课认字范围');
-      expect(
-        tester
-            .widget<CheckboxListTile>(
-              find.ancestor(
-                of: find.text('已确认课目归属、来源页和本课认字范围'),
-                matching: find.byType(CheckboxListTile),
-              ),
-            )
-            .value,
-        true,
-      );
-      await tap(tester, '已核对这个字、拼音和选定示范');
-      expect(
-        tester
-            .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
-            .where((tile) => tile.value == true)
-            .isNotEmpty,
-        true,
-      );
-      await tap(tester, '保存核对的内容');
-      expect(
-        courses.current.lessons.single.recognitionCharacters
-            .where((t) => t.isApproved)
-            .length,
-        1,
-      );
-      expect((await repo().load()).records, isEmpty);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
-      await seed(RecognitionQuestionKind.study);
-      await pump(
-        tester,
-        TextbookRecognitionPracticePage(
-          bookId: courseFixtureHash,
-          lessonId: 'lesson-001',
-        ),
-        scale: 2,
-        disableAnimations: true,
-      );
-      expect(find.text('hē'), findsNothing);
-      await tap(tester, '听示范');
-      await tap(tester, '试过了，开始练习');
-      await tap(tester, '看看这一轮');
-      expect(find.text('这一轮完成了'), findsOneWidget);
-      expect((await repo().load()).records.values.single.studies, 1);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
-      await pump(
-        tester,
-        TextbookRecognitionCheckPage(
-          bookId: courseFixtureHash,
-          lessonId: 'lesson-001',
-        ),
-        scale: 2,
-        disableAnimations: true,
-      );
-      for (var i = 0; i < 5; i++) {
-        await tap(tester, '查看拼音提示');
-        await tap(tester, '还需要练习');
-      }
-      expect(find.text('这次抽查完成了'), findsOneWidget);
-      final checked = (await repo().load()).records.values.toList();
-      expect(checked.length, 5);
-      expect(checked.every((r) => r.parentPassed == false), true);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
-      await pump(
-        tester,
-        Scaffold(
-          body: SafeArea(
-            child: ListView(
-              children: [
-                TextbookRecognitionOverview(
-                  bookId: courseFixtureHash,
-                  lesson: courses.current.lessons.single,
+      '小屏/横屏 ${viewport.width}×${viewport.height}：两倍字号和减少动画仍可准备、练习和抽查',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = viewport;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        courses.current = recognitionFixture(approved: false);
+        await pump(
+          tester,
+          TextbookRecognitionPreparePage(
+            bookId: courseFixtureHash,
+            lessonId: 'lesson-001',
+          ),
+          scale: 2,
+          disableAnimations: true,
+        );
+        await tap(tester, '已确认课目归属、来源页和本课认字范围');
+        expect(
+          tester
+              .widget<CheckboxListTile>(
+                find.ancestor(
+                  of: find.text('已确认课目归属、来源页和本课认字范围'),
+                  matching: find.byType(CheckboxListTile),
                 ),
-              ],
+              )
+              .value,
+          true,
+        );
+        await tap(tester, '已核对这个字、拼音和选定示范');
+        expect(
+          tester
+              .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
+              .where((tile) => tile.value == true)
+              .isNotEmpty,
+          true,
+        );
+        await tap(tester, '保存核对的内容');
+        expect(
+          courses.current.lessons.single.recognitionCharacters
+              .where((t) => t.isApproved)
+              .length,
+          1,
+        );
+        expect((await repo().load()).records, isEmpty);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        await seed(RecognitionQuestionKind.study);
+        await pump(
+          tester,
+          TextbookRecognitionPracticePage(
+            bookId: courseFixtureHash,
+            lessonId: 'lesson-001',
+          ),
+          scale: 2,
+          disableAnimations: true,
+        );
+        expect(find.text('hē'), findsNothing);
+        await tap(tester, '听示范');
+        await tap(tester, '试过了，开始练习');
+        await tap(tester, '看看这一轮');
+        expect(find.text('这一轮完成了'), findsOneWidget);
+        expect((await repo().load()).records.values.single.studies, 1);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        await pump(
+          tester,
+          TextbookRecognitionCheckPage(
+            bookId: courseFixtureHash,
+            lessonId: 'lesson-001',
+          ),
+          scale: 2,
+          disableAnimations: true,
+        );
+        for (var i = 0; i < 5; i++) {
+          await tap(tester, '查看拼音提示');
+          await tap(tester, '还需要练习');
+        }
+        expect(find.text('这次抽查完成了'), findsOneWidget);
+        final checked = (await repo().load()).records.values.toList();
+        expect(checked.length, 5);
+        expect(checked.every((r) => r.parentPassed == false), true);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        await pump(
+          tester,
+          Scaffold(
+            body: SafeArea(
+              child: ListView(
+                children: [
+                  TextbookRecognitionOverview(
+                    bookId: courseFixtureHash,
+                    lesson: courses.current.lessons.single,
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-        scale: 2,
-        disableAnimations: true,
-      );
-      expect(
-        find.byKey(const ValueKey('recognition-card-recognition-001')),
-        findsOneWidget,
-      );
-      expect(find.text('hē'), findsOneWidget);
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('recognition-card-recognition-001')),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byType(IconButton), findsNothing);
-      expect(find.text('开始学习'), findsNothing);
-      expect(find.text('继续学习'), findsNothing);
-      expect(find.text('复习一下'), findsNothing);
-      expect(find.text('家长准备'), findsNothing);
-      expect(find.text('家长抽查'), findsNothing);
-      expect(find.text('家长核对生字'), findsNothing);
-      expect(find.text('我来认'), findsNothing);
-      expect(find.textContaining('先把提示藏起来'), findsNothing);
-      expect(find.textContaining('独立认读通过'), findsNothing);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
-    });
+          scale: 2,
+          disableAnimations: true,
+        );
+        expect(
+          find.byKey(const ValueKey('recognition-card-recognition-001')),
+          findsOneWidget,
+        );
+        expect(find.text('hē'), findsOneWidget);
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('recognition-card-recognition-001')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(IconButton), findsNothing);
+        expect(find.text('开始学习'), findsNothing);
+        expect(find.text('继续学习'), findsNothing);
+        expect(find.text('复习一下'), findsNothing);
+        expect(find.text('家长准备'), findsNothing);
+        expect(find.text('家长抽查'), findsNothing);
+        expect(find.text('家长核对生字'), findsNothing);
+        expect(find.text('我来认'), findsNothing);
+        expect(find.textContaining('先把提示藏起来'), findsNothing);
+        expect(find.textContaining('独立认读通过'), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
   }
 
   testWidgets('认一认概览分开播放单字和词句并复用已缓存语音', (tester) async {
@@ -1373,12 +1456,8 @@ void main() {
     final character = find.byKey(
       const ValueKey('recognition-character-recognition-001'),
     );
-    final note = find.byKey(
-      const ValueKey('recognition-note-recognition-001'),
-    );
-    final card = find.byKey(
-      const ValueKey('recognition-card-recognition-001'),
-    );
+    final note = find.byKey(const ValueKey('recognition-note-recognition-001'));
+    final card = find.byKey(const ValueKey('recognition-card-recognition-001'));
     final cardRect = tester.getRect(card);
     await tester.tapAt(Offset(cardRect.left + 2, cardRect.top + 24));
     await flush(tester);
@@ -1433,9 +1512,12 @@ void main() {
     const sentence = '这里有一群小蝌蚪，𠀀的大大的脑袋，黑灰色的身子，拖着长长的尾巴。';
     paragraph['text'] = source;
     paragraph['pinyin'] = null;
-    final range = ((((lessonRaw['recitations'] as List).single
-            as Map<String, dynamic>)['ranges'] as List)
-        .single as Map<String, dynamic>);
+    final range =
+        ((((lessonRaw['recitations'] as List).single
+                        as Map<String, dynamic>)['ranges']
+                    as List)
+                .single
+            as Map<String, dynamic>);
     range['textSha256'] = textbookTextDigest('这里');
     courses.current = TextbookCoursePack.fromJson(raw);
 
@@ -1643,9 +1725,9 @@ void main() {
     await flush(tester);
     final confirms = find.widgetWithText(TextButton, '完整听过，确认读准');
     expect(
-      confirms
-          .evaluate()
-          .every((e) => (e.widget as TextButton).onPressed == null),
+      confirms.evaluate().every(
+        (e) => (e.widget as TextButton).onPressed == null,
+      ),
       true,
     );
     players.last.starts.single();
@@ -1663,8 +1745,10 @@ void main() {
     expect(p.audio.length, 1);
     expect(p.records, isEmpty);
     final lesson = courses.current.lessons.single,
-        targets =
-            recognitionTargets(courses.current, courses.current.lessons.single);
+        targets = recognitionTargets(
+          courses.current,
+          courses.current.lessons.single,
+        );
     final target = targets.first, single = targets.first.cues.first;
     final context = target.cues.firstWhere((c) => c.nodeId != target.id);
     final s = RecognitionSession(

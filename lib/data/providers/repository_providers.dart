@@ -29,9 +29,18 @@ import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/core/services/backup_service.dart';
 import 'package:poemath/core/services/secure_credential_store.dart';
 import 'package:poemath/core/services/speech/speech_audio_recorder.dart';
+import 'package:poemath/core/services/speech/speech_recognition_models.dart';
 import 'package:poemath/core/services/speech/tencent_asr_client.dart';
 import 'package:poemath/core/services/speech/tencent_realtime_asr_client.dart';
 import 'package:poemath/core/services/speech/preferred_speech_recognition_service.dart';
+import 'package:poemath/core/services/speech/mode_aware_speech_recognition_service.dart';
+import 'package:poemath/core/services/speech/offline_asr_model_manager.dart';
+import 'package:poemath/core/services/speech/offline_asr_native_bridge.dart';
+import 'package:poemath/core/services/speech/offline_speech_recognition_service.dart';
+import 'package:poemath/core/services/speech/online_asr_native_bridge.dart';
+import 'package:poemath/core/services/speech/online_speech_recognition_service.dart';
+import 'package:poemath/core/services/speech/rust_offline_asr_native_bridge.dart';
+import 'package:poemath/core/services/speech/rust_online_asr_native_bridge.dart';
 import 'package:poemath/core/services/speech/tencent_speech_recognition_service.dart';
 import 'package:poemath/core/services/sound_service.dart';
 import 'package:poemath/core/services/haptic_service.dart';
@@ -176,26 +185,64 @@ final tencentAsrClientProvider = Provider<TencentAsrClient>((ref) {
   return client;
 });
 
-final tencentRealtimeAsrClientProvider =
-    Provider<TencentRealtimeAsrClient>((ref) {
+final tencentRealtimeAsrClientProvider = Provider<TencentRealtimeAsrClient>((
+  ref,
+) {
   final client = TencentRealtimeAsrClient();
   ref.onDispose(client.close);
   return client;
 });
 
+final offlineAsrNativeBridgeProvider = Provider<OfflineAsrNativeBridge>((ref) {
+  return RustOfflineAsrNativeBridge();
+});
+
+final onlineAsrNativeBridgeProvider = Provider<OnlineAsrNativeBridge>((ref) {
+  return RustOnlineAsrNativeBridge();
+});
+
+final offlineAsrModelManagerProvider = Provider<OfflineAsrModelManager>((ref) {
+  final manager = TencentOfflineAsrModelManager(
+    bridge: ref.watch(offlineAsrNativeBridgeProvider),
+  );
+  ref.onDispose(() => unawaited(manager.dispose()));
+  return manager;
+});
+
 /// Pages own and dispose their recording service, so leaving one cannot cancel another.
 final speechRecognitionServiceFactoryProvider =
     Provider<SpeechRecognitionService Function()>((ref) {
-  final client = ref.watch(tencentAsrClientProvider);
-  final realtime = ref.watch(tencentRealtimeAsrClientProvider);
-  final settings = ref.watch(settingsRepositoryProvider);
-  return () => PreferredSpeechRecognitionService(
-        recorder: RecordSpeechAudioRecorder(),
-        sentenceClient: client,
-        realtimeClient: realtime,
+      final client = ref.watch(tencentAsrClientProvider);
+      final realtime = ref.watch(tencentRealtimeAsrClientProvider);
+      final settings = ref.watch(settingsRepositoryProvider);
+      final modelManager = ref.watch(offlineAsrModelManagerProvider);
+      final bridge = ref.watch(offlineAsrNativeBridgeProvider);
+      final onlineBridge = ref.watch(onlineAsrNativeBridgeProvider);
+      return () => ModeAwareSpeechRecognitionService(
         settingsRepository: settings,
+        tencentFactory: () => PreferredSpeechRecognitionService(
+          recorder: RecordSpeechAudioRecorder(),
+          sentenceClient: client,
+          realtimeClient: realtime,
+          settingsRepository: settings,
+        ),
+        doubaoFactory: () => OnlineSpeechRecognitionService(
+          recorder: RecordSpeechAudioRecorder(),
+          bridge: onlineBridge,
+          mode: SpeechRecognitionMode.doubao,
+        ),
+        wetypeFactory: () => OnlineSpeechRecognitionService(
+          recorder: RecordSpeechAudioRecorder(),
+          bridge: onlineBridge,
+          mode: SpeechRecognitionMode.wetype,
+        ),
+        offlineFactory: () => OfflineSpeechRecognitionService(
+          recorder: RecordSpeechAudioRecorder(),
+          modelManager: modelManager,
+          bridge: bridge,
+        ),
       );
-});
+    });
 
 final workerTtsClientProvider = Provider<WorkerTtsClient>((ref) {
   final client = WorkerTtsClient();

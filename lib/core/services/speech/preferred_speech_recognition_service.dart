@@ -28,7 +28,7 @@ abstract interface class RetainedAudioSpeechRecognitionService {
   Uint8List? takeLastAudio();
 }
 
-/// 所有页面共用的识别编排：配置 APPID 且开启实时优先时使用实时识别，
+/// 腾讯云后端的识别编排：配置 APPID 且开启实时优先时使用实时识别，
 /// 额度耗尽后回退一句话；其他情况直接使用一句话识别。
 final class PreferredSpeechRecognitionService
     implements

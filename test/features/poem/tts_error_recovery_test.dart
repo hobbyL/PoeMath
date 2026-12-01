@@ -96,6 +96,8 @@ void main() {
   testWidgets('跟读范读失败后恢复听一听按钮并提示', (tester) async {
     when(() => tts.speak(any<String>())).thenThrow(const TtsException('引擎不可用'));
     final settings = _MockSettingsRepository();
+    when(() => settings.speechRecognitionMode)
+        .thenReturn(SpeechRecognitionMode.tencent);
     when(() => settings.loadSpeechRecognitionSettings())
         .thenAnswer((_) async => _verifiedSettings);
 
@@ -135,6 +137,8 @@ void main() {
     when(() => tts.speak(any<String>()))
         .thenThrow(const TtsException('云端音频播放失败，请稍后重试'));
     final settings = _MockSettingsRepository();
+    when(() => settings.speechRecognitionMode)
+        .thenReturn(SpeechRecognitionMode.tencent);
     when(() => settings.loadSpeechRecognitionSettings())
         .thenAnswer((_) async => _verifiedSettings);
 
@@ -169,6 +173,8 @@ void main() {
     when(() => tts.stop())
         .thenAnswer((_) async => throw const TtsException('停止失败'));
     final settings = _MockSettingsRepository();
+    when(() => settings.speechRecognitionMode)
+        .thenReturn(SpeechRecognitionMode.tencent);
     when(() => settings.loadSpeechRecognitionSettings())
         .thenAnswer((_) async => _verifiedSettings);
 

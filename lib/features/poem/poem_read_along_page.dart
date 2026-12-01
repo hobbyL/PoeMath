@@ -73,7 +73,8 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
 
   late final SpeechRecognitionService _speech;
   late final TtsService _tts;
-  bool _tencentConfigured = false;
+  bool _recognitionAvailable = false;
+  SpeechRecognitionMode _recognitionMode = SpeechRecognitionMode.tencent;
   Timer? _recordingTimer;
   Timer? _finalizedSpeechTimer;
   Future<void>? _speechInitialization;
@@ -147,14 +148,21 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
     }
   }
 
-  /// 读取一次腾讯云配置状态（凭据 + 真实录音测试验证）。
+  /// 按已选模式检查跟读是否可用，不读取未选后端的配置。
   Future<void> _initializeSpeech() async {
     var configured = false;
     try {
       // await 前取引用，避免页面退出后使用已销毁的 ref。
       final repository = ref.read(settingsRepositoryProvider);
-      final settings = await repository.loadSpeechRecognitionSettings();
-      configured = settings.isVerified;
+      final modelManager = ref.read(offlineAsrModelManagerProvider);
+      final mode = repository.speechRecognitionMode;
+      configured = switch (mode) {
+        SpeechRecognitionMode.tencent =>
+          (await repository.loadSpeechRecognitionSettings()).isVerified,
+        SpeechRecognitionMode.doubao || SpeechRecognitionMode.wetype => true,
+        SpeechRecognitionMode.offline => await modelManager.isReady(),
+      };
+      _recognitionMode = mode;
     } on Object catch (error, stackTrace) {
       AppLogger.e(
         '读取腾讯云语音识别配置失败',
@@ -163,7 +171,7 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
         stackTrace: stackTrace,
       );
     }
-    _tencentConfigured = configured;
+    _recognitionAvailable = configured;
     if (mounted) setState(() {});
   }
 
@@ -280,8 +288,8 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
       return;
     }
 
-    // 未配置腾讯云：弹引导，不发起录音。
-    if (!_tencentConfigured) {
+    // 所选模式未就绪：弹引导，不发起录音。
+    if (!_recognitionAvailable) {
       _showTencentConfigDialog();
       return;
     }
@@ -460,8 +468,9 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
     );
   }
 
-  /// 未配置腾讯云时的引导弹窗：说明 + 跳转语音识别设置。
+  /// 所选识别模式未就绪时的引导：说明 + 跳转语音识别设置。
   void _showTencentConfigDialog() {
+    final offline = _recognitionMode == SpeechRecognitionMode.offline;
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -476,12 +485,13 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
               size: 24,
             ),
             const SizedBox(width: SpacingTokens.sm),
-            const Text('需要配置语音识别'),
+            Text(offline ? '需要安装离线模型' : '需要配置语音识别'),
           ],
         ),
         content: Text(
-          '跟读评分使用腾讯云语音识别。请家长在「设置 → AI 与语音 → 语音识别设置」'
-          '中填写密钥，并通过真实录音测试后即可使用。',
+          offline
+              ? '当前选择了独立离线模式。请先联网到「设置 → AI 与语音 → 语音识别设置」下载约 103 MB 的模型；安装后即可在本机识别。'
+              : '跟读评分使用腾讯云语音识别。请家长在「设置 → AI 与语音 → 语音识别设置」中填写密钥，并通过真实录音测试后即可使用。',
           style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
             color: Theme.of(ctx).colorScheme.onSurfaceVariant,
             height: 1.6,
@@ -495,7 +505,9 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
           FilledButton(
             onPressed: () {
               Navigator.pop(ctx);
-              context.push(AppRoutes.speechRecognitionSettings);
+              context
+                  .push(AppRoutes.speechRecognitionSettings)
+                  .then((_) => unawaited(_initSpeech()));
             },
             child: const Text('去设置'),
           ),
@@ -1207,11 +1219,11 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
             const SizedBox(width: SpacingTokens.sm),
             Expanded(
               child: FilledButton.icon(
-                // 未配置腾讯云：按钮灰化外观，点击弹配置引导而非开始录音。
-                onPressed: _tencentConfigured
+                // 当前识别模式未就绪时，点击弹出对应配置/安装引导。
+                onPressed: _recognitionAvailable
                     ? _startRecording
                     : _showTencentConfigDialog,
-                style: _tencentConfigured
+                style: _recognitionAvailable
                     ? null
                     : FilledButton.styleFrom(
                         backgroundColor: Theme.of(context)
@@ -1222,7 +1234,13 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
                             .onSurfaceVariant,
                       ),
                 icon: const Icon(Icons.mic),
-                label: Text(_tencentConfigured ? '读一读' : '读一读（需配置）'),
+                label: Text(
+                  _recognitionAvailable
+                      ? '读一读'
+                      : _recognitionMode == SpeechRecognitionMode.offline
+                      ? '读一读（需安装模型）'
+                      : '读一读（需配置）',
+                ),
               ),
             ),
           ],

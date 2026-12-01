@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mocktail/mocktail.dart';
 
 import 'package:poemath/core/services/speech/speech_recognition_models.dart';
+import 'package:poemath/core/services/speech/offline_asr_model_manager.dart';
 import 'package:poemath/core/services/speech/tencent_asr_client.dart';
 import 'package:poemath/core/services/speech/tencent_speech_recognition_service.dart';
 import 'package:poemath/core/services/tts_service.dart';
@@ -114,6 +115,8 @@ void main() {
     when(() => tts.stop()).thenAnswer((_) async {});
     when(() => settings.hapticEnabled).thenReturn(false);
     when(() => settings.soundEnabled).thenReturn(false);
+    when(() => settings.speechRecognitionMode)
+        .thenReturn(SpeechRecognitionMode.tencent);
     // 默认已配置腾讯云，未配置场景单独覆盖。
     when(() => settings.loadSpeechRecognitionSettings())
         .thenAnswer((_) async => _verifiedSettings);
@@ -261,6 +264,54 @@ void main() {
     expect(find.text('需要配置语音识别'), findsNothing);
     expect(speech.startCalls, 0);
 
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('离线模式模型就绪时可跟读，且不读取腾讯云验证状态', (tester) async {
+    when(() => settings.speechRecognitionMode)
+        .thenReturn(SpeechRecognitionMode.offline);
+    final offlineModelManager = _FakeOfflineAsrModelManager(ready: true);
+    final speech = _FakeSpeechRecognitionService();
+
+    await _pumpPage(
+      tester,
+      speech,
+      tts,
+      settings,
+      offlineModelManager: offlineModelManager,
+    );
+    expect(find.text('读一读（需安装模型）'), findsNothing);
+    await tester.tap(find.text('读一读'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(speech.startCalls, 1);
+    verifyNever(() => settings.loadSpeechRecognitionSettings());
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('离线模式模型未安装时显示安装引导且不开始录音', (tester) async {
+    when(() => settings.speechRecognitionMode)
+        .thenReturn(SpeechRecognitionMode.offline);
+    final offlineModelManager = _FakeOfflineAsrModelManager(ready: false);
+    final speech = _FakeSpeechRecognitionService();
+
+    await _pumpPage(
+      tester,
+      speech,
+      tts,
+      settings,
+      offlineModelManager: offlineModelManager,
+    );
+    final button = find.widgetWithText(FilledButton, '读一读（需安装模型）');
+    expect(button, findsOneWidget);
+    await tester.tap(button);
+    await tester.pump();
+
+    expect(find.text('需要安装离线模型'), findsOneWidget);
+    expect(speech.startCalls, 0);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 5));
   });
@@ -456,11 +507,14 @@ Future<void> _pumpPage(
   SettingsRepository settings, {
   bool settleAnimations = true,
   bool useFactory = false,
+  OfflineAsrModelManager? offlineModelManager,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         settingsRepositoryProvider.overrideWithValue(settings),
+        if (offlineModelManager != null)
+          offlineAsrModelManagerProvider.overrideWithValue(offlineModelManager),
         ttsServiceProvider.overrideWithValue(tts),
         poemByIdProvider(_poemId).overrideWith((ref) => _poem),
         speechRecognitionServiceFactoryProvider.overrideWithValue(() => speech),
@@ -482,4 +536,40 @@ Future<void> _pumpPage(
   if (settleAnimations) {
     await tester.pump(const Duration(seconds: 1));
   }
+}
+
+final class _FakeOfflineAsrModelManager implements OfflineAsrModelManager {
+  _FakeOfflineAsrModelManager({required this.ready});
+
+  final bool ready;
+  int checks = 0;
+
+  @override
+  OfflineAsrModelState get state => OfflineAsrModelState(
+    phase: ready ? OfflineAsrModelPhase.ready : OfflineAsrModelPhase.missing,
+  );
+
+  @override
+  Stream<OfflineAsrModelState> get stateChanges => const Stream.empty();
+
+  @override
+  Future<String> get modelDirectoryPath async => '/test/offline-model';
+
+  @override
+  Future<bool> isReady() async {
+    checks++;
+    return ready;
+  }
+
+  @override
+  Future<void> downloadAndInstall() async {}
+
+  @override
+  Future<void> deleteModel() async {}
+
+  @override
+  Future<void> cancelDownload() async {}
+
+  @override
+  Future<void> dispose() async {}
 }

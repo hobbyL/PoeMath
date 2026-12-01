@@ -12,6 +12,7 @@ import 'package:poemath/domain/textbook_lesson_content.dart';
 import 'package:poemath/domain/textbook_narration.dart';
 import 'package:poemath/core/services/tts/narration_session.dart';
 import 'package:poemath/core/services/tts_service.dart';
+import 'package:poemath/core/services/speech/speech_recognition_models.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/features/textbook/providers/textbook_providers.dart';
 import 'package:poemath/features/textbook/widgets/textbook_course_content.dart';
@@ -410,10 +411,14 @@ class _TextbookLessonContentPageState
       if (!canNavigate()) return;
       bool configured;
       try {
-        final settings = await ref
-            .read(settingsRepositoryProvider)
-            .loadSpeechRecognitionSettings();
-        configured = settings.hasCredentials;
+        final repository = ref.read(settingsRepositoryProvider);
+        configured = switch (repository.speechRecognitionMode) {
+          SpeechRecognitionMode.tencent =>
+            (await repository.loadSpeechRecognitionSettings()).hasCredentials,
+          SpeechRecognitionMode.doubao || SpeechRecognitionMode.wetype => true,
+          SpeechRecognitionMode.offline =>
+            await ref.read(offlineAsrModelManagerProvider).isReady(),
+        };
       } on Object {
         if (mounted && canNavigate()) {
           ScaffoldMessenger.of(context)
