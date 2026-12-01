@@ -12,7 +12,9 @@ jobs:
   build:
     needs: android-integration
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Full tests took 22m19s before the first native release build could start.
+    # Budget tests/build separately and leave time for setup and publication.
+    timeout-minutes: 60
     permissions:
       contents: write # 创建 Release 需要写权限
 
@@ -122,9 +124,11 @@ jobs:
         run: flutter analyze
 
       - name: Run tests
+        timeout-minutes: 30
         run: flutter test
 
       - name: Build release APK
+        timeout-minutes: 20
         run: |
           flutter build apk --release \
             --target-platform=android-arm64 \
