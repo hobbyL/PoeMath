@@ -52,6 +52,7 @@ dependencies:
   ffi: 2.2.0
   flutter_rust_bridge: 2.13.0
   flutter_rust_bridge_hooks: 2.13.0
+  code_assets: 1.2.1
   fl_chart: ^1.2.0
 
   # 本地通知（每日学习提醒）

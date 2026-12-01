@@ -193,9 +193,11 @@ lib/
 
 语音识别的原生模块位于 `rust/offline_asr`，通过 `flutter_rust_bridge` 的
 `hook/build.dart` 随 Flutter 构建。需要安装 rustup、Rust 1.100.1、CMake 和
-Android NDK；`ANDROID_HOME` / `ANDROID_SDK_ROOT` 用于查找 SDK 下的 NDK，
-也可用 `ANDROID_NDK` 明确指定。使用 CMake 4 时，旧版 Opus 的配置需要
-`-DCMAKE_POLICY_VERSION_MINIMUM=3.5`；CMake 3 不需要该兼容参数。
+Android NDK 27 或更新版本。原生 hook 使用 Flutter 传入的 NDK 编译器和
+最低 API，同时约束 Rust 链接及 Opus 的 CMake 构建，保持 API 24 兼容。
+仓库 `.cargo/config.toml` 为旧版 Opus 设置 `CMAKE_POLICY_VERSION_MINIMUM=3.5`，
+支持 CMake 4；直接运行 Cargo 和 Flutter hook 均读取该配置，无需临时包装脚本。
+该配置使用 [CMake 官方环境变量](https://cmake.org/cmake/help/latest/envvar/CMAKE_POLICY_VERSION_MINIMUM.html)。
 
 ```bash
 rustup toolchain install 1.100.1 --profile minimal
@@ -206,6 +208,7 @@ fvm flutter run -d <Android设备ID>
 fvm flutter build apk --release --target-platform=android-arm64
 ```
 
+Rust 工具链同时声明 GitHub Actions 主机测试需要的 `x86_64-unknown-linux-gnu`。
 当前原生 Android 目标为 `arm64-v8a` 和 `x86_64`，最低 API 24；构建 APK
 时需指定支持的目标，默认全架构构建会额外请求尚未配置的 ARMv7。
 `Cargo.lock` 固定原生依赖，模型文件和 Rust `target/` 构建产物不提交。

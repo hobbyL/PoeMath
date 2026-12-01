@@ -1,0 +1,5 @@
+[env]
+# audiopus_sys 0.2 bundles Opus with a pre-3.5 cmake_minimum_required.
+# CMake 4 accepts this compatibility floor for fresh dependency build trees.
+# Keep it here so both direct Cargo tests and Flutter native hooks use it.
+CMAKE_POLICY_VERSION_MINIMUM = "3.5"
