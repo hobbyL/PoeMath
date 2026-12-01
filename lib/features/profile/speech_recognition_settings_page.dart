@@ -50,8 +50,8 @@ class _SpeechRecognitionSettingsPageState
   bool _usedSentenceFallback = false;
   bool _hasTestResult = false;
   int _testGeneration = 0;
-  SpeechRecognitionMode _selectedMode = SpeechRecognitionMode.tencent;
-  SpeechRecognitionMode _testMode = SpeechRecognitionMode.tencent;
+  SpeechRecognitionMode _selectedMode = SpeechRecognitionMode.doubao;
+  SpeechRecognitionMode _testMode = SpeechRecognitionMode.doubao;
   OfflineAsrModelManager? _modelManager;
   OfflineAsrModelState _modelState = const OfflineAsrModelState(
     phase: OfflineAsrModelPhase.unknown,
@@ -113,10 +113,12 @@ class _SpeechRecognitionSettingsPageState
         _selectedMode = ref
             .read(settingsRepositoryProvider)
             .speechRecognitionMode;
+        _testMode = _selectedMode;
         _preferRealtime = false;
         _settings = const SpeechRecognitionSettingsState(
           hasCredentials: false,
           isVerified: false,
+          mode: SpeechRecognitionMode.doubao,
         );
         _loadingSettings = false;
         _message = '读取本地密钥失败，请重新输入';
@@ -440,6 +442,7 @@ class _SpeechRecognitionSettingsPageState
       if (!mounted) return;
       setState(() {
         _selectedMode = mode;
+        _testMode = mode;
         _liveText = '';
         _hasTestResult = false;
       });
@@ -570,16 +573,16 @@ class _SpeechRecognitionSettingsPageState
               maxColumns: 2,
               choices: const [
                 AppTileChoice(
-                  value: SpeechRecognitionMode.tencent,
-                  title: '腾讯云模式',
-                  subtitle: '实时识别优先，可在额度耗尽时使用一句话识别',
-                  icon: Icons.cloud_outlined,
-                ),
-                AppTileChoice(
                   value: SpeechRecognitionMode.doubao,
                   title: '豆包输入法',
                   subtitle: '流式实现；音频发送至字节跳动服务',
                   icon: Icons.graphic_eq_outlined,
+                ),
+                AppTileChoice(
+                  value: SpeechRecognitionMode.tencent,
+                  title: '腾讯云模式',
+                  subtitle: '实时识别优先，可在额度耗尽时使用一句话识别',
+                  icon: Icons.cloud_outlined,
                 ),
                 AppTileChoice(
                   value: SpeechRecognitionMode.wetype,

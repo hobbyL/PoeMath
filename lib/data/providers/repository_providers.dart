@@ -129,6 +129,18 @@ final settingsRepositoryProvider = Provider<SettingsRepository>((ref) {
   return SettingsRepository(credentialStore: credentialStore);
 });
 
+/// The selected speech backend is device-local state shared by every speech
+/// entry point. Watch the keyed Hive change so already-mounted pages refresh
+/// immediately after the settings page saves a new mode.
+final speechRecognitionModeProvider = Provider<SpeechRecognitionMode>((ref) {
+  final settings = ref.watch(settingsRepositoryProvider);
+  final subscription = HiveBoxes.settings
+      .watch(key: SettingsRepository.speechRecognitionModeKey)
+      .listen((_) => ref.invalidateSelf());
+  ref.onDispose(() => unawaited(subscription.cancel()));
+  return settings.speechRecognitionMode;
+});
+
 /// 页面转场与内容入场共用偏好，保存或恢复设置后随仓储一起刷新。
 final pageAnimationsEnabledProvider = Provider<bool>((ref) {
   final settings = ref.watch(settingsRepositoryProvider);

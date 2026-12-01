@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:poemath/core/services/backup_service.dart';
 import 'package:poemath/core/services/secure_credential_store.dart';
 import 'package:poemath/core/services/speech/speech_recognition_models.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/webdav_config.dart';
+import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 
 import '../../helpers/hive_test_helper.dart';
@@ -86,13 +90,23 @@ void main() {
     expect(state.hasCredentials, isTrue);
     expect(state.isVerified, isFalse);
     expect(state.preferRealtime, isFalse);
-    expect(state.mode, SpeechRecognitionMode.tencent);
+    expect(state.mode, SpeechRecognitionMode.doubao);
   });
 
-  test('语音模式缺失或损坏时默认为腾讯云，选择仅在本机保存', () async {
-    expect(repository.speechRecognitionMode, SpeechRecognitionMode.tencent);
+  test('语音模式缺失或损坏时默认为豆包，手动选择会持久保存', () async {
+    expect(repository.speechRecognitionMode, SpeechRecognitionMode.doubao);
 
-    await HiveBoxes.settings.put('speech_recognition_mode', 'unknown');
+    await HiveBoxes.settings.put(
+      SettingsRepository.speechRecognitionModeKey,
+      'unknown',
+    );
+    expect(repository.speechRecognitionMode, SpeechRecognitionMode.doubao);
+
+    // A valid previously selected Tencent mode remains an explicit user choice.
+    await HiveBoxes.settings.put(
+      SettingsRepository.speechRecognitionModeKey,
+      'tencent',
+    );
     expect(repository.speechRecognitionMode, SpeechRecognitionMode.tencent);
 
     await repository.setSpeechRecognitionMode(SpeechRecognitionMode.offline);
@@ -101,15 +115,53 @@ void main() {
           .speechRecognitionMode,
       SpeechRecognitionMode.offline,
     );
-    expect(HiveBoxes.settings.get('speech_recognition_mode'), 'offline');
+    expect(
+      HiveBoxes.settings.get(SettingsRepository.speechRecognitionModeKey),
+      'offline',
+    );
 
     await repository.setSpeechRecognitionMode(SpeechRecognitionMode.doubao);
     expect(repository.speechRecognitionMode, SpeechRecognitionMode.doubao);
-    expect(HiveBoxes.settings.get('speech_recognition_mode'), 'doubao');
+    expect(
+      HiveBoxes.settings.get(SettingsRepository.speechRecognitionModeKey),
+      'doubao',
+    );
 
     await repository.setSpeechRecognitionMode(SpeechRecognitionMode.wetype);
     expect(repository.speechRecognitionMode, SpeechRecognitionMode.wetype);
-    expect(HiveBoxes.settings.get('speech_recognition_mode'), 'wetype');
+    expect(
+      HiveBoxes.settings.get(SettingsRepository.speechRecognitionModeKey),
+      'wetype',
+    );
+  });
+
+  test('共享模式 Provider 在用户更改并保存模式后发出最新值', () async {
+    final container = ProviderContainer(
+      overrides: [settingsRepositoryProvider.overrideWithValue(repository)],
+    );
+    addTearDown(container.dispose);
+    expect(
+      container.read(speechRecognitionModeProvider),
+      SpeechRecognitionMode.doubao,
+    );
+
+    final changed = Completer<SpeechRecognitionMode>();
+    final subscription = container.listen(speechRecognitionModeProvider, (
+      _,
+      next,
+    ) {
+      if (next == SpeechRecognitionMode.wetype && !changed.isCompleted) {
+        changed.complete(next);
+      }
+    });
+    addTearDown(subscription.close);
+
+    await repository.setSpeechRecognitionMode(SpeechRecognitionMode.wetype);
+
+    expect(
+      await changed.future.timeout(const Duration(seconds: 1)),
+      SpeechRecognitionMode.wetype,
+    );
   });
 
   test('切换到离线和切回腾讯云都保留已验证的云凭据状态', () async {

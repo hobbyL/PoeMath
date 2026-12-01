@@ -12,6 +12,7 @@ import 'package:poemath/core/services/speech/offline_asr_model_manager.dart';
 import 'package:poemath/core/services/speech/tencent_asr_client.dart';
 import 'package:poemath/core/services/speech/tencent_speech_recognition_service.dart';
 import 'package:poemath/core/services/tts_service.dart';
+import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/poem.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
@@ -240,7 +241,9 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('未配置腾讯云时按钮置灰且点击弹配置引导，不发起录音', (tester) async {
+  testWidgets('模式保存后已挂载的跟读页即时切换识别门槛', (tester) async {
+    var selectedMode = SpeechRecognitionMode.tencent;
+    when(() => settings.speechRecognitionMode).thenAnswer((_) => selectedMode);
     when(() => settings.loadSpeechRecognitionSettings())
         .thenAnswer((_) async => _unverifiedSettings);
     final speech = _FakeSpeechRecognitionService();
@@ -263,6 +266,23 @@ void main() {
 
     expect(find.text('需要配置语音识别'), findsNothing);
     expect(speech.startCalls, 0);
+
+    // 模拟设置页先持久化模式；当前页面通过共享模式 Provider 收到通知。
+    selectedMode = SpeechRecognitionMode.wetype;
+    await HiveBoxes.settings.put(
+      SettingsRepository.speechRecognitionModeKey,
+      selectedMode.name,
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.widgetWithText(FilledButton, '读一读（需配置）'), findsNothing);
+    final readButton = find.widgetWithText(FilledButton, '读一读');
+    expect(readButton, findsOneWidget);
+    await tester.tap(readButton);
+    await tester.pump();
+    await tester.pump();
+    expect(speech.startCalls, 1);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 5));

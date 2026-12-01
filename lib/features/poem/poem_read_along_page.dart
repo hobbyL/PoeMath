@@ -74,7 +74,7 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
   late final SpeechRecognitionService _speech;
   late final TtsService _tts;
   bool _recognitionAvailable = false;
-  SpeechRecognitionMode _recognitionMode = SpeechRecognitionMode.tencent;
+  SpeechRecognitionMode _recognitionMode = SpeechRecognitionMode.doubao;
   Timer? _recordingTimer;
   Timer? _finalizedSpeechTimer;
   Future<void>? _speechInitialization;
@@ -82,6 +82,8 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
   StreamSubscription<String>? _finalizedTranscriptSubscription;
   String _liveText = '';
   bool _usedSentenceFallback = false;
+  bool _speechModeRefreshPending = false;
+  ProviderSubscription<SpeechRecognitionMode>? _speechModeSubscription;
 
   /// 诗句列表（按换行拆分）。
   List<String> _lines = [];
@@ -122,8 +124,29 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
         widget.speechRecognitionService ??
         ref.read(speechRecognitionServiceFactoryProvider)();
     _tts = ref.read(ttsServiceProvider);
+    _speechModeSubscription = ref.listenManual<SpeechRecognitionMode>(
+      speechRecognitionModeProvider,
+      (previous, next) {
+        if (previous == next) return;
+        if (_isRecognitionSessionActive) {
+          _speechModeRefreshPending = next != _recognitionMode;
+          return;
+        }
+        if (_speechInitialization != null) {
+          _speechModeRefreshPending = true;
+          return;
+        }
+        if (next == _recognitionMode) return;
+        unawaited(_initSpeech());
+      },
+    );
     unawaited(_initSpeech());
   }
+
+  bool get _isRecognitionSessionActive =>
+      _phase == _ReadAlongPhase.preparing ||
+      _phase == _ReadAlongPhase.recording ||
+      _phase == _ReadAlongPhase.processing;
 
   String _newActivityId() {
     return 'read_along:${widget.poemId}:'
@@ -134,6 +157,12 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
     final existingInitialization = _speechInitialization;
     if (existingInitialization != null) {
       await existingInitialization;
+      if (_speechModeRefreshPending &&
+          mounted &&
+          !_isRecognitionSessionActive) {
+        _speechModeRefreshPending = false;
+        await _initSpeech();
+      }
       return;
     }
 
@@ -144,6 +173,12 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
     } finally {
       if (identical(_speechInitialization, initialization)) {
         _speechInitialization = null;
+      }
+      if (_speechModeRefreshPending &&
+          mounted &&
+          !_isRecognitionSessionActive) {
+        _speechModeRefreshPending = false;
+        unawaited(_initSpeech());
       }
     }
   }
@@ -177,6 +212,7 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
 
   @override
   void dispose() {
+    _speechModeSubscription?.close();
     _recordingTimer?.cancel();
     _stopTranscriptUpdates();
     unawaited(
@@ -410,6 +446,7 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
     } finally {
       if (!mounted || _phase != _ReadAlongPhase.recording) {
         _stopTranscriptUpdates();
+        _refreshSpeechModeIfPending();
       }
     }
   }
@@ -586,7 +623,19 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
       }
     } finally {
       _stopTranscriptUpdates();
+      _refreshSpeechModeIfPending();
     }
+  }
+
+  void _refreshSpeechModeIfPending() {
+    if (!_speechModeRefreshPending ||
+        !mounted ||
+        _isRecognitionSessionActive ||
+        _speechInitialization != null) {
+      return;
+    }
+    _speechModeRefreshPending = false;
+    unawaited(_initSpeech());
   }
 
   // ============ 评分算法 ============

@@ -4,8 +4,8 @@
 
 import 'dart:async';
 
-/// The globally selected backend. Tencent remains the safe default for both
-/// new installs and upgrades from versions that did not store a mode.
+/// The globally selected backend. Doubao is the default when no valid mode
+/// has been stored; an explicit saved selection always takes precedence.
 enum SpeechRecognitionMode { tencent, doubao, wetype, offline }
 
 /// Tencent Cloud API credentials.
@@ -41,7 +41,7 @@ final class SpeechRecognitionSettingsState {
     required this.isVerified,
     this.verifiedAt,
     this.preferRealtime = false,
-    this.mode = SpeechRecognitionMode.tencent,
+    this.mode = SpeechRecognitionMode.doubao,
   });
 
   final bool hasCredentials;
@@ -51,7 +51,7 @@ final class SpeechRecognitionSettingsState {
   /// Effective preference: always false without a configured APPID.
   final bool preferRealtime;
 
-  /// Device-local backend selection; absent or unknown values map to Tencent.
+  /// Device-local backend selection; absent or unknown values map to Doubao.
   final SpeechRecognitionMode mode;
 }
 

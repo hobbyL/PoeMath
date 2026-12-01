@@ -27,6 +27,7 @@ final class _FakeSettingsRepository extends SettingsRepository {
   Completer<void>? loadGate;
   Object? loadError;
   int snapshotLoadCalls = 0;
+  int modeSaveCalls = 0;
   Object? preferenceSaveError;
 
   @override
@@ -37,6 +38,7 @@ final class _FakeSettingsRepository extends SettingsRepository {
 
   @override
   Future<void> setSpeechRecognitionMode(SpeechRecognitionMode mode) async {
+    modeSaveCalls++;
     _mode = mode;
   }
 
@@ -675,6 +677,33 @@ void main() {
     expect(find.text('腾讯云密钥（仅腾讯云模式使用）'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'SecretId (AK)'), findsOneWidget);
     expect(find.byTooltip('删除腾讯云密钥'), findsOneWidget);
+  });
+
+  testWidgets('默认选中豆包，切换微信后自动保存并在重进时保持', (tester) async {
+    settings._mode = SpeechRecognitionMode.doubao;
+    final service = _FakeSpeechRecognitionService();
+    await pumpPage(tester, service);
+
+    Finder selectedMode(String title) => find.descendant(
+      of: find
+          .ancestor(of: find.text(title).first, matching: find.byType(AppTile))
+          .first,
+      matching: find.byIcon(Icons.radio_button_checked),
+    );
+
+    expect(selectedMode('豆包输入法'), findsOneWidget);
+    expect(find.text('腾讯云密钥（仅腾讯云模式使用）'), findsNothing);
+
+    await tapVisible(tester, find.text('微信输入法'));
+    expect(settings.speechRecognitionMode, SpeechRecognitionMode.wetype);
+    expect(settings.modeSaveCalls, 1);
+    expect(selectedMode('微信输入法'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await pumpPage(tester, service);
+    expect(settings.speechRecognitionMode, SpeechRecognitionMode.wetype);
+    expect(selectedMode('微信输入法'), findsOneWidget);
+    expect(find.text('腾讯云密钥（仅腾讯云模式使用）'), findsNothing);
   });
 
   testWidgets('豆包和微信输入法设置隐藏腾讯密钥与离线模型', (tester) async {

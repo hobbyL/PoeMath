@@ -674,6 +674,7 @@ class SettingsRepository {
   static const String _keySoundEnabled = 'sound_enabled';
   static const String _keyHapticEnabled = 'haptic_enabled';
   static const String pageAnimationsEnabledKey = 'page_animations_enabled';
+  static const String speechRecognitionModeKey = 'speech_recognition_mode';
   static const String _keySelectedGrade = 'selected_grade';
   static const String _keySelectedSemester = 'selected_semester';
   static const String _keyTtsSpeed = 'tts_speed';
@@ -696,7 +697,6 @@ class SettingsRepository {
   static const String _keyTencentAsrPreferRealtime =
       'tencent_asr_prefer_realtime';
   // 设备本地语音后端选择，不进入普通备份。
-  static const String _keySpeechRecognitionMode = 'speech_recognition_mode';
   static const String _keyTtsCloudEnabled = 'tts_cloud_enabled';
   static const String _keyTtsCloudBaseUrl = 'tts_cloud_base_url';
   static const String _keyTtsCloudVoice = 'tts_cloud_voice';
@@ -1955,18 +1955,19 @@ class SettingsRepository {
   // ============ 语音识别设置 ============
 
   SpeechRecognitionMode get speechRecognitionMode {
-    return switch (HiveBoxes.settings.get(_keySpeechRecognitionMode)) {
+    return switch (HiveBoxes.settings.get(speechRecognitionModeKey)) {
       'offline' => SpeechRecognitionMode.offline,
       'doubao' => SpeechRecognitionMode.doubao,
       'wetype' => SpeechRecognitionMode.wetype,
-      'tencent' || null => SpeechRecognitionMode.tencent,
-      _ => SpeechRecognitionMode.tencent,
+      'tencent' => SpeechRecognitionMode.tencent,
+      null => SpeechRecognitionMode.doubao,
+      _ => SpeechRecognitionMode.doubao,
     };
   }
 
   Future<void> setSpeechRecognitionMode(SpeechRecognitionMode mode) async {
     ParentAccessService.instance.assertAllowed();
-    await HiveBoxes.settings.put(_keySpeechRecognitionMode, mode.name);
+    await HiveBoxes.settings.put(speechRecognitionModeKey, mode.name);
   }
 
   DateTime? get tencentAsrVerifiedAt {
