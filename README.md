@@ -280,7 +280,7 @@ flutter build apk --release --target-platform android-arm64
 每次 push 到 `main` 或提交 PR 时自动触发：
 
 ```
-规范、内容校验与 analyze ─┐
+规范、内容校验、Rust 单测与 analyze ─┐
 Flutter 全量测试（4 批并行）─┴→ test 汇总检查
 Android 模拟器集成测试（独立任务）
 ```
@@ -300,13 +300,17 @@ python3 tools/summarize_flutter_tests.py build/test-results/flutter-tests.json
 ```
 
 本地多个批次须依次执行，避免同时运行的 Flutter 命令争用原生构建产物。
+Linux 主机测试也会执行 Rust 原生构建 hook；测试报告出现 `INCOMPLETE` 且完成数为 0
+时，先检查报告之前的原生构建错误。Android 集成任务在 API 24、x86_64 模拟器上
+验证共享应用旅程；它不替代真实麦克风、离线模型准确率或低配真机性能验收。
 
 ### 自动构建发版（tag）
 
 打 `v*` 格式的 tag 时自动触发完整构建并发布到 GitHub Release：
 
 ```
-Android 最低版本一致性检查 → analyze → test → build ARM64 release APK → 创建 GitHub Release
+API 24 Android 集成测试 → 规范/内容校验 → analyze → 全量 test
+→ 签名与混淆 ARM64 release APK → 归档符号 → 上传 OSS 与 GitHub Release
 ```
 
 #### 使用方式
@@ -322,9 +326,24 @@ git push origin v1.0.0
 
 构建完成后在 [Releases](../../releases) 页面下载 APK。
 
-发布任务总超时为 60 分钟，其中全量测试最多 30 分钟、APK 构建最多 20 分钟，
-其余时间供环境准备与发布使用。首次构建包含原生编译及 SDK/NDK 安装；若日志以
-`The operation was canceled` 结束，应检查 Actions 注释是否记录任务或步骤超时。
+发布工作流中的 `build` 任务总超时为 60 分钟，其中全量测试最多 30 分钟、APK 构建
+最多 20 分钟，其余时间供环境准备与发布使用。前置 Android 集成任务有独立时限，
+不计入这 60 分钟。首次构建包含原生编译及 SDK/NDK 安装。
+2026-12-01 的 [v0.0.31 成功发布运行](https://github.com/hobbyL/PoeMath/actions/runs/46642377646)
+中，`build` 用时 33m28s（测试 23m11s、APK 7m49s），Android 集成与发布步骤均通过。
+
+工作流配置随提交保存。修复后须让新发布 tag 指向包含修复的提交；重跑旧 tag
+仍执行旧配置。保留已发布 tag 和产物，新版本继续遵守递增的版本号规则。
+
+#### 构建与测试排错
+
+| 日志现象 | 检查与处理 |
+| --- | --- |
+| `rust-toolchain.toml` 缺少 `x86_64-unknown-linux-gnu` | 检查工具链目标声明；仅安装 Rust 不能替代 native hook 的目标列表校验 |
+| Opus 报 `Compatibility with CMake < 3.5 has been removed` | 确认根目录 `.cargo/config.toml` 随提交存在，hook 使用 `--config` 加载；不要跳过 Rust 构建 |
+| 测试为 `INCOMPLETE`、完成数为 0 | 先查依赖解析、native hook 或测试加载错误；此时测试正文通常尚未开始 |
+| 点击警告后报 `Bad state: No element` | 检查入场动画及可点击位置；日历详情测试等待有限动画完成并断言弹层出现，不隐藏点击警告 |
+| `The operation was canceled` | 查 Actions 的 Annotations 和各步骤耗时；`The job has exceeded…` 表示总任务超时，不能仅凭最后一条 Gradle 警告判定原因 |
 
 #### 版本号规则
 
