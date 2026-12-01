@@ -4,6 +4,10 @@
 
 import 'dart:async';
 
+/// The globally selected backend. Tencent remains the safe default for both
+/// new installs and upgrades from versions that did not store a mode.
+enum SpeechRecognitionMode { tencent, doubao, wetype, offline }
+
 /// Tencent Cloud API credentials.
 ///
 /// The values must never be persisted outside platform secure storage or
@@ -37,6 +41,7 @@ final class SpeechRecognitionSettingsState {
     required this.isVerified,
     this.verifiedAt,
     this.preferRealtime = false,
+    this.mode = SpeechRecognitionMode.tencent,
   });
 
   final bool hasCredentials;
@@ -45,6 +50,9 @@ final class SpeechRecognitionSettingsState {
 
   /// Effective preference: always false without a configured APPID.
   final bool preferRealtime;
+
+  /// Device-local backend selection; absent or unknown values map to Tencent.
+  final SpeechRecognitionMode mode;
 }
 
 /// Credentials and their effective gate state loaded from one secure read.

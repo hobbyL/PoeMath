@@ -1,0 +1,4 @@
+rust_input: crate::api
+rust_root: rust/offline_asr/
+rust_output: rust/offline_asr/src/frb_generated.rs
+dart_output: lib/core/services/speech/rust

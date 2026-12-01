@@ -54,6 +54,12 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Set up Rust for Android speech recognition
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: 1.100.1
+          target: aarch64-linux-android,x86_64-linux-android
+
       # -------- 签名配置 --------
       - name: Decode keystore
         env:

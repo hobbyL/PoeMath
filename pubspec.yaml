@@ -50,6 +50,8 @@ dependencies:
   # Direct access to the already locked PDFium binding for math page geometry.
   pdfium_dart: 0.4.1
   ffi: 2.2.0
+  flutter_rust_bridge: 2.13.0
+  flutter_rust_bridge_hooks: 2.13.0
   fl_chart: ^1.2.0
 
   # 本地通知（每日学习提醒）

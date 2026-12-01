@@ -33,8 +33,17 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Set up Rust for Android speech recognition
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: 1.100.1
+          target: aarch64-linux-android,x86_64-linux-android
+
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Run Rust ASR unit tests
+        run: cargo test --locked --manifest-path rust/offline_asr/Cargo.toml
 
       - name: Check project and release contracts
         run: |
@@ -85,6 +94,11 @@ jobs:
           flutter-version: '3.47.8'
           channel: stable
           cache: true
+
+      - name: Set up Rust for native speech recognition assets
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: 1.100.1
 
       - name: Install dependencies
         run: flutter pub get
