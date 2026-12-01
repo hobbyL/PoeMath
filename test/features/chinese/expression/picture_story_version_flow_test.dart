@@ -829,6 +829,12 @@ void main() {
       await tester.tap(find.text('孩子放风筝。'));
       await tester.pumpAndSettle();
       expect(find.text('我的表达'), findsOneWidget);
+      final detailList = find.byKey(
+        const PageStorageKey<String>('record-expression-responsive-history'),
+      );
+      final detailListRect = tester.getRect(detailList);
+      expect(detailListRect.width, closeTo(width, .01));
+      expect(detailListRect.left, closeTo(0, .01));
       expect(find.text('AI 表达点评'), findsOneWidget);
       expect(find.text('逐题看看'), findsNothing);
       expect(find.byType(ExpansionTile), findsNothing);
@@ -841,9 +847,16 @@ void main() {
       expect(find.byType(PictureStoryImageView), findsNothing);
       expect(find.byType(ColoredCard), findsNothing);
       expect(find.text('第 1 次练习'), findsNothing);
+      final retryButton = find.widgetWithText(FilledButton, '再讲一遍');
       final editButton = find.widgetWithText(FilledButton, '修改表达并重新点评');
+      expect(retryButton.hitTestable(), findsOneWidget);
       expect(editButton.hitTestable(), findsOneWidget);
+      final retryRect = tester.getRect(retryButton);
       final editRect = tester.getRect(editButton);
+      expect(retryRect.left, closeTo(SpacingTokens.md, .01));
+      expect(retryRect.right, lessThanOrEqualTo(editRect.left));
+      expect(editRect.right, closeTo(width - SpacingTokens.md, .01));
+      expect(retryRect.center.dy, closeTo(editRect.center.dy, .01));
       expect(
         find.ancestor(of: editButton, matching: find.byType(Scrollable)),
         findsNothing,

@@ -10,7 +10,6 @@ import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/core/routing/page_transitions.dart';
 import 'package:poemath/core/theme/spacing_tokens.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
-import 'package:poemath/core/utils/responsive_layout.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/data/models/picture_story_practice_record.dart';
 import 'package:poemath/data/repositories/picture_story_repository.dart';
@@ -174,18 +173,11 @@ class _PictureStoryRecordDetailPageState
           : SafeArea(
               top: false,
               bottom: false,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: ResponsiveLayout.mediumBreakpoint,
-                  ),
-                  child: ListView(
-                    // 展开题图使用独立滚动区域，收起后回到原先阅读位置。
-                    key: PageStorageKey('record-expression-${record.id}'),
-                    padding: const EdgeInsets.all(SpacingTokens.md),
-                    children: content,
-                  ),
-                ),
+              child: ListView(
+                // 展开题图使用独立滚动区域，收起后回到原先阅读位置。
+                key: PageStorageKey('record-expression-${record.id}'),
+                padding: const EdgeInsets.all(SpacingTokens.md),
+                children: content,
               ),
             ),
     );
@@ -196,73 +188,84 @@ class _PictureStoryRecordDetailPageState
     PictureStoryPracticeRecord record,
   ) {
     final theme = Theme.of(context);
+    final actionButtonStyle = FilledButton.styleFrom(
+      minimumSize: const Size(0, SpacingTokens.minTapTarget),
+      padding: const EdgeInsets.symmetric(
+        horizontal: SpacingTokens.sm,
+        vertical: SpacingTokens.sm,
+      ),
+    );
     return SafeArea(
       top: false,
       child: Align(
         heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: ResponsiveLayout.mediumBreakpoint,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            SpacingTokens.md,
+            SpacingTokens.sm,
+            SpacingTokens.md,
+            SpacingTokens.md,
           ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              SpacingTokens.md,
-              SpacingTokens.sm,
-              SpacingTokens.md,
-              SpacingTokens.md,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (record.revisionDraft != null) ...[
-                  Text(
-                    '有尚未点评的修改',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: SpacingTokens.sm),
-                ],
-                FilledButton.icon(
-                  onPressed: !_sameProfile
-                      ? null
-                      : () async {
-                          await _stopPlayback();
-                          if (!context.mounted || !_sameProfile) return;
-                          await context.push(
-                            AppRoutes.pictureStoryPracticeOf(
-                              record.promptId,
-                              recordId: record.id,
-                            ),
-                          );
-                        },
-                  icon: const Icon(Icons.mic_none_outlined),
-                  label: Text(
-                    record.retellingDraftJson == null ? '再讲一遍' : '继续未完成的重讲',
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (record.revisionDraft != null) ...[
+                Text(
+                  '有尚未点评的修改',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: SpacingTokens.sm),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, SpacingTokens.minTapTarget),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: SpacingTokens.md,
-                      vertical: SpacingTokens.md,
-                    ),
-                  ),
-                  onPressed: () => _edit(record),
-                  icon: const Icon(Icons.edit_outlined),
-                  label: Text(
-                    record.retellingStateJson == null
-                        ? '修改表达并重新点评'
-                        : '修改最新一遍并重新点评',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
               ],
-            ),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: actionButtonStyle,
+                        onPressed: !_sameProfile
+                            ? null
+                            : () async {
+                                await _stopPlayback();
+                                if (!context.mounted || !_sameProfile) return;
+                                await context.push(
+                                  AppRoutes.pictureStoryPracticeOf(
+                                    record.promptId,
+                                    recordId: record.id,
+                                  ),
+                                );
+                              },
+                        icon: const Icon(Icons.mic_none_outlined),
+                        label: Text(
+                          record.retellingDraftJson == null
+                              ? '再讲一遍'
+                              : '继续未完成的重讲',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: SpacingTokens.sm),
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: actionButtonStyle,
+                        onPressed: () => _edit(record),
+                        icon: const Icon(Icons.edit_outlined),
+                        label: Text(
+                          record.retellingStateJson == null
+                              ? '修改表达并重新点评'
+                              : '修改最新一遍并重新点评',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),
