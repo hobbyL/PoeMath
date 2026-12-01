@@ -152,4 +152,105 @@ void main() {
       }
     }
   });
+
+  testWidgets(
+    'responsive choice cards adapt to viewport and preserve selection',
+    (tester) async {
+      addTearDown(tester.view.reset);
+      for (final subject in AppSubject.values) {
+        for (final brightness in Brightness.values) {
+          for (final size in [const Size(320, 640), const Size(900, 411)]) {
+            for (final textScale in [1.0, 2.0]) {
+              tester.view.devicePixelRatio = 1;
+              tester.view.physicalSize = size;
+              var selected = 'first';
+              await tester.pumpWidget(
+                MaterialApp(
+                  theme: AppTheme.resolve(
+                    subject: subject,
+                    brightness: brightness,
+                  ),
+                  home: MediaQuery(
+                    data: MediaQueryData(
+                      size: size,
+                      textScaler: TextScaler.linear(textScale),
+                    ),
+                    child: Scaffold(
+                      body: StatefulBuilder(
+                        builder: (context, setState) =>
+                            AppTileChoiceGroup<String>(
+                              maxColumns: 2,
+                              choices: const [
+                                AppTileChoice(
+                                  value: 'first',
+                                  title: '第一个选项',
+                                  subtitle: '第一项的辅助说明文字',
+                                ),
+                                AppTileChoice(
+                                  value: 'second',
+                                  title: '第二个选项',
+                                  subtitle: '第二项的辅助说明文字',
+                                ),
+                              ],
+                              selectedValue: selected,
+                              onChanged: (value) =>
+                                  setState(() => selected = value),
+                            ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+              await tester.pumpAndSettle();
+
+              final first = find.text('第一个选项').first;
+              final second = find.text('第二个选项').first;
+              final firstTile = find
+                  .ancestor(of: first, matching: find.byType(AppTile))
+                  .first;
+              final secondTile = find
+                  .ancestor(of: second, matching: find.byType(AppTile))
+                  .first;
+              expect(
+                tester
+                    .widgetList<AppTile>(find.byType(AppTile))
+                    .every((tile) => !tile.selected),
+                isTrue,
+              );
+              expect(
+                find.descendant(
+                  of: firstTile,
+                  matching: find.byIcon(Icons.radio_button_checked),
+                ),
+                findsOneWidget,
+              );
+
+              if (size.width >= 700) {
+                expect(
+                  tester.getTopLeft(first).dy,
+                  closeTo(tester.getTopLeft(second).dy, 1),
+                );
+              } else {
+                expect(
+                  tester.getTopLeft(second).dy,
+                  greaterThan(tester.getTopLeft(first).dy),
+                );
+              }
+
+              await tester.tap(second);
+              await tester.pumpAndSettle();
+              expect(
+                find.descendant(
+                  of: secondTile,
+                  matching: find.byIcon(Icons.radio_button_checked),
+                ),
+                findsOneWidget,
+              );
+              expect(tester.takeException(), isNull);
+            }
+          }
+        }
+      }
+    },
+  );
 }

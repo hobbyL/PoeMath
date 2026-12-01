@@ -227,7 +227,7 @@ class SettingsPage extends ConsumerWidget {
                 icon: Icons.record_voice_over_outlined,
                 iconColor: theme.colorScheme.primary,
                 title: '语音识别设置',
-                subtitle: '腾讯云识别密钥与真实录音测试',
+                subtitle: '选择识别模式、管理离线模型与测试录音',
                 onTap: () => Navigator.push<void>(
                   context,
                   fadeSlideRoute(

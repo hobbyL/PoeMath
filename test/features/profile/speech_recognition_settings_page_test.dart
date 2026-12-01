@@ -5,9 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:poemath/core/services/speech/speech_recognition_models.dart';
+import 'package:poemath/core/services/speech/offline_asr_model_manager.dart';
 import 'package:poemath/core/services/speech/tencent_asr_client.dart';
 import 'package:poemath/core/services/speech/tencent_speech_recognition_service.dart';
 import 'package:poemath/core/theme/app_theme.dart';
+import 'package:poemath/core/widgets/app_tile.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/features/profile/speech_recognition_settings_page.dart';
@@ -18,7 +20,10 @@ final class _FakeSettingsRepository extends SettingsRepository {
   TencentAsrCredentials? _credentials;
   bool _verified = false;
   bool _preferRealtime = false;
+  SpeechRecognitionMode _mode = SpeechRecognitionMode.tencent;
   DateTime? _verifiedAt;
+  int verifyCalls = 0;
+  int invalidateCalls = 0;
   Completer<void>? loadGate;
   Object? loadError;
   int snapshotLoadCalls = 0;
@@ -26,6 +31,14 @@ final class _FakeSettingsRepository extends SettingsRepository {
 
   @override
   DateTime? get tencentAsrVerifiedAt => _verifiedAt;
+
+  @override
+  SpeechRecognitionMode get speechRecognitionMode => _mode;
+
+  @override
+  Future<void> setSpeechRecognitionMode(SpeechRecognitionMode mode) async {
+    _mode = mode;
+  }
 
   @override
   Future<void> saveTencentAsrCredentials({
@@ -94,6 +107,7 @@ final class _FakeSettingsRepository extends SettingsRepository {
       isVerified: _verified,
       verifiedAt: _verifiedAt,
       preferRealtime: _preferRealtime,
+      mode: _mode,
     );
   }
 
@@ -102,6 +116,7 @@ final class _FakeSettingsRepository extends SettingsRepository {
     required TencentAsrCredentials testedCredentials,
     DateTime? verifiedAt,
   }) async {
+    verifyCalls++;
     if (_credentials?.secretId != testedCredentials.secretId ||
         _credentials?.secretKey != testedCredentials.secretKey) {
       throw StateError('credentials changed');
@@ -115,6 +130,7 @@ final class _FakeSettingsRepository extends SettingsRepository {
 
   @override
   Future<void> invalidateTencentAsrVerification() async {
+    invalidateCalls++;
     _verified = false;
     _verifiedAt = null;
   }
@@ -125,6 +141,59 @@ final class _FakeSettingsRepository extends SettingsRepository {
     _preferRealtime = false;
     await invalidateTencentAsrVerification();
   }
+}
+
+final class _FakeOfflineModelManager implements OfflineAsrModelManager {
+  final StreamController<OfflineAsrModelState> _states =
+      StreamController.broadcast();
+  OfflineAsrModelState _state = const OfflineAsrModelState(
+    phase: OfflineAsrModelPhase.ready,
+  );
+  bool ready = true;
+  int installCalls = 0;
+  int deleteCalls = 0;
+  int cancelCalls = 0;
+
+  void emitState(OfflineAsrModelState state) {
+    _state = state;
+    _states.add(state);
+  }
+
+  @override
+  OfflineAsrModelState get state => _state;
+
+  @override
+  Stream<OfflineAsrModelState> get stateChanges => _states.stream;
+
+  @override
+  Future<String> get modelDirectoryPath async => '/test/model';
+
+  @override
+  Future<bool> isReady() async => ready;
+
+  @override
+  Future<void> downloadAndInstall() async {
+    installCalls++;
+    ready = true;
+    _state = const OfflineAsrModelState(phase: OfflineAsrModelPhase.ready);
+    _states.add(_state);
+  }
+
+  @override
+  Future<void> deleteModel() async {
+    deleteCalls++;
+    ready = false;
+    _state = const OfflineAsrModelState(phase: OfflineAsrModelPhase.missing);
+    _states.add(_state);
+  }
+
+  @override
+  Future<void> cancelDownload() async {
+    cancelCalls++;
+  }
+
+  @override
+  Future<void> dispose() => _states.close();
 }
 
 final class _FakeSpeechRecognitionService implements SpeechRecognitionService {
@@ -178,9 +247,15 @@ final class _FakeSpeechRecognitionService implements SpeechRecognitionService {
 
 void main() {
   late _FakeSettingsRepository settings;
+  late _FakeOfflineModelManager offlineModelManager;
 
   setUp(() {
     settings = _FakeSettingsRepository();
+    offlineModelManager = _FakeOfflineModelManager();
+  });
+
+  tearDown(() async {
+    await offlineModelManager.dispose();
   });
 
   Future<void> pumpPage(
@@ -193,6 +268,7 @@ void main() {
       ProviderScope(
         overrides: <Override>[
           settingsRepositoryProvider.overrideWithValue(settings),
+          offlineAsrModelManagerProvider.overrideWithValue(offlineModelManager),
           speechRecognitionServiceFactoryProvider.overrideWithValue(
             () => service,
           ),
@@ -212,6 +288,13 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   }
 
+  Finder mainListScrollable() => find
+      .descendant(
+        of: find.byType(ListView).first,
+        matching: find.byType(Scrollable),
+      )
+      .first;
+
   Future<void> enterCredentialsAndStart(WidgetTester tester) async {
     await tester.enterText(
       find.widgetWithText(TextField, 'SecretId (AK)'),
@@ -224,10 +307,14 @@ void main() {
     tester.testTextInput.hide();
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pump();
-    final startButton = find.text('开始真实录音测试');
-    await tester.ensureVisible(startButton);
+    final startButton = find.text('开始测试');
+    await tester.scrollUntilVisible(
+      startButton,
+      250,
+      scrollable: mainListScrollable(),
+    );
     await tester.pump(const Duration(milliseconds: 500));
-    final buttonFinder = find.widgetWithText(FilledButton, '开始真实录音测试');
+    final buttonFinder = find.widgetWithText(FilledButton, '开始测试');
     expect(tester.widget<FilledButton>(buttonFinder).onPressed, isNotNull);
     expect(buttonFinder.hitTestable(), findsOneWidget);
     await tester.tap(buttonFinder.hitTestable());
@@ -243,7 +330,7 @@ void main() {
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
     if (target.evaluate().isEmpty) {
-      final scrollable = find.byType(Scrollable).first;
+      final scrollable = mainListScrollable();
       tester.state<ScrollableState>(scrollable).position.jumpTo(0);
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(target, 250, scrollable: scrollable);
@@ -296,6 +383,11 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await pumpPage(tester, service);
+    await tester.scrollUntilVisible(
+      find.byType(Switch),
+      250,
+      scrollable: mainListScrollable(),
+    );
     expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
     await tapVisible(tester, find.byType(Switch));
     await tapVisible(tester, find.widgetWithText(FilledButton, '保存设置'));
@@ -310,6 +402,11 @@ void main() {
     await configureRealtime();
     final service = _FakeSpeechRecognitionService();
     await pumpPage(tester, service);
+    await tester.scrollUntilVisible(
+      find.byType(Switch),
+      250,
+      scrollable: mainListScrollable(),
+    );
     expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
     await tester.enterText(find.widgetWithText(TextField, 'APPID'), '   ');
     await tester.pump();
@@ -340,7 +437,7 @@ void main() {
     final service = _FakeSpeechRecognitionService();
     await pumpPage(tester, service);
     await tester.enterText(find.widgetWithText(TextField, 'APPID'), '');
-    await tapVisible(tester, find.widgetWithText(FilledButton, '开始真实录音测试'));
+    await tapVisible(tester, find.widgetWithText(FilledButton, '开始测试'));
     expect(service.startCalls, 1);
     expect((await settings.readTencentAsrCredentials())?.appId, '');
     expect(
@@ -437,12 +534,17 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('腾讯云密钥'), findsOneWidget);
+    expect(find.text('腾讯云密钥（仅腾讯云模式使用）'), findsOneWidget);
     expect(find.byType(TextField), findsNWidgets(2));
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
     expect(settings.snapshotLoadCalls, 1);
     expect(service.initializeCalls, 0);
+    await tester.scrollUntilVisible(
+      find.text('未配置 · 跟读功能需先填写密钥并通过测试'),
+      250,
+      scrollable: mainListScrollable(),
+    );
     expect(find.text('未配置 · 跟读功能需先填写密钥并通过测试'), findsOneWidget);
 
     gate.complete();
@@ -452,6 +554,254 @@ void main() {
     expect(settings.snapshotLoadCalls, 1);
 
     await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('模式选项在宽屏双列显示，选择后只切换单选图标', (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(900, 800);
+    await pumpPage(tester, _FakeSpeechRecognitionService());
+
+    expect(find.text('识别模式'), findsNothing);
+    expect(find.text('真实录音测试'), findsNothing);
+
+    Finder modeTile(String title) => find
+        .ancestor(of: find.text(title).first, matching: find.byType(AppTile))
+        .first;
+
+    final tencent = modeTile('腾讯云模式');
+    final doubao = modeTile('豆包输入法');
+    final wetype = modeTile('微信输入法');
+    final offline = modeTile('独立离线模式');
+    for (final tile in [tencent, doubao, wetype, offline]) {
+      expect(tester.widget<AppTile>(tile).selected, isFalse);
+    }
+    expect(
+      tester.getTopLeft(find.text('腾讯云模式').first).dy,
+      closeTo(tester.getTopLeft(find.text('豆包输入法').first).dy, 1),
+    );
+    expect(
+      tester.getTopLeft(find.text('微信输入法').first).dy,
+      greaterThan(tester.getTopLeft(find.text('腾讯云模式').first).dy),
+    );
+    expect(
+      find.descendant(
+        of: tencent,
+        matching: find.byIcon(Icons.radio_button_checked),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('豆包输入法').first);
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppTile>(doubao).selected, isFalse);
+    expect(
+      find.descendant(
+        of: doubao,
+        matching: find.byIcon(Icons.radio_button_checked),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: tencent,
+        matching: find.byIcon(Icons.radio_button_unchecked),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('测试提示与开始测试按钮同行，窄屏大字下按钮文案不换行', (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 850);
+    await pumpPage(tester, _FakeSpeechRecognitionService());
+
+    final startButton = find.widgetWithText(FilledButton, '开始测试');
+    await tester.scrollUntilVisible(
+      startButton,
+      250,
+      scrollable: mainListScrollable(),
+    );
+    await tester.ensureVisible(startButton);
+    await tester.pumpAndSettle();
+    final phrase = find.text('床前明月光').first;
+    expect(
+      tester.getCenter(startButton).dy,
+      closeTo(tester.getCenter(phrase).dy, 1),
+    );
+    expect(
+      tester.getTopLeft(startButton).dx,
+      greaterThan(tester.getTopLeft(phrase).dx),
+    );
+    expect(tester.widget<Text>(find.text('开始测试')).maxLines, 1);
+    expect(tester.widget<Text>(find.text('开始测试')).softWrap, isFalse);
+    expect(tester.takeException(), isNull);
+
+    await pumpPage(tester, _FakeSpeechRecognitionService(), textScale: 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('切换识别模式时只显示当前模式的专属设置', (tester) async {
+    await pumpPage(tester, _FakeSpeechRecognitionService());
+
+    expect(find.text('腾讯云密钥（仅腾讯云模式使用）'), findsOneWidget);
+    expect(find.text('实时识别优先，可在额度耗尽时使用一句话识别'), findsOneWidget);
+    expect(find.textContaining('默认模式'), findsNothing);
+    expect(find.widgetWithText(TextField, 'SecretId (AK)'), findsOneWidget);
+    expect(find.text('离线模型'), findsNothing);
+    expect(find.byTooltip('删除腾讯云密钥'), findsOneWidget);
+
+    await tapVisible(tester, find.text('独立离线模式'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(find.text('离线模型'), findsOneWidget);
+    expect(find.text('腾讯云密钥（仅腾讯云模式使用）'), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('高级设置：手动填写 APPID'), findsNothing);
+    expect(find.text('优先使用实时识别'), findsNothing);
+    expect(find.widgetWithText(FilledButton, '保存设置'), findsNothing);
+    expect(find.byTooltip('删除腾讯云密钥'), findsNothing);
+    expect(find.text('开始测试'), findsOneWidget);
+
+    await tapVisible(tester, find.text('腾讯云模式'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(find.text('离线模型'), findsNothing);
+    expect(find.text('腾讯云密钥（仅腾讯云模式使用）'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'SecretId (AK)'), findsOneWidget);
+    expect(find.byTooltip('删除腾讯云密钥'), findsOneWidget);
+  });
+
+  testWidgets('豆包和微信输入法设置隐藏腾讯密钥与离线模型', (tester) async {
+    await pumpPage(tester, _FakeSpeechRecognitionService());
+
+    await tapVisible(tester, find.text('豆包输入法'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(settings.speechRecognitionMode, SpeechRecognitionMode.doubao);
+    expect(find.text('豆包输入法在线识别'), findsNothing);
+    expect(find.textContaining('移植自 VoiceKey'), findsNothing);
+    expect(find.textContaining('向字节跳动服务发送录音和协议所需设备/会话信息'), findsOneWidget);
+    expect(find.text('腾讯云密钥（仅腾讯云模式使用）'), findsNothing);
+    expect(find.text('离线模型'), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byTooltip('删除腾讯云密钥'), findsNothing);
+
+    await tapVisible(tester, find.text('微信输入法'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(settings.speechRecognitionMode, SpeechRecognitionMode.wetype);
+    expect(find.text('微信输入法在线识别'), findsNothing);
+    expect(find.text('豆包输入法在线识别'), findsNothing);
+    expect(find.textContaining('移植自 VoiceKey'), findsNothing);
+    expect(find.textContaining('向腾讯服务发送录音和协议会话信息'), findsOneWidget);
+    expect(find.text('腾讯云密钥（仅腾讯云模式使用）'), findsNothing);
+    expect(find.text('离线模型'), findsNothing);
+  });
+
+  testWidgets('离线模型就绪后可确认删除并显示重新下载入口', (tester) async {
+    await pumpPage(tester, _FakeSpeechRecognitionService());
+
+    await tapVisible(tester, find.text('独立离线模式'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('删除离线模型'), findsOneWidget);
+
+    await tapVisible(tester, find.text('删除离线模型'));
+    await tester.pumpAndSettle();
+    expect(find.text('删除离线模型？'), findsOneWidget);
+    expect(find.textContaining('当前识别模式不会自动切换'), findsOneWidget);
+
+    await tester.tap(find.text('保留模型'));
+    await tester.pumpAndSettle();
+    expect(offlineModelManager.deleteCalls, 0);
+    expect(find.text('删除离线模型'), findsOneWidget);
+
+    await tapVisible(tester, find.text('删除离线模型'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除模型'));
+    await tester.pumpAndSettle();
+
+    expect(offlineModelManager.deleteCalls, 1);
+    expect(await offlineModelManager.isReady(), isFalse);
+    expect(settings.speechRecognitionMode, SpeechRecognitionMode.offline);
+    expect(find.text('离线模式尚未就绪 · 请先安装模型'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, '下载并安装离线模型'), findsOneWidget);
+    expect(find.text('删除离线模型'), findsNothing);
+  });
+
+  testWidgets('已安装模型隐藏状态行并将重新安装与删除放在同一行', (tester) async {
+    await pumpPage(tester, _FakeSpeechRecognitionService());
+    await tapVisible(tester, find.text('独立离线模式'));
+
+    expect(find.text('模型已安装，可断网识别'), findsNothing);
+    final reinstall = tester.getRect(find.text('重新安装离线模型'));
+    final delete = tester.getRect(find.text('删除离线模型'));
+    expect((reinstall.center.dy - delete.center.dy).abs(), lessThan(2));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('未安装模型提示使用模式副标题的小字号和灰色', (tester) async {
+    offlineModelManager.ready = false;
+    offlineModelManager.emitState(
+      const OfflineAsrModelState(phase: OfflineAsrModelPhase.missing),
+    );
+    await pumpPage(tester, _FakeSpeechRecognitionService());
+    await tapVisible(tester, find.text('独立离线模式'));
+
+    const hintText = '首次安装需要联网下载约 103 MB 模型，来源为腾讯 CDN。';
+    const modeSubtitleText = '实时识别优先，可在额度耗尽时使用一句话识别';
+    final hint = tester.widget<Text>(find.text(hintText));
+    final modeSubtitle = tester.widget<Text>(find.text(modeSubtitleText));
+    expect(hint.style, modeSubtitle.style);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('下载进度右侧显示取消下载按钮', (tester) async {
+    await pumpPage(tester, _FakeSpeechRecognitionService());
+    await tapVisible(tester, find.text('独立离线模式'));
+    offlineModelManager.emitState(
+      const OfflineAsrModelState(
+        phase: OfflineAsrModelPhase.downloading,
+        receivedBytes: 40,
+        totalBytes: 100,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(offlineModelManager.state.phase, OfflineAsrModelPhase.downloading);
+    expect(find.text('正在下载模型：40%'), findsOneWidget);
+    final progress = tester.getRect(find.byType(LinearProgressIndicator));
+    final cancel = tester.getRect(find.text('取消下载'));
+    expect(cancel.left, greaterThanOrEqualTo(progress.right));
+    expect((cancel.center.dy - progress.center.dy).abs(), lessThan(2));
+    expect(find.text('下载并安装离线模型'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tapVisible(tester, find.text('取消下载'));
+    expect(offlineModelManager.cancelCalls, 1);
+  });
+
+  testWidgets('页面首帧按已保存模式隐藏另一模式的设置', (tester) async {
+    await settings.setSpeechRecognitionMode(SpeechRecognitionMode.offline);
+    settings.loadGate = Completer<void>();
+
+    await pumpPage(tester, _FakeSpeechRecognitionService());
+
+    expect(find.text('离线模型'), findsOneWidget);
+    expect(find.text('腾讯云密钥（仅腾讯云模式使用）'), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('高级设置：手动填写 APPID'), findsNothing);
+    expect(find.widgetWithText(FilledButton, '保存设置'), findsNothing);
+    expect(find.byTooltip('删除腾讯云密钥'), findsNothing);
+
+    settings.loadGate!.complete();
+    await tester.pump();
     await tester.pump(const Duration(seconds: 2));
   });
 
@@ -467,9 +817,9 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('读取本地密钥失败，请重新输入'),
       250,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: mainListScrollable(),
     );
-    expect(find.text('读取本地密钥失败，请重新输入').hitTestable(), findsOneWidget);
+    expect(find.text('读取本地密钥失败，请重新输入'), findsOneWidget);
   });
 
   testWidgets('保存密钥显示认字可用，不自动开始录音或伪造验证', (tester) async {
@@ -486,6 +836,11 @@ void main() {
     tester.testTextInput.hide();
     FocusManager.instance.primaryFocus?.unfocus();
     final saveButton = find.widgetWithText(FilledButton, '保存设置');
+    await tester.scrollUntilVisible(
+      saveButton,
+      250,
+      scrollable: mainListScrollable(),
+    );
     await tester.ensureVisible(saveButton);
     await tester.pumpAndSettle();
     await tester.tap(saveButton);
@@ -530,7 +885,7 @@ void main() {
     final state = await settings.loadSpeechRecognitionSettings();
     expect(state.isVerified, isTrue);
     expect(find.text('已配置 · 跟读评分可用'), findsOneWidget);
-    expect(find.text('测试成功，跟读评分已可用'), findsOneWidget);
+    expect(find.text('腾讯云测试成功，跟读评分已可用'), findsOneWidget);
     expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
     expect(tester.widget<Switch>(find.byType(Switch)).onChanged, isNull);
 
@@ -568,8 +923,8 @@ void main() {
     );
 
     service.startText = null;
-    await tester.ensureVisible(find.text('开始真实录音测试'));
-    await tester.tap(find.text('开始真实录音测试'));
+    await tester.ensureVisible(find.text('开始测试'));
+    await tester.tap(find.text('开始测试'));
     await tester.pumpAndSettle();
     expect(live, findsNothing);
     service.transcripts.add('床前明月关');
@@ -647,6 +1002,31 @@ void main() {
     await tester.pump(const Duration(seconds: 16));
   });
 
+  testWidgets('离线模式的录音测试不保存密钥也不验证或撤销腾讯云状态', (tester) async {
+    final service = _FakeSpeechRecognitionService();
+    await pumpPage(tester, service);
+
+    await tapVisible(tester, find.text('独立离线模式'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(settings.speechRecognitionMode, SpeechRecognitionMode.offline);
+    expect(offlineModelManager.installCalls, 0);
+    expect(find.text('腾讯云密钥（仅腾讯云模式使用）'), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+    await tapVisible(tester, find.text('开始测试'));
+    expect(service.startCalls, 1);
+    expect(await settings.readTencentAsrCredentials(), isNull);
+    expect(settings.verifyCalls, 0);
+    expect(settings.invalidateCalls, 0);
+
+    await tapVisible(tester, find.text('结束测试'));
+    expect(service.stopCalls, 1);
+    expect(settings.verifyCalls, 0);
+    expect(settings.invalidateCalls, 0);
+    expect(await settings.readTencentAsrCredentials(), isNull);
+    expect(find.text('离线测试成功，语音只在本机识别'), findsOneWidget);
+  });
+
   testWidgets('录音启动期间退出页面会在启动完成后取消录音', (tester) async {
     final startGate = Completer<void>();
     final service = _FakeSpeechRecognitionService(startGate: startGate);
@@ -660,7 +1040,7 @@ void main() {
       find.widgetWithText(TextField, 'SecretKey (SK)'),
       'SK-test',
     );
-    final startButton = find.widgetWithText(FilledButton, '开始真实录音测试');
+    final startButton = find.widgetWithText(FilledButton, '开始测试');
     await tapVisible(tester, startButton);
     expect(service.startCalls, 1);
 

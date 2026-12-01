@@ -43,37 +43,95 @@ class AppTileChoiceGroup<T> extends StatelessWidget {
     required this.choices,
     required this.selectedValue,
     required this.onChanged,
-  });
+    this.maxColumns = 1,
+    this.minColumnWidth = 320,
+  }) : assert(maxColumns > 0),
+       assert(minColumnWidth > 0);
 
   final List<AppTileChoice<T>> choices;
   final T selectedValue;
   final ValueChanged<T> onChanged;
 
+  /// Maximum number of columns. The group stays a divided list by default.
+  final int maxColumns;
+
+  /// Minimum width reserved for each choice before adding another column.
+  final double minColumnWidth;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return AppTileGroup(
-      children: [
-        for (final choice in choices)
-          AppTile(
-            icon: choice.icon,
-            iconColor: theme.colorScheme.primary,
-            title: choice.title,
-            subtitle: choice.subtitle,
-            flat: true,
-            selected: choice.value == selectedValue,
-            allowTapWithTrailing: true,
-            trailing: Icon(
-              choice.value == selectedValue
-                  ? Icons.radio_button_checked
-                  : Icons.radio_button_unchecked,
-              color: choice.value == selectedValue
-                  ? theme.colorScheme.onPrimaryContainer
-                  : theme.colorScheme.onSurfaceVariant,
+    if (maxColumns == 1) {
+      return AppTileGroup(
+        children: [
+          for (final choice in choices)
+            AppTile(
+              icon: choice.icon,
+              iconColor: theme.colorScheme.primary,
+              title: choice.title,
+              subtitle: choice.subtitle,
+              flat: true,
+              selected: choice.value == selectedValue,
+              allowTapWithTrailing: true,
+              trailing: Icon(
+                choice.value == selectedValue
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+                color: choice.value == selectedValue
+                    ? theme.colorScheme.onPrimaryContainer
+                    : theme.colorScheme.onSurfaceVariant,
+              ),
+              onTap: () => onChanged(choice.value),
             ),
-            onTap: () => onChanged(choice.value),
-          ),
-      ],
+        ],
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availableWidth = constraints.maxWidth;
+        final columnCount = availableWidth.isFinite
+            ? ((availableWidth + SpacingTokens.md) /
+                      (minColumnWidth + SpacingTokens.md))
+                  .floor()
+                  .clamp(1, maxColumns)
+                  .toInt()
+            : maxColumns;
+        final tileWidth = availableWidth.isFinite
+            ? (availableWidth - SpacingTokens.md * (columnCount - 1)) /
+                  columnCount
+            : minColumnWidth;
+
+        return Wrap(
+          spacing: SpacingTokens.md,
+          runSpacing: SpacingTokens.md,
+          children: [
+            for (final choice in choices)
+              SizedBox(
+                width: tileWidth,
+                child: Semantics(
+                  selected: choice.value == selectedValue,
+                  child: AppTile(
+                    icon: choice.icon,
+                    iconColor: theme.colorScheme.primary,
+                    title: choice.title,
+                    subtitle: choice.subtitle,
+                    allowTapWithTrailing: true,
+                    trailing: Icon(
+                      choice.value == selectedValue
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked,
+                      color: choice.value == selectedValue
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.onSurfaceVariant,
+                    ),
+                    onTap: () => onChanged(choice.value),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

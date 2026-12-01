@@ -160,6 +160,7 @@ void main() {
     expect(find.text('音频设置'), findsOneWidget);
     expect(find.text('英语声音'), findsNothing);
     expect(find.text('语音识别设置'), findsOneWidget);
+    expect(find.text('选择识别模式、管理离线模型与测试录音'), findsOneWidget);
     expect(find.text('音效'), findsNothing);
     expect(find.text('触觉反馈'), findsNothing);
     await tester.tap(find.text('AI 设置'));
