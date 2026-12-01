@@ -602,10 +602,14 @@ void main() {
         ),
       ),
     );
-    await tester.pump();
-    await tester.tap(find.text('12'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    // 日历网格有交错入场动画，等待日期移入最终可点击位置。
+    await tester.pumpAndSettle();
+    final day = find.text('12');
+    expect(day.hitTestable(), findsOneWidget);
+    await tester.tap(day);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.text('7/9 题'), findsOneWidget);
     final before = tester.widget<Text>(find.text('7/9 题')).style!.color;
     for (final mode in [ThemeMode.dark, ThemeMode.light]) {
       container.read(themeModeProvider.notifier).setMode(mode);
