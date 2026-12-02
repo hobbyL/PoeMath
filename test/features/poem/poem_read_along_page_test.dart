@@ -269,9 +269,11 @@ void main() {
 
     // 模拟设置页先持久化模式；当前页面通过共享模式 Provider 收到通知。
     selectedMode = SpeechRecognitionMode.wetype;
-    await HiveBoxes.settings.put(
-      SettingsRepository.speechRecognitionModeKey,
-      selectedMode.name,
+    await tester.runAsync(
+      () => HiveBoxes.settings.put(
+        SettingsRepository.speechRecognitionModeKey,
+        selectedMode.name,
+      ),
     );
     await tester.pump();
     await tester.pump();
