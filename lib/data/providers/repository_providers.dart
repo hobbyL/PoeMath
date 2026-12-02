@@ -45,6 +45,8 @@ import 'package:poemath/core/services/speech/tencent_speech_recognition_service.
 import 'package:poemath/core/services/sound_service.dart';
 import 'package:poemath/core/services/haptic_service.dart';
 import 'package:poemath/core/services/tts/worker_tts_client.dart';
+import 'package:poemath/core/services/tts/mimo_tts_client.dart';
+import 'package:poemath/core/services/tts/pcm_stream_player.dart';
 import 'package:poemath/core/services/tts_service.dart';
 import 'package:poemath/core/services/webdav_service.dart';
 
@@ -187,6 +189,8 @@ final ttsServiceProvider = Provider<TtsService>((ref) {
     settings,
     cloudClient: ref.watch(workerTtsClientProvider),
   );
+    mimoClient: ref.watch(mimoTtsClientProvider),
+    pcmPlayerFactory: AudioStreamPcmPlayer.new,
   ref.onDispose(service.dispose);
   return service;
 });
@@ -263,6 +267,12 @@ final workerTtsClientProvider = Provider<WorkerTtsClient>((ref) {
 });
 
 final speechRecognitionServiceProvider = Provider<SpeechRecognitionService>((
+final mimoTtsClientProvider = Provider<MimoTtsClient>((ref) {
+  final client = MimoTtsClient();
+  ref.onDispose(client.close);
+  return client;
+});
+
   ref,
 ) {
   final service = ref.watch(speechRecognitionServiceFactoryProvider)();

@@ -10,6 +10,16 @@ rootProject.buildDir = "../build"
 subprojects {
     project.buildDir = "${rootProject.buildDir}/${project.name}"
 }
+subprojects { project ->
+    // audio_stream_player 1.1.0 targets Java 17 while Flutter's Kotlin
+    // convention targets 21. Keep both compile tasks aligned for this plugin.
+    if (project.name == "audio_stream_player") {
+        project.afterEvaluate {
+            project.android.compileOptions.sourceCompatibility = JavaVersion.VERSION_21
+            project.android.compileOptions.targetCompatibility = JavaVersion.VERSION_21
+        }
+    }
+}
 subprojects {
     project.evaluationDependsOn(":app")
 }

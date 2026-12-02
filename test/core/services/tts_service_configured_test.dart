@@ -34,6 +34,28 @@ class _Player implements CloudAudioPlayer {
 }
 
 void main() {
+  test('关闭服务时显式 Worker 试听只验证指定配置，不改变全局开关', () async {
+    final settings = NarrationSettings()..enabled = false;
+    final cloud = NarrationCloud();
+    final player = _Player();
+    final tts = TtsService(
+      settings,
+      cloudClient: cloud.client,
+      cloudPlayer: player,
+    );
+    addTearDown(tts.dispose);
+    await tts.previewCloud(
+      'Hello.',
+      voice: englishTestVoice,
+      backend: TtsBackend.worker,
+    );
+    expect(cloud.requests.single['voice'], englishTestVoice.shortName);
+    expect(settings.enabled, isFalse);
+    expect(player.audio, hasLength(1));
+    await expectLater(tts.speak('普通朗读'), throwsA(isA<TtsException>()));
+    expect(cloud.requests, hasLength(1));
+  });
+
   test('英文试听使用指定音色和共用语速，缓存与中文隔离且不改中文偏好', () async {
     final settings = NarrationSettings()
       ..enabled = true
