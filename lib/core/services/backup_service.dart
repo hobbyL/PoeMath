@@ -988,16 +988,6 @@ class BackupService {
     final providerPayload = credentials[kCredKeyLlmProviderKeys];
     if (providerPayload != null) {
       final keys = _decodeProviderKeys(providerPayload);
-    final mimoApiKey = credentials[kCredKeyMimoTtsApiKey];
-    if (mimoApiKey != null && mimoApiKey.isNotEmpty) {
-      final old = await _secureStore.readMimoTtsApiKey();
-      undo.add(
-        () => old == null
-            ? _secureStore.deleteMimoTtsApiKey()
-            : _secureStore.saveMimoTtsApiKey(old),
-      );
-      await _secureStore.saveMimoTtsApiKey(mimoApiKey);
-    }
       final ids = LlmProviderConfig.decodeList(
         HiveBoxes.settings.get('llm_providers') as String?,
       ).map((c) => c.id).toSet();
