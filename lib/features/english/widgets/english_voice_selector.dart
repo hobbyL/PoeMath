@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:poemath/core/services/cloud_usage_service.dart';
 import 'package:poemath/core/services/parent_access_service.dart';
+import 'package:poemath/core/services/tts/mimo_tts_client.dart';
 import 'package:poemath/core/services/tts/tts_models.dart';
 import 'package:poemath/core/services/tts_service.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
@@ -15,8 +16,12 @@ import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/features/english/english_providers.dart';
 
-/// 供统一设置列表复用的英文音色行；目录与选择操作在独立弹层中展示。
-AppTile buildEnglishVoiceTile(BuildContext context, WidgetRef ref) {
+/// 英文音色设置行；目录与选择操作在独立弹层中展示。
+AppTile buildEnglishVoiceTile(
+  BuildContext context,
+  WidgetRef ref, {
+  bool flat = false,
+}) {
   final selected = ref.watch(englishVoiceProvider);
   final voices = ref.watch(englishVoicesProvider);
   return AppTile(
@@ -30,21 +35,84 @@ AppTile buildEnglishVoiceTile(BuildContext context, WidgetRef ref) {
             error: (_, __) => '音色读取失败，点击重试',
           )
         : '${selected.localName} · ${selected.locale}',
+    flat: flat,
     onTap: () {
-      if (voices.hasError) ref.invalidate(englishVoicesProvider);
+      final backend =
+          ref.read(settingsRepositoryProvider).ttsBackend == TtsBackend.mimo
+          ? TtsBackend.mimo
+          : TtsBackend.worker;
+      if (voices.hasError) {
+        ref.invalidate(englishVoiceCatalogProvider(backend));
+        ref.invalidate(englishVoicesProvider);
+      }
       AppSelectionSheet.show<void>(
         context: context,
         title: '英文音色',
-        builder: (_) => _EnglishVoiceChoices(ownerContext: context),
+        builder: (_) =>
+            _EnglishVoiceChoices(ownerContext: context, backend: backend),
       );
     },
   );
 }
 
+/// 服务卡片中的紧凑英文音色操作，保留完整音色名供辅助提示读取。
+Widget buildEnglishVoiceAction(
+  BuildContext context,
+  WidgetRef ref, {
+  required TtsBackend backend,
+  required ButtonStyle style,
+  bool enabled = true,
+}) {
+  final selected = ref.watch(englishVoiceForBackendProvider(backend));
+  final voices = ref.watch(englishVoiceCatalogProvider(backend));
+  final saved = ref.watch(englishSavedVoiceProvider(backend));
+  final savedVoice = voices.valueOrNull
+      ?.where((voice) => voice.shortName == saved)
+      .firstOrNull;
+  final name = saved == null || saved.isEmpty
+      ? selected?.localName ?? '音色'
+      : savedVoice?.localName ?? saved;
+  return Tooltip(
+    message: savedVoice == null
+        ? '英文音色：$name'
+        : '英文音色：$name · ${savedVoice.locale}',
+    child: TextButton.icon(
+      key: const ValueKey('tts-english-voice-action'),
+      onPressed: enabled
+          ? () {
+              if (voices.hasError) {
+                ref.invalidate(englishVoiceCatalogProvider(backend));
+              }
+              AppSelectionSheet.show<void>(
+                context: context,
+                title: '英文音色',
+                builder: (_) => _EnglishVoiceChoices(
+                  ownerContext: context,
+                  backend: backend,
+                ),
+              );
+            }
+          : null,
+      style: style,
+      icon: const Icon(Icons.translate_outlined, size: 18),
+      label: Text(
+        '英 $name',
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+      ),
+    ),
+  );
+}
+
 class _EnglishVoiceChoices extends ConsumerStatefulWidget {
-  const _EnglishVoiceChoices({required this.ownerContext});
+  const _EnglishVoiceChoices({
+    required this.ownerContext,
+    required this.backend,
+  });
 
   final BuildContext ownerContext;
+  final TtsBackend backend;
 
   @override
   ConsumerState<_EnglishVoiceChoices> createState() =>
@@ -90,22 +158,32 @@ class _EnglishVoiceChoicesState extends ConsumerState<_EnglishVoiceChoices> {
     try {
       assertParentAccess(context);
       final authorize = ParentAccessService.instance.captureAuthorization();
-      final key = englishVoiceSettingKey;
       authorize();
-      await HiveBoxes.settings.put(key, voice.shortName);
+      final settings = ref.read(settingsRepositoryProvider);
+      if (widget.backend == TtsBackend.mimo) {
+        await settings.setMimoTtsEnglishVoice(voice.shortName);
+      } else {
+        await HiveBoxes.settings.put(englishVoiceSettingKey, voice.shortName);
+      }
       saved = true;
       if (!mounted || !widget.ownerContext.mounted) return;
       authorize();
+      ref.invalidate(englishSavedVoiceProvider(widget.backend));
       ref.invalidate(englishVoiceProvider);
       _continuePreviewAfterClose = close;
       if (close) Navigator.pop(context);
-      final preview = _tts.previewCloud(_previewText, voice: voice);
+      final preview = _tts.previewCloud(
+        _previewText,
+        voice: voice,
+        backend: widget.backend,
+      );
       session = _previewSession = _tts.currentSessionId;
       await preview;
     } on Object catch (error, stackTrace) {
       if (session != null && session != _tts.currentSessionId) return;
       final message = switch (error) {
         WorkerTtsException() => error.message,
+        MimoTtsException() => error.message,
         CloudQuotaExceededException() => error.message,
         TtsException() => error.message,
         _ => saved ? '试听失败，请检查网络后重试' : '音色保存失败，请重试',
@@ -124,10 +202,10 @@ class _EnglishVoiceChoicesState extends ConsumerState<_EnglishVoiceChoices> {
 
   @override
   Widget build(BuildContext context) {
-    final selected = ref.watch(englishVoiceProvider);
+    final selected = ref.watch(englishVoiceForBackendProvider(widget.backend));
     final theme = Theme.of(context);
     return ref
-        .watch(englishVoicesProvider)
+        .watch(englishVoiceCatalogProvider(widget.backend))
         .when(
           loading: () => const Padding(
             padding: EdgeInsets.all(SpacingTokens.xl),
@@ -139,7 +217,8 @@ class _EnglishVoiceChoicesState extends ConsumerState<_EnglishVoiceChoices> {
             description: '请检查语音服务地址和网络后重试。',
             actions: [
               TextButton(
-                onPressed: () => ref.invalidate(englishVoicesProvider),
+                onPressed: () =>
+                    ref.invalidate(englishVoiceCatalogProvider(widget.backend)),
                 child: const Text('重试'),
               ),
             ],
@@ -181,7 +260,9 @@ class _EnglishVoiceChoicesState extends ConsumerState<_EnglishVoiceChoices> {
               TextButton(
                 onPressed: _saving
                     ? null
-                    : () => ref.invalidate(englishVoicesProvider),
+                    : () => ref.invalidate(
+                        englishVoiceCatalogProvider(widget.backend),
+                      ),
                 child: const Text('刷新音色'),
               ),
             ],

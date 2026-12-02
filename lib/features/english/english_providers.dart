@@ -149,32 +149,87 @@ String get englishVoiceSettingKey => ProfileScope.key('english_cloud_voice_v1');
 String englishVoiceKey(WorkerTtsVoice voice) =>
     'cloud|${voice.locale}|${voice.shortName}';
 
-final _englishTtsEndpointProvider = Provider<String>((ref) {
-  ref.watch(_englishSettingsChanges);
-  return ref.watch(settingsRepositoryProvider).ttsCloudBaseUrl;
-});
+final _englishTtsEndpointProvider =
+    Provider.family<(TtsBackend, String), TtsBackend>((ref, requestedBackend) {
+      ref.watch(_englishSettingsChanges);
+      final settings = ref.watch(settingsRepositoryProvider);
+      final backend = requestedBackend == TtsBackend.mimo
+          ? TtsBackend.mimo
+          : TtsBackend.worker;
+      return (
+        backend,
+        backend == TtsBackend.mimo
+            ? settings.mimoTtsBaseUrl
+            : settings.ttsCloudBaseUrl,
+      );
+    });
+
+final englishVoiceCatalogProvider = FutureProvider.autoDispose
+    .family<List<WorkerTtsVoice>, TtsBackend>((ref, requestedBackend) async {
+      final (backend, _) = ref.watch(
+        _englishTtsEndpointProvider(requestedBackend),
+      );
+      if (backend == TtsBackend.mimo) return kMimoEnglishVoices;
+      final voices = await ref
+          .watch(ttsServiceProvider)
+          .listCloudVoices(locale: 'en', backend: backend);
+      return voices
+          .where(
+            (voice) =>
+                voice.locale.split(RegExp('[-_]')).first.toLowerCase() == 'en',
+          )
+          .toList();
+    });
+
 final englishVoicesProvider = FutureProvider.autoDispose<List<WorkerTtsVoice>>((
   ref,
-) async {
-  ref.watch(_englishTtsEndpointProvider);
-  final voices = await ref
-      .watch(ttsServiceProvider)
-      .listCloudVoices(locale: 'en');
-  return voices
-      .where(
-        (voice) =>
-            voice.locale.split(RegExp('[-_]')).first.toLowerCase() == 'en',
-      )
-      .toList();
+) {
+  ref.watch(_englishSettingsChanges);
+  final settings = ref.watch(settingsRepositoryProvider);
+  final backend = settings.ttsBackend == TtsBackend.mimo
+      ? TtsBackend.mimo
+      : TtsBackend.worker;
+  return ref.watch(englishVoiceCatalogProvider(backend).future);
 });
-final englishVoiceProvider = Provider<WorkerTtsVoice?>((ref) {
+
+final englishSavedVoiceProvider = Provider.family<String?, TtsBackend>((
+  ref,
+  backend,
+) {
   ref.watch(_englishSettingsChanges);
   ref.watch(_englishProfiles);
-  final voices = ref.watch(englishVoicesProvider).valueOrNull ?? [];
-  final saved = HiveBoxes.settings.get(englishVoiceSettingKey);
-  return voices.where((voice) => voice.shortName == saved).firstOrNull ??
-      voices.where((voice) => voice.locale == 'en-US').firstOrNull ??
-      voices.firstOrNull;
+  final settings = ref.watch(settingsRepositoryProvider);
+  return backend == TtsBackend.mimo
+      ? settings.mimoTtsEnglishVoice
+      : HiveBoxes.settings.get(englishVoiceSettingKey) as String?;
+});
+
+WorkerTtsVoice? _selectedEnglishVoice(
+  List<WorkerTtsVoice> voices,
+  String? saved,
+) =>
+    voices.where((voice) => voice.shortName == saved).firstOrNull ??
+    voices.where((voice) => voice.locale == 'en-US').firstOrNull ??
+    voices.firstOrNull;
+
+final englishVoiceForBackendProvider =
+    Provider.family<WorkerTtsVoice?, TtsBackend>((ref, backend) {
+      final voices =
+          ref.watch(englishVoiceCatalogProvider(backend)).valueOrNull ?? [];
+      final saved = ref.watch(englishSavedVoiceProvider(backend));
+      return _selectedEnglishVoice(voices, saved);
+    });
+
+final englishVoiceProvider = Provider<WorkerTtsVoice?>((ref) {
+  ref.watch(_englishSettingsChanges);
+  final settings = ref.watch(settingsRepositoryProvider);
+  final backend = settings.ttsBackend == TtsBackend.mimo
+      ? TtsBackend.mimo
+      : TtsBackend.worker;
+  return _selectedEnglishVoice(
+    ref.watch(englishVoicesProvider).valueOrNull ?? [],
+    ref.watch(englishSavedVoiceProvider(backend)),
+  );
 });
 
 class EnglishGenerationState {

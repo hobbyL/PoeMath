@@ -10,6 +10,7 @@ import 'package:poemath/core/services/parent_access_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:poemath/core/services/tts/tts_models.dart';
+import 'package:poemath/core/services/tts/mimo_tts_client.dart';
 import 'package:poemath/core/services/tts/worker_tts_client.dart';
 import 'package:poemath/core/services/tts_service.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
@@ -17,6 +18,7 @@ import 'package:poemath/core/utils/logger.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/core/widgets/tts_voice_list.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
+import 'package:poemath/features/english/english_providers.dart';
 import 'package:poemath/features/english/widgets/english_voice_selector.dart';
 
 class TtsSettingsPage extends ConsumerStatefulWidget {
@@ -47,17 +49,23 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
 
   // ====== 云端朗读（自建 Worker 合成） ======
   bool _workerVerified = false;
+  bool _mimoVerified = false;
+  bool _verificationLoaded = false;
+  TtsBackend _backend = TtsBackend.worker;
   bool _cloudEnabled = false;
   String _cloudVoice = kDefaultWorkerVoice;
+  String _mimoVoice = kMimoChineseVoices.first.shortName;
 
   /// 「保存并验证」/ 试听进行中。
   bool _cloudBusy = false;
 
   /// 修改模式：已验证时重新展开输入表单。
   bool _editingConfig = false;
+  bool _editingMimoConfig = false;
 
   /// 验证失败的行内提示（具体原因），下次保存时清除。
   String? _verifyError;
+  String? _mimoVerifyError;
 
   /// 动态音色目录；null 表示尚未加载。
   List<WorkerTtsVoice>? _cloudVoices;
@@ -69,7 +77,10 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
 
   late final TextEditingController _baseUrlController;
   late final TextEditingController _apiKeyController;
+  late final TextEditingController _mimoBaseUrlController;
+  late final TextEditingController _mimoApiKeyController;
   bool _obscureApiKey = true;
+  bool _obscureMimoApiKey = true;
 
   /// 语速落盘防抖定时器。
   ///
@@ -91,12 +102,18 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
     _tts = ref.read(ttsServiceProvider);
     final settingsRepo = ref.read(settingsRepositoryProvider);
     _speed = settingsRepo.ttsSpeed;
+    _backend = settingsRepo.ttsBackend;
     _cloudEnabled = settingsRepo.ttsCloudEnabled;
     _cloudVoice = settingsRepo.ttsCloudVoice;
+    _mimoVoice = settingsRepo.mimoTtsChineseVoice;
     _baseUrlController = TextEditingController(
       text: settingsRepo.ttsCloudBaseUrl,
     );
     _apiKeyController = TextEditingController();
+    _mimoBaseUrlController = TextEditingController(
+      text: settingsRepo.mimoTtsBaseUrl,
+    );
+    _mimoApiKeyController = TextEditingController();
     _loadVerification();
   }
 
@@ -106,15 +123,21 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
       final verified = await settingsRepo.isWorkerTtsVerified();
       // 回填已保存的 API Key（安全存储，与 ASR 页回填模式一致）。
       final config = await settingsRepo.readWorkerTtsConfig();
+      final mimoVerified = await settingsRepo.isMimoTtsVerified();
+      final mimoConfig = await settingsRepo.readMimoTtsConfig();
       if (!mounted) return;
-      _updateState(() => _workerVerified = verified);
+      _updateState(() {
+        _workerVerified = verified;
+        _mimoVerified = mimoVerified;
+        _verificationLoaded = true;
+      });
       final savedKey = config?.apiKey ?? '';
       if (savedKey.isNotEmpty) {
         _apiKeyController.text = savedKey;
       }
-      if (verified && _cloudEnabled) {
-        _loadCloudVoices();
-      }
+      if (verified) _loadCloudVoices();
+      _mimoBaseUrlController.text = settingsRepo.mimoTtsBaseUrl;
+      _mimoApiKeyController.text = mimoConfig?.apiKey ?? '';
     } on Object catch (error, stackTrace) {
       // `on Object` 而非 `on Exception`：`settingsRepo` 的读取链最终落到
       // `HiveBoxes`，Hive 抛的 `HiveError extends Error`，`on Exception` 捕不到。
@@ -126,7 +149,13 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
         error: error,
         stackTrace: stackTrace,
       );
-      if (mounted) _updateState(() => _workerVerified = false);
+      if (mounted) {
+        _updateState(() {
+          _workerVerified = false;
+          _mimoVerified = false;
+          _verificationLoaded = true;
+        });
+      }
     }
   }
 
@@ -172,11 +201,70 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
 
   // ====== 云端朗读（自建 Worker 合成） ======
 
-  Future<void> _onCloudToggle(bool enabled) async {
-    _updateState(() => _cloudEnabled = enabled);
-    await ref.read(settingsRepositoryProvider).setTtsCloudEnabled(enabled);
-    if (enabled && _cloudVoices == null && !_cloudVoicesLoading) {
-      _loadCloudVoices();
+  Future<void> _selectBackend(TtsBackend backend) async {
+    if (_cloudBusy || (backend == _backend && _cloudEnabled)) return;
+    if (backend == TtsBackend.worker && !_workerVerified) return;
+    if (backend == TtsBackend.mimo && !_mimoVerified) return;
+    _updateState(() => _cloudBusy = true);
+    try {
+      await _tts.stop();
+      final settings = ref.read(settingsRepositoryProvider);
+      await settings.setTtsBackend(backend);
+      await settings.setTtsCloudEnabled(true);
+      if (!mounted) return;
+      _updateState(() {
+        _backend = backend;
+        _cloudEnabled = true;
+      });
+      if (backend == TtsBackend.worker && _cloudVoices == null) {
+        _loadCloudVoices();
+      }
+      ref.invalidate(englishVoicesProvider);
+    } on Object catch (error, stackTrace) {
+      AppLogger.e(
+        '切换 TTS 服务失败',
+        tag: 'TtsSettings',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(const SnackBar(content: Text('切换 TTS 服务失败，请重试')));
+      }
+    } finally {
+      if (mounted) _updateState(() => _cloudBusy = false);
+    }
+  }
+
+  Future<void> _clearBackend(TtsBackend backend) async {
+    if (_cloudBusy || !_cloudEnabled || _backend != backend) return;
+    _updateState(() => _cloudBusy = true);
+    try {
+      await _tts.stop();
+      final settings = ref.read(settingsRepositoryProvider);
+      await settings.setTtsBackend(TtsBackend.none);
+      await settings.setTtsCloudEnabled(false);
+      if (!mounted) return;
+      _updateState(() {
+        _backend = TtsBackend.none;
+        _cloudEnabled = false;
+      });
+      ref.invalidate(englishVoicesProvider);
+    } on Object catch (error, stackTrace) {
+      AppLogger.e(
+        '取消当前 TTS 服务失败',
+        tag: 'TtsSettings',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(const SnackBar(content: Text('取消当前 TTS 服务失败，请重试')));
+      }
+    } finally {
+      if (mounted) _updateState(() => _cloudBusy = false);
     }
   }
 
@@ -189,7 +277,7 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
       _cloudVoicesFailed = false;
     });
     try {
-      final voices = await _tts.listCloudVoices();
+      final voices = await _tts.listCloudVoices(backend: TtsBackend.worker);
       if (!mounted || request != _voiceRequest) return;
       _updateState(() {
         _cloudVoices = voices;
@@ -270,6 +358,132 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
     }
   }
 
+  Future<void> _onSaveAndVerifyMimo() async {
+    final settings = ref.read(settingsRepositoryProvider);
+    final baseUrl = _mimoBaseUrlController.text.trim();
+    final apiKey = _mimoApiKeyController.text.trim();
+    if (baseUrl.isEmpty || apiKey.isEmpty) {
+      _updateState(() => _mimoVerifyError = '服务地址与 API Key 均需填写');
+      return;
+    }
+    _updateState(() {
+      _cloudBusy = true;
+      _mimoVerifyError = null;
+    });
+    try {
+      final authorize = ParentAccessService.instance.captureAuthorization();
+      final config = MimoTtsConfig(
+        base: MimoTtsClient.normalizeBaseUrl(baseUrl),
+        apiKey: apiKey,
+      );
+      await _tts.verifyMimo(config);
+      if (!mounted) return;
+      authorize();
+      await settings.saveMimoTtsConfig(baseUrl: baseUrl, apiKey: apiKey);
+      authorize();
+      await settings.markMimoTtsVerified(expectedConfig: config);
+      if (!mounted) return;
+      _updateState(() {
+        _mimoVerified = true;
+        _editingMimoConfig = false;
+      });
+      AppLogger.d('MiMo 语音服务验证成功', tag: 'TtsSettings');
+    } on FormatException catch (error) {
+      if (mounted) _updateState(() => _mimoVerifyError = error.message);
+    } on MimoTtsException catch (error) {
+      if (mounted) _updateState(() => _mimoVerifyError = error.message);
+    } on Object catch (error, stackTrace) {
+      AppLogger.e(
+        'MiMo 语音服务保存或验证失败',
+        tag: 'TtsSettings',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) _updateState(() => _mimoVerifyError = '保存或验证失败，请稍后重试');
+    } finally {
+      if (mounted) _updateState(() => _cloudBusy = false);
+    }
+  }
+
+  Future<void> _cancelMimoEdit() async {
+    final settings = ref.read(settingsRepositoryProvider);
+    try {
+      final config = await settings.readMimoTtsConfig();
+      if (!mounted) return;
+      _updateState(() {
+        _editingMimoConfig = false;
+        _mimoBaseUrlController.text = settings.mimoTtsBaseUrl;
+        _mimoApiKeyController.text = config?.apiKey ?? '';
+        _obscureMimoApiKey = true;
+        _mimoVerifyError = null;
+      });
+    } on Object catch (error, stackTrace) {
+      AppLogger.e(
+        '恢复 MiMo 配置失败',
+        tag: 'TtsSettings',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) _updateState(() => _mimoVerifyError = '读取已保存的 MiMo 配置失败');
+    }
+  }
+
+  Future<void> _confirmDeleteMimoConfig() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('删除 MiMo 配置？'),
+        content: const Text('将删除 MiMo 服务地址与安全存储中的 API Key。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      final settings = ref.read(settingsRepositoryProvider);
+      await settings.deleteMimoTtsConfig();
+      if (_backend == TtsBackend.mimo && _cloudEnabled) {
+        await settings.setTtsBackend(TtsBackend.none);
+        await settings.setTtsCloudEnabled(false);
+      }
+      if (!mounted) return;
+      _updateState(() {
+        _mimoVerified = false;
+        _editingMimoConfig = false;
+        _mimoVerifyError = null;
+        if (_backend == TtsBackend.mimo) {
+          _backend = TtsBackend.none;
+          _cloudEnabled = false;
+        }
+        _mimoApiKeyController.clear();
+        _mimoBaseUrlController.text = MimoTtsClient.defaultBaseUrl;
+        _mimoVoice = settings.mimoTtsChineseVoice;
+      });
+      ref.invalidate(englishVoicesProvider);
+      AppLogger.d('MiMo 语音服务配置已删除', tag: 'TtsSettings');
+    } on Object catch (error, stackTrace) {
+      AppLogger.e(
+        '删除 MiMo 语音服务配置失败',
+        tag: 'TtsSettings',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(const SnackBar(content: Text('MiMo 配置删除失败，请重试')));
+      }
+    }
+  }
+
   /// 删除配置（确认对话框 → 删 Key + 指纹 + 设置并关闭云端开关）。
   Future<void> _confirmDeleteConfig() async {
     final scaffold = ScaffoldMessenger.of(context);
@@ -295,11 +509,18 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
     final settingsRepo = ref.read(settingsRepositoryProvider);
     try {
       await settingsRepo.deleteWorkerTtsConfig();
+      if (_backend == TtsBackend.worker && _cloudEnabled) {
+        await settingsRepo.setTtsBackend(TtsBackend.none);
+      }
       if (!mounted) return;
       _voiceRequest++;
       _updateState(() {
         _workerVerified = false;
-        _cloudEnabled = false;
+        if (_backend == TtsBackend.worker) {
+          _backend = TtsBackend.none;
+          _cloudEnabled = false;
+        }
+        _cloudVoice = settingsRepo.ttsCloudVoice;
         _editingConfig = false;
         _verifyError = null;
         _cloudVoices = null;
@@ -309,6 +530,7 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
       // 输入框回到默认地址，清除 Key 明文。
       _baseUrlController.text = settingsRepo.ttsCloudBaseUrl;
       _apiKeyController.clear();
+      ref.invalidate(englishVoicesProvider);
       AppLogger.d('自建语音服务配置已删除', tag: 'TtsSettings');
     } on Object catch (error, stackTrace) {
       // `deleteWorkerTtsConfig` 删的是 `HiveBoxes` 与安全存储；Hive 侧失败抛
@@ -328,18 +550,38 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
   }
 
   /// 选择云端音色：持久化 voice + 最佳风格，随后试听（不回退，展示具体原因）。
-  Future<void> _selectCloudVoice(WorkerTtsVoice voice) async {
+  Future<void> _selectCloudVoice(
+    WorkerTtsVoice voice,
+    TtsBackend backend,
+  ) async {
     if (_cloudBusy) return;
     _updateState(() => _cloudBusy = true);
     final settingsRepo = ref.read(settingsRepositoryProvider);
     final scaffold = ScaffoldMessenger.of(context);
     try {
-      await settingsRepo.setTtsCloudVoice(voice.shortName);
-      await settingsRepo.setTtsCloudStyle(voice.bestStyle);
-      if (mounted) _updateState(() => _cloudVoice = voice.shortName);
+      if (backend == TtsBackend.mimo) {
+        await settingsRepo.setMimoTtsChineseVoice(voice.shortName);
+      } else {
+        await settingsRepo.setTtsCloudVoice(voice.shortName);
+        await settingsRepo.setTtsCloudStyle(voice.bestStyle);
+      }
+      if (!mounted) return;
+      _updateState(() {
+        if (backend == TtsBackend.mimo) {
+          _mimoVoice = voice.shortName;
+        } else {
+          _cloudVoice = voice.shortName;
+        }
+      });
       await _tts.stop();
-      await _tts.previewCloud(_previewText);
+      if (!mounted) return;
+      await _tts.previewCloud(_previewText, backend: backend);
     } on WorkerTtsException catch (error) {
+      if (mounted) {
+        scaffold.clearSnackBars();
+        scaffold.showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } on MimoTtsException catch (error) {
       if (mounted) {
         scaffold.clearSnackBars();
         scaffold.showSnackBar(SnackBar(content: Text(error.message)));
@@ -386,6 +628,8 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
     _voiceChanges.dispose();
     _baseUrlController.dispose();
     _apiKeyController.dispose();
+    _mimoBaseUrlController.dispose();
+    _mimoApiKeyController.dispose();
     super.dispose();
   }
 
@@ -460,22 +704,9 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
 
             const SizedBox(height: SpacingTokens.lg),
 
-            // ====== 云端朗读音色（自建 Worker 合成） ======
-            _buildCloudCard(theme),
-
-            const SizedBox(height: SpacingTokens.lg),
-
-            AppTileGroup(
-              children: [
-                AppTile(
-                  icon: Icons.record_voice_over_outlined,
-                  iconColor: theme.colorScheme.primary,
-                  title: '中文音色',
-                  subtitle: _chineseVoiceSummary,
-                  onTap: _showChineseVoices,
-                ),
-                buildEnglishVoiceTile(context, ref),
-              ],
+            ResponsiveCardGrid(
+              preferredTileWidth: 400,
+              children: [_buildCloudCard(theme), _buildMimoCard(theme)],
             ),
           ],
         ),
@@ -483,16 +714,118 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
     );
   }
 
-  String get _chineseVoiceSummary {
-    final voices = _cloudVoices ?? kWorkerFallbackVoices;
+  String _chineseVoiceSummary(TtsBackend backend) {
+    final voices = backend == TtsBackend.mimo
+        ? kMimoChineseVoices
+        : _cloudVoices ?? kWorkerFallbackVoices;
+    final saved = backend == TtsBackend.mimo ? _mimoVoice : _cloudVoice;
     final selected = voices
-        .where((voice) => voice.shortName == _cloudVoice)
+        .where((voice) => voice.shortName == saved)
         .firstOrNull;
-    return selected?.localName ?? _cloudVoice;
+    return selected?.localName ?? saved;
   }
 
-  void _showChineseVoices() {
-    if (_cloudVoices == null) _loadCloudVoices();
+  Widget _buildVoiceSettings(
+    ThemeData theme, {
+    required TtsBackend backend,
+    required bool showManagementActions,
+    required bool actionsEnabled,
+    VoidCallback? onEdit,
+    VoidCallback? onDelete,
+  }) {
+    final chineseVoiceName = _chineseVoiceSummary(backend);
+    final actionStyle = TextButton.styleFrom(
+      minimumSize: const Size(0, SpacingTokens.minTapTarget),
+      padding: const EdgeInsets.symmetric(horizontal: SpacingTokens.xs),
+      textStyle: theme.textTheme.labelSmall,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: SpacingTokens.sm),
+      child: Column(
+        children: [
+          const Divider(),
+          Row(
+            key: const ValueKey('tts-service-action-row'),
+            children: [
+              Expanded(
+                flex: 3,
+                child: Tooltip(
+                  message: '中文音色：$chineseVoiceName',
+                  child: TextButton.icon(
+                    key: const ValueKey('tts-chinese-voice-action'),
+                    onPressed: actionsEnabled
+                        ? () => _showChineseVoices(backend)
+                        : null,
+                    style: actionStyle,
+                    icon: const Icon(
+                      Icons.record_voice_over_outlined,
+                      size: 18,
+                    ),
+                    label: Text(
+                      '中 $chineseVoiceName',
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: SpacingTokens.xs),
+              Expanded(
+                flex: 3,
+                child: buildEnglishVoiceAction(
+                  context,
+                  ref,
+                  backend: backend,
+                  style: actionStyle,
+                  enabled: actionsEnabled,
+                ),
+              ),
+              if (showManagementActions) ...[
+                const SizedBox(width: SpacingTokens.xs),
+                Expanded(
+                  flex: 2,
+                  child: TextButton.icon(
+                    key: const ValueKey('tts-edit-action'),
+                    onPressed: onEdit,
+                    style: actionStyle,
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    label: const Text(
+                      '修改',
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: SpacingTokens.xs),
+                Expanded(
+                  flex: 2,
+                  child: TextButton.icon(
+                    key: const ValueKey('tts-delete-action'),
+                    onPressed: onDelete,
+                    style: actionStyle,
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    label: const Text(
+                      '删除',
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showChineseVoices(TtsBackend backend) {
+    if (backend == TtsBackend.worker && _cloudVoices == null) {
+      _loadCloudVoices();
+    }
     AppSelectionSheet.show<void>(
       context: context,
       title: '中文音色',
@@ -503,17 +836,22 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
           void close() => Navigator.pop(sheetContext);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: _buildCloudVoiceDirectory(theme, onSelected: close),
+            children: _buildCloudVoiceDirectory(
+              theme,
+              backend: backend,
+              onSelected: close,
+            ),
           );
         },
       ),
     );
   }
 
-  /// 云端朗读音色卡片：未验证时配置表单；已验证时连接状态 + 开关 + 音色目录。
+  /// Worker 配置与音色归在同一卡片；开关代表是否为当前服务。
   Widget _buildCloudCard(ThemeData theme) {
-    final showForm = !_workerVerified || _editingConfig;
-    final canEnable = _workerVerified && !_cloudBusy;
+    final showForm =
+        _verificationLoaded && (!_workerVerified || _editingConfig);
+    final active = _backend == TtsBackend.worker && _cloudEnabled;
     final host =
         Uri.tryParse(_baseUrlController.text.trim())?.host ??
         kDefaultWorkerBaseUrl;
@@ -533,20 +871,34 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
               const SizedBox(width: SpacingTokens.sm),
               Expanded(
                 child: Text(
-                  'TTS 服务',
+                  '自建 Worker TTS',
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
               Switch(
-                value: _cloudEnabled,
-                onChanged: canEnable ? _onCloudToggle : null,
+                value: active,
+                onChanged:
+                    !_verificationLoaded ||
+                        _cloudBusy ||
+                        (!active && !_workerVerified)
+                    ? null
+                    : (enabled) => enabled
+                          ? _selectBackend(TtsBackend.worker)
+                          : _clearBackend(TtsBackend.worker),
               ),
             ],
           ),
           const SizedBox(height: SpacingTokens.xs),
-          if (showForm) ...[
+          if (!_verificationLoaded) ...[
+            Text(
+              '正在读取服务配置…',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ] else if (showForm) ...[
             Text(
               _workerVerified
                   ? '修改服务地址或 API Key 后需重新验证'
@@ -628,38 +980,171 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
             ),
           ] else ...[
             Text(
-              '已连接 · $host',
+              '已验证 · $host',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+          _buildVoiceSettings(
+            theme,
+            backend: TtsBackend.worker,
+            showManagementActions: _verificationLoaded && !showForm,
+            actionsEnabled: _verificationLoaded && !_cloudBusy,
+            onEdit: _cloudBusy
+                ? null
+                : () => _updateState(() => _editingConfig = true),
+            onDelete: _cloudBusy ? null : _confirmDeleteConfig,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMimoCard(ThemeData theme) {
+    final showForm =
+        _verificationLoaded && (!_mimoVerified || _editingMimoConfig);
+    final active = _backend == TtsBackend.mimo && _cloudEnabled;
+    final host =
+        Uri.tryParse(_mimoBaseUrlController.text.trim())?.host ??
+        MimoTtsClient.defaultBaseUrl;
+    return ColoredCard(
+      color: theme.colorScheme.primary,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.graphic_eq_outlined,
+                size: 20,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(width: SpacingTokens.sm),
+              Expanded(
+                child: Text(
+                  'MiMo TTS',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Switch(
+                value: active,
+                onChanged:
+                    !_verificationLoaded ||
+                        _cloudBusy ||
+                        (!active && !_mimoVerified)
+                    ? null
+                    : (enabled) => enabled
+                          ? _selectBackend(TtsBackend.mimo)
+                          : _clearBackend(TtsBackend.mimo),
+              ),
+            ],
+          ),
+          const SizedBox(height: SpacingTokens.xs),
+          if (!_verificationLoaded) ...[
+            Text(
+              '正在读取服务配置…',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ] else if (showForm) ...[
+            Text(
+              _mimoVerified
+                  ? '修改服务地址或 API Key 后需重新验证'
+                  : '填写 MiMo API 地址与 API Key',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: SpacingTokens.sm),
-            Text(
-              _cloudEnabled ? '中英文均使用此服务，音色分别设置，语速共用' : '开启后中英文均使用此服务朗读',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+            TextField(
+              controller: _mimoBaseUrlController,
+              enabled: !_cloudBusy,
+              keyboardType: TextInputType.url,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                labelText: 'MiMo API 地址',
+                prefixIcon: Icon(Icons.language_outlined),
+                hintText: MimoTtsClient.defaultBaseUrl,
               ),
             ),
+            const SizedBox(height: SpacingTokens.sm),
+            TextField(
+              controller: _mimoApiKeyController,
+              enabled: !_cloudBusy,
+              obscureText: _obscureMimoApiKey,
+              textInputAction: TextInputAction.done,
+              decoration: InputDecoration(
+                labelText: 'MiMo API Key',
+                prefixIcon: const Icon(Icons.key_outlined),
+                suffixIcon: IconButton(
+                  onPressed: _cloudBusy
+                      ? null
+                      : () => _updateState(
+                          () => _obscureMimoApiKey = !_obscureMimoApiKey,
+                        ),
+                  icon: Icon(
+                    _obscureMimoApiKey
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                  ),
+                  tooltip: _obscureMimoApiKey ? '显示密钥' : '隐藏密钥',
+                ),
+              ),
+            ),
+            if (_mimoVerifyError != null) ...[
+              const SizedBox(height: SpacingTokens.sm),
+              Text(
+                _mimoVerifyError!,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
+              ),
+            ],
             const SizedBox(height: SpacingTokens.sm),
             Wrap(
               spacing: SpacingTokens.md,
               runSpacing: SpacingTokens.xs,
               children: [
-                TextButton.icon(
-                  onPressed: _cloudBusy
-                      ? null
-                      : () => _updateState(() => _editingConfig = true),
-                  icon: const Icon(Icons.edit_outlined),
-                  label: const Text('修改'),
+                FilledButton.icon(
+                  onPressed: _cloudBusy ? null : _onSaveAndVerifyMimo,
+                  icon: _cloudBusy
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.cloud_done_outlined),
+                  label: const Text('保存并验证 MiMo'),
                 ),
-                TextButton.icon(
-                  onPressed: _cloudBusy ? null : _confirmDeleteConfig,
-                  icon: const Icon(Icons.delete_outlined),
-                  label: const Text('删除配置'),
-                ),
+                if (_mimoVerified)
+                  TextButton(
+                    onPressed: _cloudBusy ? null : _cancelMimoEdit,
+                    child: const Text('取消'),
+                  ),
               ],
             ),
+          ] else ...[
+            Text(
+              '已验证 · $host',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
           ],
+          _buildVoiceSettings(
+            theme,
+            backend: TtsBackend.mimo,
+            showManagementActions: _verificationLoaded && !showForm,
+            actionsEnabled: _verificationLoaded && !_cloudBusy,
+            onEdit: _cloudBusy
+                ? null
+                : () => _updateState(() => _editingMimoConfig = true),
+            onDelete: _cloudBusy ? null : _confirmDeleteMimoConfig,
+          ),
         ],
       ),
     );
@@ -668,9 +1153,11 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
   /// 动态音色目录：标准 Neural / DragonHD 高清分组，trailing 试听即选择。
   List<Widget> _buildCloudVoiceDirectory(
     ThemeData theme, {
+    required TtsBackend backend,
     required VoidCallback onSelected,
   }) {
-    if (_cloudVoicesLoading) {
+    final isWorker = backend == TtsBackend.worker;
+    if (isWorker && _cloudVoicesLoading) {
       return const [
         Padding(
           padding: EdgeInsets.all(SpacingTokens.md),
@@ -678,7 +1165,7 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
         ),
       ];
     }
-    final voices = _cloudVoices;
+    final voices = isWorker ? _cloudVoices : kMimoChineseVoices;
     if (voices == null || voices.isEmpty) {
       return [
         AppEmptyState(
@@ -693,7 +1180,7 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
     }
 
     return [
-      if (_cloudVoicesFailed)
+      if (isWorker && _cloudVoicesFailed)
         Padding(
           padding: const EdgeInsets.fromLTRB(
             SpacingTokens.md,
@@ -710,15 +1197,16 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
         ),
       TtsVoiceList(
         voices: voices,
-        selectedVoice: _cloudVoice,
+        selectedVoice: isWorker ? _cloudVoice : _mimoVoice,
         busy: _cloudBusy,
         onSelected: (voice) {
           onSelected();
-          _selectCloudVoice(voice);
+          _selectCloudVoice(voice, backend);
         },
-        onPreview: _selectCloudVoice,
+        onPreview: (voice) => _selectCloudVoice(voice, backend),
       ),
-      TextButton(onPressed: _loadCloudVoices, child: const Text('刷新音色')),
+      if (isWorker)
+        TextButton(onPressed: _loadCloudVoices, child: const Text('刷新音色')),
     ];
   }
 }

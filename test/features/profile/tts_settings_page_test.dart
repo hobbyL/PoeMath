@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
 import 'package:poemath/core/services/tts/tts_models.dart';
+import 'package:poemath/core/services/tts/mimo_tts_client.dart';
 import 'package:poemath/core/services/tts_service.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/core/theme/app_theme.dart';
@@ -65,18 +66,30 @@ void _stubBaseSettings(
   when(() => settings.ttsCloudVoice).thenReturn(kDefaultWorkerVoice);
   when(() => settings.ttsCloudStyle).thenReturn('poetry-reading');
   when(() => settings.ttsCloudBaseUrl).thenReturn(kDefaultWorkerBaseUrl);
+  when(() => settings.ttsBackend).thenReturn(TtsBackend.worker);
+  when(() => settings.mimoTtsBaseUrl)
+      .thenReturn('https://api.xiaomimimo.com/v1');
+  when(() => settings.mimoTtsChineseVoice).thenReturn('冰糖');
+  when(() => settings.mimoTtsEnglishVoice).thenReturn('Mia');
   when(() => settings.isWorkerTtsVerified()).thenAnswer((_) async => verified);
   when(() => settings.readWorkerTtsConfig()).thenAnswer((_) async => null);
+  when(() => settings.isMimoTtsVerified()).thenAnswer((_) async => false);
+  when(() => settings.readMimoTtsConfig()).thenAnswer((_) async => null);
 }
 
 void _stubTtsIdle(_MockTtsService tts, {List<WorkerTtsVoice>? cloudVoices}) {
   when(() => tts.stop()).thenAnswer((_) async {});
   when(() => tts.currentSessionId).thenReturn(1);
-  when(() => tts.previewCloud(any(), voice: any(named: 'voice')))
-      .thenAnswer((_) async {});
+  when(
+    () => tts.previewCloud(
+      any(),
+      voice: any(named: 'voice'),
+      backend: any(named: 'backend'),
+    ),
+  ).thenAnswer((_) async {});
   when(() => tts.getChineseVoices())
       .thenAnswer((_) async => const <Map<String, String>>[]);
-  when(() => tts.listCloudVoices())
+  when(() => tts.listCloudVoices(backend: TtsBackend.worker))
       .thenAnswer((_) async => cloudVoices ?? _testVoices);
 }
 
@@ -93,7 +106,8 @@ Future<void> _pumpPage(
       overrides: [
         settingsRepositoryProvider.overrideWithValue(settings),
         ttsServiceProvider.overrideWithValue(tts),
-        englishVoicesProvider.overrideWith((ref) async => englishVoices),
+        englishVoiceCatalogProvider(TtsBackend.worker)
+            .overrideWith((ref) async => englishVoices),
       ],
       child: MaterialApp(
         theme: theme,
@@ -110,8 +124,25 @@ Future<void> _pumpPage(
   await tester.pump(const Duration(seconds: 2));
 }
 
-Future<void> _openVoiceSheet(WidgetTester tester, String title) async {
-  final entry = find.widgetWithText(AppTile, title);
+Finder _serviceCard(TtsBackend backend) => find.ancestor(
+  of: find.text(backend == TtsBackend.mimo ? 'MiMo TTS' : '自建 Worker TTS'),
+  matching: find.byType(ColoredCard),
+);
+
+Finder _serviceAction(TtsBackend backend, String key) => find.descendant(
+  of: _serviceCard(backend),
+  matching: find.byKey(ValueKey(key)),
+);
+
+Future<void> _openVoiceSheet(
+  WidgetTester tester,
+  String title, {
+  TtsBackend backend = TtsBackend.worker,
+}) async {
+  final entry = _serviceAction(
+    backend,
+    title == '中文音色' ? 'tts-chinese-voice-action' : 'tts-english-voice-action',
+  );
   if (entry.evaluate().isEmpty) {
     await tester.scrollUntilVisible(
       entry,
@@ -121,15 +152,32 @@ Future<void> _openVoiceSheet(WidgetTester tester, String title) async {
   }
   await Scrollable.ensureVisible(tester.element(entry), alignment: .5);
   await tester.pumpAndSettle();
-  final group = find.ancestor(of: entry, matching: find.byType(AppTileGroup));
-  expect(group, findsOneWidget);
-  final rows = tester.widgetList<AppTile>(
-    find.descendant(of: group, matching: find.byType(AppTile)),
+  final serviceCard = find.ancestor(
+    of: entry,
+    matching: find.byType(ColoredCard),
   );
-  expect(rows.map((row) => row.title), ['中文音色', '英文音色']);
-  expect(rows.every((row) => row.flat), isTrue);
+  expect(serviceCard, findsOneWidget);
+  final actionRow = find.descendant(
+    of: serviceCard,
+    matching: find.byKey(const ValueKey('tts-service-action-row')),
+  );
+  expect(actionRow, findsOneWidget);
   expect(
-    find.descendant(of: group, matching: find.byType(Divider)),
+    find.descendant(
+      of: actionRow,
+      matching: find.byKey(const ValueKey('tts-chinese-voice-action')),
+    ),
+    findsOneWidget,
+  );
+  expect(
+    find.descendant(
+      of: actionRow,
+      matching: find.byKey(const ValueKey('tts-english-voice-action')),
+    ),
+    findsOneWidget,
+  );
+  expect(
+    find.descendant(of: serviceCard, matching: find.byType(Divider)),
     findsOneWidget,
   );
   await tester.tap(entry);
@@ -168,7 +216,11 @@ void main() {
     await tearDownHiveForTesting();
   });
   setUpAll(() {
+    registerFallbackValue(TtsBackend.none);
     registerFallbackValue(englishTestVoice);
+    registerFallbackValue(
+      MimoTtsConfig(base: Uri.parse('https://fallback.example/v1'), apiKey: ''),
+    );
     registerFallbackValue(
       WorkerTtsConfig(base: Uri.parse('https://fallback.example'), apiKey: ''),
     );
@@ -214,11 +266,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(HiveBoxes.settings.get(englishVoiceSettingKey), 'en-GB-SoniaNeural');
     expect(find.byType(BottomSheet), findsNothing);
-    expect(find.text('Sonia · en-GB'), findsOneWidget);
+    expect(find.text('英 Sonia'), findsOneWidget);
+    expect(find.byTooltip('英文音色：Sonia · en-GB'), findsOneWidget);
     verify(
       () => tts.previewCloud(
         'Hello! Let us learn English together.',
         voice: britishVoice,
+        backend: TtsBackend.worker,
       ),
     ).called(1);
     verifyNever(() => settings.setTtsVoice(any()));
@@ -241,7 +295,13 @@ void main() {
     final tts = _MockTtsService(), settings = _MockSettingsRepository();
     _stubBaseSettings(settings, verified: true, cloudEnabled: true);
     _stubTtsIdle(tts);
-    when(() => tts.previewCloud(any(), voice: _englishHdVoice)).thenThrow(
+    when(
+      () => tts.previewCloud(
+        any(),
+        voice: _englishHdVoice,
+        backend: TtsBackend.worker,
+      ),
+    ).thenThrow(
       const WorkerTtsException(
         '网络不可用，请检查网络后重试',
         kind: WorkerTtsErrorKind.network,
@@ -278,12 +338,23 @@ void main() {
     );
     verifyNever(() => settings.setTtsCloudVoice(any()));
     verifyNever(() => settings.setTtsCloudStyle(any()));
-    when(() => tts.previewCloud(any(), voice: _englishHdVoice))
-        .thenAnswer((_) async {});
+    when(
+      () => tts.previewCloud(
+        any(),
+        voice: _englishHdVoice,
+        backend: TtsBackend.worker,
+      ),
+    ).thenAnswer((_) async {});
     await tester.runAsync(() => tester.tap(play));
     await drainHiveWritesForTesting(tester);
     await tester.pumpAndSettle();
-    verify(() => tts.previewCloud(any(), voice: _englishHdVoice)).called(2);
+    verify(
+      () => tts.previewCloud(
+        any(),
+        voice: _englishHdVoice,
+        backend: TtsBackend.worker,
+      ),
+    ).called(2);
     expect(_sheetText('网络不可用，请检查网络后重试'), findsNothing);
     expect(find.byType(BottomSheet), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -295,8 +366,13 @@ void main() {
     final preview = Completer<void>();
     _stubBaseSettings(settings, verified: true, cloudEnabled: true);
     _stubTtsIdle(tts);
-    when(() => tts.previewCloud(any(), voice: englishTestVoice))
-        .thenAnswer((_) => preview.future);
+    when(
+      () => tts.previewCloud(
+        any(),
+        voice: englishTestVoice,
+        backend: TtsBackend.worker,
+      ),
+    ).thenAnswer((_) => preview.future);
     await _pumpPage(
       tester,
       tts: tts,
@@ -318,7 +394,13 @@ void main() {
     verify(() => tts.stop()).called(1);
     preview.complete();
     await tester.pumpAndSettle();
-    verify(() => tts.previewCloud(any(), voice: englishTestVoice)).called(1);
+    verify(
+      () => tts.previewCloud(
+        any(),
+        voice: englishTestVoice,
+        backend: TtsBackend.worker,
+      ),
+    ).called(1);
     expect(find.byType(BottomSheet), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -330,8 +412,13 @@ void main() {
     final preview = Completer<void>();
     _stubBaseSettings(settings, verified: true, cloudEnabled: true);
     _stubTtsIdle(tts);
-    when(() => tts.previewCloud(any(), voice: englishTestVoice))
-        .thenAnswer((_) => preview.future);
+    when(
+      () => tts.previewCloud(
+        any(),
+        voice: englishTestVoice,
+        backend: TtsBackend.worker,
+      ),
+    ).thenAnswer((_) => preview.future);
     await _pumpPage(
       tester,
       tts: tts,
@@ -345,7 +432,13 @@ void main() {
     await drainHiveWritesForTesting(tester);
     await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsNothing);
-    verify(() => tts.previewCloud(any(), voice: englishTestVoice)).called(1);
+    verify(
+      () => tts.previewCloud(
+        any(),
+        voice: englishTestVoice,
+        backend: TtsBackend.worker,
+      ),
+    ).called(1);
     verifyNever(() => tts.stop());
     await tester.pumpWidget(const SizedBox.shrink());
     verify(() => tts.stop()).called(1);
@@ -438,19 +531,395 @@ void main() {
 
     await _pumpPage(tester, tts: tts, settings: settings);
 
-    expect(find.text('TTS 服务'), findsOneWidget);
+    expect(find.text('自建 Worker TTS'), findsOneWidget);
     expect(find.text('服务地址'), findsOneWidget);
     expect(find.text('API Key'), findsOneWidget);
     expect(find.text('保存并验证'), findsOneWidget);
-    expect(find.text('已连接 · tts.cloudm.cc'), findsNothing);
+    expect(find.text('已验证 · tts.cloudm.cc'), findsNothing);
     final cloudSwitch = tester.widget<Switch>(find.byType(Switch).first);
     expect(cloudSwitch.onChanged, isNull);
     // 未开启时不加载音色目录。
-    verifyNever(() => tts.listCloudVoices());
+    verifyNever(() => tts.listCloudVoices(backend: TtsBackend.worker));
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 5));
   });
+
+  testWidgets('MiMo 配置需验证后才能开启，修改时密钥默认遮罩且可查看', (tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final tts = _MockTtsService();
+    final settings = _MockSettingsRepository();
+    _stubBaseSettings(settings, verified: false);
+    _stubTtsIdle(tts);
+    when(() => tts.verifyMimo(any())).thenAnswer((_) async {});
+    when(
+      () => settings.saveMimoTtsConfig(
+        baseUrl: any(named: 'baseUrl'),
+        apiKey: any(named: 'apiKey'),
+      ),
+    ).thenAnswer((_) async {});
+    when(
+      () => settings.markMimoTtsVerified(
+        expectedConfig: any(named: 'expectedConfig'),
+      ),
+    ).thenAnswer((_) async {});
+    when(() => settings.setTtsBackend(any())).thenAnswer((_) async {});
+    when(() => settings.setTtsCloudEnabled(any())).thenAnswer((_) async {});
+    when(() => settings.readMimoTtsConfig()).thenAnswer(
+      (_) async => MimoTtsConfig(
+        base: Uri.parse('https://api.xiaomimimo.com/v1'),
+        apiKey: 'mimo-widget-private-key',
+      ),
+    );
+
+    await _pumpPage(tester, tts: tts, settings: settings);
+    expect(find.text('MiMo TTS'), findsOneWidget);
+    expect(find.text('保存并验证 MiMo'), findsOneWidget);
+
+    final keyField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField && widget.decoration?.labelText == 'MiMo API Key',
+    );
+    await tester.enterText(keyField, 'mimo-widget-private-key');
+    final saveButton = find.text('保存并验证 MiMo');
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+    verify(() => tts.verifyMimo(any())).called(1);
+    verify(
+      () => settings.saveMimoTtsConfig(
+        baseUrl: 'https://api.xiaomimimo.com/v1',
+        apiKey: 'mimo-widget-private-key',
+      ),
+    ).called(1);
+
+    final mimoCard = find.ancestor(
+      of: find.text('MiMo TTS'),
+      matching: find.byType(ColoredCard),
+    );
+    final mimoSwitch = find.descendant(
+      of: mimoCard,
+      matching: find.byType(Switch),
+    );
+    expect(tester.widget<Switch>(mimoSwitch).value, isFalse);
+
+    await tester.tap(find.descendant(of: mimoCard, matching: find.text('修改')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(keyField).controller?.text,
+      'mimo-widget-private-key',
+    );
+    expect(tester.widget<TextField>(keyField).obscureText, isTrue);
+    await tester.tap(
+      find.descendant(of: mimoCard, matching: find.byTooltip('显示密钥')),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(keyField).obscureText, isFalse);
+    await tester.tap(find.descendant(of: mimoCard, matching: find.text('取消')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(mimoSwitch);
+    await tester.pumpAndSettle();
+    verify(() => settings.setTtsBackend(TtsBackend.mimo)).called(1);
+    verify(() => settings.setTtsCloudEnabled(true)).called(1);
+    expect(find.textContaining('已验证 · api.xiaomimimo.com'), findsOneWidget);
+    await tester.tap(mimoSwitch);
+    await tester.pumpAndSettle();
+    verify(() => settings.setTtsBackend(TtsBackend.none)).called(1);
+    verify(() => settings.setTtsCloudEnabled(false)).called(1);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('宽屏音频设置将 Worker 与 MiMo 服务卡片并列显示', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final tts = _MockTtsService();
+    final settings = _MockSettingsRepository();
+    _stubBaseSettings(settings, verified: true);
+    _stubTtsIdle(tts);
+    when(() => settings.isMimoTtsVerified()).thenAnswer((_) async => true);
+    when(() => settings.readMimoTtsConfig()).thenAnswer(
+      (_) async => MimoTtsConfig(
+        base: Uri.parse('https://api.xiaomimimo.com/v1'),
+        apiKey: 'mimo-widget-private-key',
+      ),
+    );
+
+    await _pumpPage(tester, tts: tts, settings: settings);
+
+    final workerCard = find.ancestor(
+      of: find.text('自建 Worker TTS'),
+      matching: find.byType(ColoredCard),
+    );
+    final mimoCard = find.ancestor(
+      of: find.text('MiMo TTS'),
+      matching: find.byType(ColoredCard),
+    );
+    expect(workerCard, findsOneWidget);
+    expect(mimoCard, findsOneWidget);
+    final workerRect = tester.getRect(workerCard);
+    final mimoRect = tester.getRect(mimoCard);
+    expect(mimoRect.top, closeTo(workerRect.top, 1));
+    expect(workerRect.left, lessThan(mimoRect.left));
+    expect(find.text('已验证 · api.xiaomimimo.com'), findsOneWidget);
+    expect(find.textContaining('模型'), findsNothing);
+    expect(find.textContaining('开启右上角开关'), findsNothing);
+    expect(find.byType(DropdownButton<String>), findsNothing);
+    final actionRow = find.descendant(
+      of: workerCard,
+      matching: find.byKey(const ValueKey('tts-service-action-row')),
+    );
+    expect(
+      tester
+          .widgetList<TextButton>(
+            find.descendant(of: actionRow, matching: find.byType(TextButton)),
+          )
+          .map((button) => button.key),
+      [
+        const ValueKey('tts-chinese-voice-action'),
+        const ValueKey('tts-english-voice-action'),
+        const ValueKey('tts-edit-action'),
+        const ValueKey('tts-delete-action'),
+      ],
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('服务验证状态读取完成前不闪出未验证表单', (tester) async {
+    final tts = _MockTtsService();
+    final settings = _MockSettingsRepository();
+    final workerVerified = Completer<bool>();
+    final mimoVerified = Completer<bool>();
+    _stubBaseSettings(settings);
+    _stubTtsIdle(tts);
+    when(() => settings.isWorkerTtsVerified())
+        .thenAnswer((_) => workerVerified.future);
+    when(() => settings.isMimoTtsVerified())
+        .thenAnswer((_) => mimoVerified.future);
+
+    await _pumpPage(tester, tts: tts, settings: settings);
+
+    expect(find.text('正在读取服务配置…'), findsNWidgets(2));
+    expect(find.byType(TextField), findsNothing);
+    for (final backend in [TtsBackend.worker, TtsBackend.mimo]) {
+      final card = _serviceCard(backend);
+      expect(
+        tester
+            .widget<Switch>(
+              find.descendant(of: card, matching: find.byType(Switch)),
+            )
+            .onChanged,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<TextButton>(
+              _serviceAction(backend, 'tts-chinese-voice-action'),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<TextButton>(
+              _serviceAction(backend, 'tts-english-voice-action'),
+            )
+            .onPressed,
+        isNull,
+      );
+    }
+
+    workerVerified.complete(true);
+    mimoVerified.complete(true);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(find.text('正在读取服务配置…'), findsNothing);
+    expect(find.text('已验证 · tts.cloudm.cc'), findsOneWidget);
+    expect(find.text('已验证 · api.xiaomimimo.com'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('窄屏服务卡片将音色和管理操作保持在同一行', (tester) async {
+    tester.view.physicalSize = const Size(360, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final tts = _MockTtsService();
+    final settings = _MockSettingsRepository();
+    _stubBaseSettings(settings, verified: true, cloudEnabled: true);
+    _stubTtsIdle(tts);
+    when(() => settings.isMimoTtsVerified()).thenAnswer((_) async => true);
+    when(() => settings.ttsBackend).thenReturn(TtsBackend.none);
+    when(() => settings.ttsCloudEnabled).thenReturn(false);
+
+    await _pumpPage(tester, tts: tts, settings: settings);
+    for (final backend in [TtsBackend.worker, TtsBackend.mimo]) {
+      final chineseVoice = _serviceAction(backend, 'tts-chinese-voice-action');
+      await Scrollable.ensureVisible(
+        tester.element(chineseVoice),
+        alignment: .5,
+      );
+      await tester.pumpAndSettle();
+      final actionRow = _serviceAction(backend, 'tts-service-action-row');
+      final controls = tester.widgetList<TextButton>(
+        find.descendant(of: actionRow, matching: find.byType(TextButton)),
+      );
+      expect(controls.map((button) => button.key), [
+        const ValueKey('tts-chinese-voice-action'),
+        const ValueKey('tts-english-voice-action'),
+        const ValueKey('tts-edit-action'),
+        const ValueKey('tts-delete-action'),
+      ]);
+      final positions = controls
+          .map((button) => tester.getRect(find.byWidget(button)))
+          .toList();
+      for (var i = 0; i < positions.length - 1; i++) {
+        expect(positions[i].right, lessThanOrEqualTo(positions[i + 1].left));
+        expect(positions[i].center.dy, closeTo(positions[i + 1].center.dy, 1));
+      }
+      for (final label in tester.widgetList<Text>(
+        find.descendant(of: actionRow, matching: find.byType(Text)),
+      )) {
+        expect(label.maxLines, 1);
+        expect(label.softWrap, isFalse);
+        expect(label.overflow, TextOverflow.ellipsis);
+      }
+    }
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  for (final inactive in [TtsBackend.worker, TtsBackend.mimo]) {
+    testWidgets('未启用的 ${inactive.name} 卡片独立显示和保存中英文音色', (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final tts = _MockTtsService();
+      final settings = _MockSettingsRepository();
+      _stubBaseSettings(settings, verified: true, cloudEnabled: true);
+      _stubTtsIdle(tts);
+      final active = inactive == TtsBackend.worker
+          ? TtsBackend.mimo
+          : TtsBackend.worker;
+      when(() => settings.ttsBackend).thenReturn(active);
+      when(() => settings.isMimoTtsVerified()).thenAnswer((_) async => true);
+      var workerChinese = kDefaultWorkerVoice;
+      var mimoChinese = '冰糖';
+      var mimoEnglish = 'Mia';
+      when(() => settings.ttsCloudVoice).thenAnswer((_) => workerChinese);
+      when(() => settings.mimoTtsChineseVoice).thenAnswer((_) => mimoChinese);
+      when(() => settings.mimoTtsEnglishVoice).thenAnswer((_) => mimoEnglish);
+      when(() => settings.setTtsCloudVoice(any()))
+          .thenAnswer((invocation) async {
+            workerChinese = invocation.positionalArguments.single as String;
+          });
+      when(() => settings.setTtsCloudStyle(any())).thenAnswer((_) async {});
+      when(() => settings.setMimoTtsChineseVoice(any()))
+          .thenAnswer((invocation) async {
+            mimoChinese = invocation.positionalArguments.single as String;
+          });
+      when(() => settings.setMimoTtsEnglishVoice(any()))
+          .thenAnswer((invocation) async {
+            mimoEnglish = invocation.positionalArguments.single as String;
+          });
+      // Hive 写入需要真实 async zone，避免卡在 testWidgets 的 fake zone。
+      await tester.runAsync(
+        () => HiveBoxes.settings.put(
+          englishVoiceSettingKey,
+          englishTestVoice.shortName,
+        ),
+      );
+      await _pumpPage(
+        tester,
+        tts: tts,
+        settings: settings,
+        englishVoices: [englishTestVoice, _englishHdVoice],
+      );
+
+      expect(find.text('中 晓晓'), findsOneWidget);
+      expect(find.text('英 Jenny'), findsOneWidget);
+      expect(find.text('中 冰糖'), findsOneWidget);
+      expect(find.text('英 Mia'), findsOneWidget);
+
+      final chineseName = inactive == TtsBackend.mimo ? '茉莉' : '云希';
+      await _openVoiceSheet(tester, '中文音色', backend: inactive);
+      await tester.tap(_sheetText(chineseName));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: _serviceCard(inactive),
+          matching: find.text('中 $chineseName'),
+        ),
+        findsOneWidget,
+      );
+      verify(() => tts.previewCloud(any(), backend: inactive)).called(1);
+
+      final englishVoice = inactive == TtsBackend.mimo
+          ? kMimoEnglishVoices[1]
+          : _englishHdVoice;
+      await _openVoiceSheet(tester, '英文音色', backend: inactive);
+      await tester.runAsync(
+        () => tester.tap(_sheetText(englishVoice.localName)),
+      );
+      await drainHiveWritesForTesting(tester);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: _serviceCard(inactive),
+          matching: find.text('英 ${englishVoice.localName}'),
+        ),
+        findsOneWidget,
+      );
+      verify(
+        () => tts.previewCloud(any(), voice: englishVoice, backend: inactive),
+      ).called(1);
+      expect(
+        workerChinese,
+        inactive == TtsBackend.worker
+            ? 'zh-CN-YunxiNeural'
+            : kDefaultWorkerVoice,
+      );
+      expect(mimoChinese, inactive == TtsBackend.mimo ? '茉莉' : '冰糖');
+      expect(mimoEnglish, inactive == TtsBackend.mimo ? 'Chloe' : 'Mia');
+      expect(
+        HiveBoxes.settings.get(englishVoiceSettingKey),
+        inactive == TtsBackend.worker
+            ? _englishHdVoice.shortName
+            : englishTestVoice.shortName,
+      );
+      for (final backend in [TtsBackend.worker, TtsBackend.mimo]) {
+        final toggle = tester.widget<Switch>(
+          find.descendant(
+            of: _serviceCard(backend),
+            matching: find.byType(Switch),
+          ),
+        );
+        expect(toggle.value, backend == active);
+      }
+      verifyNever(() => settings.setTtsBackend(any()));
+      verifyNever(() => settings.setTtsCloudEnabled(any()));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 5));
+    });
+  }
 
   testWidgets('AC2+AC3 填入地址与 Key 验证成功后开关可用且不产生合成', (tester) async {
     final tts = _MockTtsService();
@@ -485,7 +954,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 验证通过：展示已连接 + 开关可用。
-    expect(find.text('已连接 · tts.cloudm.cc'), findsOneWidget);
+    expect(find.text('已验证 · tts.cloudm.cc'), findsOneWidget);
     final cloudSwitch = tester.widget<Switch>(find.byType(Switch).first);
     expect(cloudSwitch.onChanged, isNotNull);
 
@@ -495,7 +964,7 @@ void main() {
     expect(captured, hasLength(1));
     expect(captured.single.base, Uri.parse('https://tts.cloudm.cc'));
     expect(captured.single.apiKey, 'test-key');
-    verifyNever(() => tts.previewCloud(any()));
+    verifyNever(() => tts.previewCloud(any(), backend: TtsBackend.worker));
 
     // 通过后才持久化并标记已验证。
     verify(
@@ -541,7 +1010,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('API Key 无效或未授权，请检查后重试'), findsOneWidget);
-    expect(find.text('已连接 · tts.cloudm.cc'), findsNothing);
+    expect(find.text('已验证 · tts.cloudm.cc'), findsNothing);
     final cloudSwitch = tester.widget<Switch>(find.byType(Switch).first);
     expect(cloudSwitch.onChanged, isNull);
     // 验证失败不持久化。
@@ -568,11 +1037,12 @@ void main() {
     _stubTtsIdle(tts);
     when(() => settings.setTtsCloudVoice(any())).thenAnswer((_) async {});
     when(() => settings.setTtsCloudStyle(any())).thenAnswer((_) async {});
-    when(() => tts.previewCloud(any())).thenAnswer((_) async {});
+    when(() => tts.previewCloud(any(), backend: TtsBackend.worker))
+        .thenAnswer((_) async {});
 
     await _pumpPage(tester, tts: tts, settings: settings);
 
-    expect(find.text('已连接 · tts.cloudm.cc'), findsOneWidget);
+    expect(find.text('已验证 · tts.cloudm.cc'), findsOneWidget);
     await _openVoiceSheet(tester, '中文音色');
     expect(find.text('标准音色（Neural）', skipOffstage: false), findsOneWidget);
     expect(find.text('高清音色（DragonHD）', skipOffstage: false), findsOneWidget);
@@ -590,7 +1060,7 @@ void main() {
     final settings = _MockSettingsRepository();
     _stubBaseSettings(settings, verified: true, cloudEnabled: true);
     _stubTtsIdle(tts, cloudVoices: kWorkerFallbackVoices);
-    when(() => tts.listCloudVoices()).thenThrow(
+    when(() => tts.listCloudVoices(backend: TtsBackend.worker)).thenThrow(
       const WorkerTtsException(
         '网络不可用，请检查网络后重试',
         kind: WorkerTtsErrorKind.network,
@@ -598,7 +1068,8 @@ void main() {
     );
     when(() => settings.setTtsCloudVoice(any())).thenAnswer((_) async {});
     when(() => settings.setTtsCloudStyle(any())).thenAnswer((_) async {});
-    when(() => tts.previewCloud(any())).thenAnswer((_) async {});
+    when(() => tts.previewCloud(any(), backend: TtsBackend.worker))
+        .thenAnswer((_) async {});
 
     await _pumpPage(tester, tts: tts, settings: settings);
 
@@ -613,7 +1084,7 @@ void main() {
     await _tapVoicePlay(tester, '晓晓');
     verify(() => settings.setTtsCloudVoice('zh-CN-XiaoxiaoNeural')).called(1);
     verify(() => settings.setTtsCloudStyle('poetry-reading')).called(1);
-    verify(() => tts.previewCloud(any())).called(1);
+    verify(() => tts.previewCloud(any(), backend: TtsBackend.worker)).called(1);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 5));
@@ -626,7 +1097,8 @@ void main() {
     _stubTtsIdle(tts);
     when(() => settings.setTtsCloudVoice(any())).thenAnswer((_) async {});
     when(() => settings.setTtsCloudStyle(any())).thenAnswer((_) async {});
-    when(() => tts.previewCloud(any())).thenAnswer((_) async {});
+    when(() => tts.previewCloud(any(), backend: TtsBackend.worker))
+        .thenAnswer((_) async {});
 
     await _pumpPage(tester, tts: tts, settings: settings);
 
@@ -651,7 +1123,7 @@ void main() {
     _stubTtsIdle(tts);
     when(() => settings.setTtsCloudVoice(any())).thenAnswer((_) async {});
     when(() => settings.setTtsCloudStyle(any())).thenAnswer((_) async {});
-    when(() => tts.previewCloud(any())).thenThrow(
+    when(() => tts.previewCloud(any(), backend: TtsBackend.worker)).thenThrow(
       const WorkerTtsException(
         '语音服务未返回有效音频',
         kind: WorkerTtsErrorKind.response,
