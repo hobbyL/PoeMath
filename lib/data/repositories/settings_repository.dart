@@ -20,6 +20,7 @@ import 'package:poemath/core/utils/logger.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/core/services/speech/speech_recognition_models.dart';
 import 'package:poemath/core/services/tts/tts_models.dart';
+import 'package:poemath/core/services/tts/mimo_tts_client.dart';
 import 'package:poemath/core/services/tts/worker_tts_client.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/settings_constraints.dart';
@@ -701,8 +702,14 @@ class SettingsRepository {
   static const String _keyTtsCloudBaseUrl = 'tts_cloud_base_url';
   static const String _keyTtsCloudVoice = 'tts_cloud_voice';
   static const String _keyTtsCloudStyle = 'tts_cloud_style';
+  static const String _keyTtsBackend = 'tts_backend';
+  static const String _keyMimoTtsBaseUrl = 'mimo_tts_base_url';
+  static const String _keyMimoTtsChineseVoice = 'mimo_tts_chinese_voice';
+  static const String _keyMimoTtsEnglishVoice = 'mimo_tts_english_voice_v1';
   static const String _keyWorkerTtsVerifiedFingerprint =
       'worker_tts_verified_fingerprint';
+  static const String _keyMimoTtsVerifiedFingerprint =
+      'mimo_tts_verified_fingerprint';
   static const String _keyLlmBaseUrl = 'llm_base_url';
   static const String _keyLlmModel = 'llm_model';
   static const String _keyLlmProviderName = 'llm_provider_name';
@@ -934,6 +941,24 @@ class SettingsRepository {
     await HiveBoxes.settings.put(_keyTtsCloudEnabled, enabled);
   }
 
+  /// 活动云 TTS 后端。旧安装缺失时继续使用 Worker。
+  TtsBackend get ttsBackend =>
+      switch (HiveBoxes.settings.get(_keyTtsBackend, defaultValue: 'worker')) {
+        'mimo' => TtsBackend.mimo,
+        'none' => TtsBackend.none,
+        _ => TtsBackend.worker,
+      };
+
+  Future<void> setTtsBackend(TtsBackend backend) async {
+    final authorize = ParentAccessService.instance.captureAuthorization();
+    authorize();
+    if (backend == TtsBackend.mimo && !await isMimoTtsVerified()) {
+      throw StateError('请先保存并验证 MiMo 服务');
+    }
+    authorize();
+    await HiveBoxes.settings.put(_keyTtsBackend, backend.name);
+  }
+
   /// 云端朗读服务地址（Hive 非敏感存储），默认自建 Worker 地址。
   String get ttsCloudBaseUrl => HiveBoxes.settings.get(
     _keyTtsCloudBaseUrl,
@@ -965,6 +990,146 @@ class SettingsRepository {
     ParentAccessService.instance.assertAllowed();
     await HiveBoxes.settings.put(_keyTtsCloudStyle, style);
   }
+
+  String get mimoTtsBaseUrl => HiveBoxes.settings.get(
+    _keyMimoTtsBaseUrl,
+    defaultValue: MimoTtsClient.defaultBaseUrl,
+  ) as String;
+
+  String get mimoTtsChineseVoice => HiveBoxes.settings.get(
+    _keyMimoTtsChineseVoice,
+    defaultValue: kMimoChineseVoices.first.shortName,
+  ) as String;
+
+  String get mimoTtsEnglishVoice => HiveBoxes.settings.get(
+    ProfileScope.key(_keyMimoTtsEnglishVoice),
+    defaultValue: kMimoEnglishVoices.first.shortName,
+  ) as String;
+
+  Future<void> setMimoTtsChineseVoice(String voice) async {
+    ParentAccessService.instance.assertAllowed();
+    if (!kMimoChineseVoices.any((item) => item.shortName == voice)) {
+      throw ArgumentError.value(voice, 'voice', '不是 MiMo 中文预置音色');
+    }
+    await HiveBoxes.settings.put(_keyMimoTtsChineseVoice, voice);
+  }
+
+  Future<void> setMimoTtsEnglishVoice(String voice) async {
+    ParentAccessService.instance.assertAllowed();
+    if (!kMimoEnglishVoices.any((item) => item.shortName == voice)) {
+      throw ArgumentError.value(voice, 'voice', '不是 MiMo 英文预置音色');
+    }
+    await HiveBoxes.settings.put(
+      ProfileScope.key(_keyMimoTtsEnglishVoice),
+      voice,
+    );
+  }
+
+  Future<MimoTtsConfig?> readMimoTtsConfig() =>
+      CredentialConfigurationAccess.exclusive(() async {
+        _assertCredentialConsistent('mimo_tts', 'default');
+        final apiKey = await _credentialStore.readMimoTtsApiKey();
+        if (apiKey == null || apiKey.isEmpty) return null;
+        final base = MimoTtsClient.normalizeBaseUrl(mimoTtsBaseUrl);
+        return MimoTtsConfig(base: base, apiKey: apiKey);
+      });
+
+  Future<void> _changeMimoTtsKey(
+    String? key,
+    List<Future<void> Function()> undo,
+    void Function() authorize,
+  ) async {
+    final previous = await _credentialStore.readMimoTtsApiKey();
+    authorize();
+    undo.add(
+      () => previous == null
+          ? _credentialStore.deleteMimoTtsApiKey()
+          : _credentialStore.saveMimoTtsApiKey(previous),
+    );
+    if (key == null) {
+      await _credentialStore.deleteMimoTtsApiKey();
+    } else {
+      await _credentialStore.saveMimoTtsApiKey(key);
+    }
+    authorize();
+  }
+
+  Future<void> saveMimoTtsConfig({
+    required String baseUrl,
+    required String apiKey,
+  }) async {
+    final normalized = MimoTtsClient.normalizeBaseUrl(baseUrl);
+    final key = apiKey.trim();
+    if (key.isEmpty) throw ArgumentError('API Key 不能为空');
+    await _changeCredentialConfiguration(
+      kind: 'mimo_tts',
+      id: 'default',
+      settingsKeys: [_keyMimoTtsBaseUrl, _keyMimoTtsVerifiedFingerprint],
+      work: (undo, authorize) async {
+        await _changeMimoTtsKey(key, undo, authorize);
+        await HiveBoxes.settings.put(_keyMimoTtsBaseUrl, normalized.toString());
+        authorize();
+        await HiveBoxes.settings.delete(_keyMimoTtsVerifiedFingerprint);
+      },
+    );
+  }
+
+  Future<bool> isMimoTtsVerified() =>
+      CredentialConfigurationAccess.exclusive(() async {
+        final config = await readMimoTtsConfig();
+        if (config == null) return false;
+        final stored =
+            HiveBoxes.settings.get(_keyMimoTtsVerifiedFingerprint) as String?;
+        return stored == _mimoTtsConfigFingerprint(config);
+      });
+
+  Future<void> markMimoTtsVerified({MimoTtsConfig? expectedConfig}) {
+    return _changeCredentialConfiguration(
+      kind: 'mimo_tts',
+      id: 'default',
+      settingsKeys: [_keyMimoTtsVerifiedFingerprint],
+      replacesCredentials: false,
+      work: (_, authorize) async {
+        final key = await _credentialStore.readMimoTtsApiKey();
+        authorize();
+        if (key == null || key.isEmpty) throw StateError('尚未保存 MiMo 服务配置');
+        final config = MimoTtsConfig(
+          base: MimoTtsClient.normalizeBaseUrl(mimoTtsBaseUrl),
+          apiKey: key,
+        );
+        final fingerprint = _mimoTtsConfigFingerprint(config);
+        if (expectedConfig != null &&
+            fingerprint != _mimoTtsConfigFingerprint(expectedConfig)) {
+          throw const FormatException('MiMo 配置已改变，请重新验证');
+        }
+        await HiveBoxes.settings.put(
+          _keyMimoTtsVerifiedFingerprint,
+          fingerprint,
+        );
+      },
+    );
+  }
+
+  Future<void> deleteMimoTtsConfig() => _changeCredentialConfiguration(
+    kind: 'mimo_tts',
+    id: 'default',
+    settingsKeys: [
+      _keyMimoTtsVerifiedFingerprint,
+      _keyMimoTtsBaseUrl,
+      _keyMimoTtsChineseVoice,
+    ],
+    work: (undo, authorize) async {
+      await _changeMimoTtsKey(null, undo, authorize);
+      for (final key in [
+        _keyMimoTtsVerifiedFingerprint,
+        _keyMimoTtsBaseUrl,
+        _keyMimoTtsChineseVoice,
+      ]) {
+        authorize();
+        await HiveBoxes.settings.delete(key);
+      }
+    },
+  );
 
   /// 读取自建服务完整配置；API Key 缺失时返回 null。
   Future<WorkerTtsConfig?> readWorkerTtsConfig() =>
@@ -1080,12 +1245,22 @@ class SettingsRepository {
         authorize();
         await HiveBoxes.settings.delete(key);
       }
-      authorize();
-      await HiveBoxes.settings.put(_keyTtsCloudEnabled, false);
+      if (ttsBackend == TtsBackend.worker) {
+        authorize();
+        await HiveBoxes.settings.put(_keyTtsCloudEnabled, false);
+      }
     },
   );
 
   static String _workerTtsConfigFingerprint(WorkerTtsConfig config) {
+    final canonical = jsonEncode(<String>[
+      config.base.toString(),
+      config.apiKey,
+    ]);
+    return sha256.convert(utf8.encode(canonical)).toString();
+  }
+
+  static String _mimoTtsConfigFingerprint(MimoTtsConfig config) {
     final canonical = jsonEncode(<String>[
       config.base.toString(),
       config.apiKey,

@@ -24,6 +24,7 @@ final class _MemoryCredentialStore extends SecureCredentialStore {
   String? tencentSecretKey;
   String tencentAppId = '';
   String? workerApiKey;
+  String? mimoApiKey;
   bool failNextWorkerWrite = false;
 
   /// 模拟安全存储不可用（系统密钥库被重置 / 桌面无插件）。
@@ -82,6 +83,22 @@ final class _MemoryCredentialStore extends SecureCredentialStore {
   @override
   Future<void> deleteWorkerTtsApiKey() async {
     workerApiKey = null;
+  @override
+  Future<void> saveMimoTtsApiKey(String apiKey) async {
+    mimoApiKey = apiKey;
+  }
+
+  @override
+  Future<String?> readMimoTtsApiKey() async {
+    if (throwOnRead) _failRead();
+    return mimoApiKey;
+  }
+
+  @override
+  Future<void> deleteMimoTtsApiKey() async {
+    mimoApiKey = null;
+  }
+
   }
 
   // LLM Key 同步走内存（真实 FlutterSecureStorage 在测试环境不可用）。
@@ -172,6 +189,23 @@ void main() {
       encryptPayload: true,
     );
     expect(isEncryptedBackup(json), isTrue);
+  test('MiMo API Key 仅随加密凭据备份导出并恢复到安全存储', () async {
+    await credentialStore.saveMimoTtsApiKey('mimo-private-api-key');
+    final encrypted = await backupService.exportToJson(passphrase: '同步口令');
+    expect(encrypted, isNot(contains('mimo-private-api-key')));
+
+    await credentialStore.deleteMimoTtsApiKey();
+    await backupService.restoreFromJson(encrypted, passphrase: '同步口令');
+    expect(await credentialStore.readMimoTtsApiKey(), 'mimo-private-api-key');
+
+    final plain = await backupService.exportToJson();
+    expect(plain, isNot(contains('mimo-private-api-key')));
+    expect(
+      (jsonDecode(plain) as Map<String, dynamic>).containsKey('credentials'),
+      isFalse,
+    );
+  });
+
     expect(json, isNot(contains('100000001')));
     expect(HiveBoxes.settings.containsKey(kCredKeyTencentAppId), isFalse);
     await credentialStore.deleteTencentAsrCredentials();

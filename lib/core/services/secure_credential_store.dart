@@ -8,7 +8,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'package:poemath/core/services/speech/speech_recognition_models.dart';
 
-/// WebDAV / Tencent ASR / Worker TTS / 备份口令等敏感凭据，
+/// WebDAV / Tencent ASR / Worker & MiMo TTS / 备份口令等敏感凭据，
 /// 统一由平台安全存储（iOS Keychain / Android 加密偏好）管理，
 /// 替代 Hive 明文存储。
 ///
@@ -105,6 +105,19 @@ class SecureCredentialStore {
 
   /// 读取自建 Worker 语音合成服务 API Key，不存在返回 `null`。
   Future<String?> readWorkerTtsApiKey() async {
+  /// 保存 MiMo TTS API Key。
+  Future<void> saveMimoTtsApiKey(String apiKey) async {
+    await _storage.write(key: _mimoTtsApiKeyKey, value: apiKey);
+  }
+
+  /// 读取 MiMo TTS API Key。
+  Future<String?> readMimoTtsApiKey() => _storage.read(key: _mimoTtsApiKeyKey);
+
+  /// 删除 MiMo TTS API Key。
+  Future<void> deleteMimoTtsApiKey() async {
+    await _storage.delete(key: _mimoTtsApiKeyKey);
+  }
+
     return _storage.read(key: _workerTtsApiKeyKey);
   }
 
@@ -227,6 +240,7 @@ class SecureCredentialStore {
   // ============ 内部 ============
 
   static String _usernameKey(String id) => 'webdav_${id}_username';
+  static const String _mimoTtsApiKeyKey = 'mimo_tts_api_key';
   static String _passwordKey(String id) => 'webdav_${id}_password';
 
   static String _llmApiKeyKeyFor(String id) => 'llm_api_key_$id';

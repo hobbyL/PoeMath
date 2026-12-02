@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:poemath/core/services/backup_service.dart';
 import 'package:poemath/core/services/secure_credential_store.dart';
+import 'package:poemath/core/services/tts/tts_models.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 
@@ -14,6 +15,7 @@ import '../../helpers/parent_access_test_helper.dart';
 
 final class _MemoryCredentialStore extends SecureCredentialStore {
   String? workerApiKey;
+  String? mimoApiKey;
 
   @override
   Future<void> saveWorkerTtsApiKey(String apiKey) async {
@@ -26,6 +28,19 @@ final class _MemoryCredentialStore extends SecureCredentialStore {
   @override
   Future<void> deleteWorkerTtsApiKey() async {
     workerApiKey = null;
+  }
+
+  @override
+  Future<void> saveMimoTtsApiKey(String apiKey) async {
+    mimoApiKey = apiKey;
+  }
+
+  @override
+  Future<String?> readMimoTtsApiKey() async => mimoApiKey;
+
+  @override
+  Future<void> deleteMimoTtsApiKey() async {
+    mimoApiKey = null;
   }
 }
 
@@ -136,5 +151,58 @@ void main() {
     // 备份不含 Key，恢复后安全存储保持为空。
     expect(credentialStore.workerApiKey, isNull);
     expect(await repository.readWorkerTtsConfig(), isNull);
+  });
+
+  test('MiMo 默认不接管 Worker，Key 安全保存且切换前必须验证', () async {
+    expect(repository.ttsBackend.name, 'worker');
+    expect(repository.mimoTtsBaseUrl, 'https://api.xiaomimimo.com/v1');
+
+    await repository.saveMimoTtsConfig(
+      baseUrl: 'https://api.xiaomimimo.com/v1/',
+      apiKey: 'mimo-key-private',
+    );
+    expect(credentialStore.mimoApiKey, 'mimo-key-private');
+    expect(repository.mimoTtsBaseUrl, 'https://api.xiaomimimo.com/v1');
+    expect(await repository.isMimoTtsVerified(), isFalse);
+    for (final value in HiveBoxes.settings.values) {
+      expect('$value', isNot(contains('mimo-key-private')));
+    }
+    await expectLater(
+      repository.setTtsBackend(TtsBackend.mimo),
+      throwsStateError,
+    );
+
+    await repository.markMimoTtsVerified();
+    expect(await repository.isMimoTtsVerified(), isTrue);
+    await repository.setTtsBackend(TtsBackend.mimo);
+    expect(repository.ttsBackend, TtsBackend.mimo);
+
+    await repository.saveMimoTtsConfig(
+      baseUrl: 'https://api.xiaomimimo.com/custom/v1',
+      apiKey: 'mimo-key-private',
+    );
+    expect(await repository.isMimoTtsVerified(), isFalse);
+  });
+
+  test('删除未选中的 Worker 配置不会关闭 MiMo 的云朗读开关', () async {
+    await repository.saveMimoTtsConfig(
+      baseUrl: 'https://api.xiaomimimo.com/v1',
+      apiKey: 'mimo-key-private',
+    );
+    await repository.markMimoTtsVerified();
+    await repository.setTtsBackend(TtsBackend.mimo);
+    await repository.setTtsCloudEnabled(true);
+
+    await repository.deleteWorkerTtsConfig();
+
+    expect(repository.ttsCloudEnabled, isTrue);
+    expect(repository.ttsBackend, TtsBackend.mimo);
+  });
+
+  test('关闭当前服务后可持久化无活动 TTS 后端', () async {
+    await repository.setTtsBackend(TtsBackend.none);
+
+    expect(repository.ttsBackend, TtsBackend.none);
+    expect(HiveBoxes.settings.get('tts_backend'), 'none');
   });
 }

@@ -451,6 +451,10 @@ class BackupService {
       final llmApiKey = await _readActiveLlmApiKey();
       if (llmApiKey != null && llmApiKey.isNotEmpty) {
         payload[kCredKeyLlmApiKey] = llmApiKey;
+      final mimoApiKey = await _secureStore.readMimoTtsApiKey();
+      if (mimoApiKey != null && mimoApiKey.isNotEmpty) {
+        payload[kCredKeyMimoTtsApiKey] = mimoApiKey;
+      }
         // 归属提示（host|model，非敏感）：恢复端凭它在本机 llm_providers
         // 中找回 key 的归属配置，防止导出后本机切换 active 导致 key 写
         // 进错误槽位。只进加密凭据节，明文备份任何位置不得出现。
@@ -974,6 +978,16 @@ class BackupService {
     final providerPayload = credentials[kCredKeyLlmProviderKeys];
     if (providerPayload != null) {
       final keys = _decodeProviderKeys(providerPayload);
+    final mimoApiKey = credentials[kCredKeyMimoTtsApiKey];
+    if (mimoApiKey != null && mimoApiKey.isNotEmpty) {
+      final old = await _secureStore.readMimoTtsApiKey();
+      undo.add(
+        () => old == null
+            ? _secureStore.deleteMimoTtsApiKey()
+            : _secureStore.saveMimoTtsApiKey(old),
+      );
+      await _secureStore.saveMimoTtsApiKey(mimoApiKey);
+    }
       final ids = LlmProviderConfig.decodeList(
         HiveBoxes.settings.get('llm_providers') as String?,
       ).map((c) => c.id).toSet();

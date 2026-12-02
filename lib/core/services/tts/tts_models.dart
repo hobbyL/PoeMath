@@ -3,11 +3,76 @@
 // 自建 Worker 语音合成模型：音色目录、错误类型、映射函数与云端音频播放抽象。
 
 import 'dart:async';
-
 import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:poemath/core/services/tts/speech_audio_context.dart';
+
+enum TtsBackend { worker, mimo, none }
+
+const String kMimoTtsModel = 'mimo-v2.5-tts';
+
+const List<WorkerTtsVoice> kMimoChineseVoices = <WorkerTtsVoice>[
+  WorkerTtsVoice(
+    shortName: '冰糖',
+    localName: '冰糖',
+    gender: 'Female',
+    locale: 'zh-CN',
+    styleList: ['general'],
+  ),
+  WorkerTtsVoice(
+    shortName: '茉莉',
+    localName: '茉莉',
+    gender: 'Female',
+    locale: 'zh-CN',
+    styleList: ['general'],
+  ),
+  WorkerTtsVoice(
+    shortName: '苏打',
+    localName: '苏打',
+    gender: 'Male',
+    locale: 'zh-CN',
+    styleList: ['general'],
+  ),
+  WorkerTtsVoice(
+    shortName: '白桦',
+    localName: '白桦',
+    gender: 'Male',
+    locale: 'zh-CN',
+    styleList: ['general'],
+  ),
+];
+
+const List<WorkerTtsVoice> kMimoEnglishVoices = <WorkerTtsVoice>[
+  WorkerTtsVoice(
+    shortName: 'Mia',
+    localName: 'Mia',
+    gender: 'Female',
+    locale: 'en-US',
+    styleList: ['general'],
+  ),
+  WorkerTtsVoice(
+    shortName: 'Chloe',
+    localName: 'Chloe',
+    gender: 'Female',
+    locale: 'en-US',
+    styleList: ['general'],
+  ),
+  WorkerTtsVoice(
+    shortName: 'Milo',
+    localName: 'Milo',
+    gender: 'Male',
+    locale: 'en-US',
+    styleList: ['general'],
+  ),
+  WorkerTtsVoice(
+    shortName: 'Dean',
+    localName: 'Dean',
+    gender: 'Male',
+    locale: 'en-US',
+    styleList: ['general'],
+  ),
+];
 
 /// 自建 Worker TTS 错误分类。
 enum WorkerTtsErrorKind {
