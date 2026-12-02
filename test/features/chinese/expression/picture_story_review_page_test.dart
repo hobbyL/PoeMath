@@ -204,6 +204,8 @@ void main() {
       jsonDecode(saved.revisions.last.feedbackJson)['answer'],
       saved.answerText,
     );
+    expect(find.text('问题回应：部分回应'), findsNWidgets(2));
+    expect(find.text('表达质量：可以再补充'), findsNWidgets(2));
     expect(requests, 1);
     expect(tester.takeException(), isNull);
   });
@@ -222,7 +224,7 @@ void main() {
     await tester.pump();
     expect(find.text('0 字'), findsOneWidget);
     await evaluate(tester);
-    expect(find.text('请先填写表达文字，再重新点评。'), findsOneWidget);
+    expect(find.text('请填写有意义的表达文字，不能只输入空白或标点。'), findsOneWidget);
     expect(requests, 0);
     navigator.currentState!.pop();
     await tester.pumpAndSettle();
@@ -235,6 +237,36 @@ void main() {
     expect(repo.find('record')!.answerText, '最初的答案');
     expect(find.text('0 字'), findsOneWidget);
     expect(requests, 0);
+  });
+
+  testWidgets('短回答先提醒，孩子确认后仍可重新点评', (tester) async {
+    var requests = 0;
+    await mount(
+      tester,
+      MockClient((request) async {
+        requests++;
+        return valid(request);
+      }),
+    );
+    await tester.runAsync(() => tester.enterText(find.byType(TextField), '猫'));
+    await waitFor(tester, () => repo.find('record')!.revisionDraft == '猫');
+
+    await evaluate(tester);
+    expect(find.text('表达比较短'), findsOneWidget);
+    expect(requests, 0);
+    await tester.tap(find.text('继续修改'));
+    await tester.pump();
+    await waitFor(tester, () => find.text('保存并重新点评').evaluate().isNotEmpty);
+    expect(requests, 0);
+    expect(find.byType(TextField), findsOneWidget);
+
+    await evaluate(tester);
+    await tester.tap(find.text('仍然点评'));
+    await waitFor(
+      tester,
+      () => requests == 1 && repo.find('record')!.revisions.length == 2,
+    );
+    expect(requests, 1);
   });
 
   testWidgets('无效反馈保留修改草稿及旧版，可主动重试成功', (tester) async {

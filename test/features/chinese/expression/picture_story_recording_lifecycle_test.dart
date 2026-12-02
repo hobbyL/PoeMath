@@ -525,7 +525,7 @@ void main() {
     await tester.runAsync(() => repository.writes.last);
     expect(HiveBoxes.pictureStoryPractice.values.single.segmentsJson, before);
     expect(audio.deleted, isEmpty);
-    expect(find.text('第 1 段 · 1 秒'), findsOneWidget);
+    expect(find.text('第 1 段 · 1 秒 · 对应问题 1'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, '说好了'), findsNothing);
   });
 
@@ -581,8 +581,13 @@ void main() {
     WidgetTester tester, {
     http.Client? client,
     SettingsRepository? settings,
+    bool guided = false,
   }) async {
     await mount(tester, client: client, settings: settings);
+    if (!guided) {
+      await tester.tap(find.text('自由讲述'));
+      await tester.pumpAndSettle();
+    }
     await tap(tester, '说一说');
     await tap(tester, '说好了');
     await waitUntil(
@@ -597,6 +602,39 @@ void main() {
               null,
     );
   }
+
+  testWidgets('逐题录音保留题号，未回答问题可返回补充', (tester) async {
+    await recordSegment(tester, guided: true);
+    final saved = HiveBoxes.pictureStoryPractice.values.single;
+    expect(saved.segments.single.questionIndex, 0);
+    expect(find.text('已单独回答 1/2 题'), findsOneWidget);
+    await tester.tap(find.text('下一问'));
+    await tester.pump();
+    expect(find.text('这道题还没有单独关联的回答。'), findsOneWidget);
+    await tester.tap(find.byTooltip('完成练习').first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('还有 1 道题没有单独关联的回答。'), findsOneWidget);
+    await tester.tap(find.text('返回补充'));
+    await tester.pumpAndSettle();
+    expect(HiveBoxes.pictureStoryPractice.values.single.status, 'draft');
+    expect(repository.completedSaves, 0);
+
+    await tester.tap(find.byTooltip('完成练习').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('仍然完成'));
+    await waitUntil(tester, () => find.text('练习已完成').evaluate().isNotEmpty);
+    expect(HiveBoxes.pictureStoryPractice.values.single.status, 'completed');
+    expect(
+      HiveBoxes
+          .pictureStoryPractice
+          .values
+          .single
+          .segments
+          .single
+          .questionIndex,
+      0,
+    );
+  });
 
   testWidgets('追加录音准备、录制和识别时禁用两个完成入口，识别完成后恢复', (tester) async {
     await recordSegment(tester);
@@ -708,7 +746,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(SnackBar),
-        matching: find.text('请先填写或说出你的表达，再完成练习。'),
+        matching: find.text('请填写有意义的表达文字，不能只输入空白或标点。'),
       ),
       findsOneWidget,
     );

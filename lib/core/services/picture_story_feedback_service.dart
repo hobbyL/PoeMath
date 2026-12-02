@@ -7,6 +7,7 @@ import 'package:poemath/core/services/llm/chat_message.dart';
 import 'package:poemath/core/services/llm/llm_client.dart';
 import 'package:poemath/core/services/llm/llm_models.dart';
 import 'package:poemath/core/services/llm/llm_scenario.dart';
+import 'package:poemath/core/utils/picture_story_answer_validation.dart';
 import 'package:poemath/data/models/picture_story_evaluation.dart';
 import 'package:poemath/data/models/picture_story_prompt.dart';
 import 'package:poemath/data/providers/llm_runtime_providers.dart';
@@ -35,11 +36,14 @@ class PictureStoryFeedbackService {
     required String answer,
     required Uint8List? image,
     required bool Function() isActive,
+    Map<String, String>? answersByQuestion,
+    String? unassignedAnswer,
   }) async {
-    if (answer.trim().isEmpty) {
+    final answerValidation = PictureStoryAnswerValidation.inspect(answer);
+    if (answerValidation.readiness == PictureStoryAnswerReadiness.empty) {
       return unavailablePictureStoryFeedback('请先填写表达文字。');
     }
-    if (answer.runes.length > 6000) {
+    if (answerValidation.readiness == PictureStoryAnswerReadiness.tooLong) {
       return unavailablePictureStoryFeedback('表达超过 6000 字，请精简后再点评。');
     }
     if (image == null) {
@@ -67,6 +71,8 @@ class PictureStoryFeedbackService {
       );
       final input = jsonEncode({
         'answer': answer,
+        if (answersByQuestion != null) 'answersByQuestion': answersByQuestion,
+        if (unassignedAnswer != null) 'unassignedAnswer': unassignedAnswer,
         'title': prompt.title,
         'questions': [
           for (final (i, question) in prompt.questions.indexed)
@@ -101,12 +107,14 @@ class PictureStoryFeedbackService {
             completion.content ?? '',
             answer: answer,
             questionCount: prompt.questions.length,
+            requireQuestionCoverage: true,
           ),
         );
         final evaluation = PictureStoryEvaluation.parse(
           completion.content ?? '',
           answer: answer,
           questionCount: prompt.questions.length,
+          requireQuestionCoverage: true,
         );
         if (!active()) throw const LlmGenerationCancelled();
         await client.acceptCompletion(completion);

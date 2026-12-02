@@ -23,6 +23,7 @@ void main() {
         durationSeconds: 3,
         transcript: '小狗也跑来了',
         editedText: '小狗也跑来了。',
+        questionIndex: 1,
       ),
       const PictureStorySegment(
         id: 'first',
@@ -36,6 +37,8 @@ void main() {
     expect(record.answerText, '孩子在放风筝\n小狗也跑来了。');
     expect(record.totalDurationSeconds, 5);
     expect(record.segments.map((segment) => segment.id), ['first', 'second']);
+    expect(record.segments.last.questionIndex, 1);
+    expect((jsonDecode(record.segmentsJson) as List).last['questionIndex'], 1);
   });
 
   test('主动清空答案保存后仍为空，原始转写保留供回看', () {
@@ -69,6 +72,14 @@ void main() {
       PictureStorySegment.fromJson(legacy.copyWith(editedText: '').toJson())
           .answerText,
       isEmpty,
+    );
+    expect(legacy.questionIndex, isNull);
+    expect(
+      () => PictureStorySegment.fromJson({
+        ...legacy.toJson(),
+        'questionIndex': -1,
+      }),
+      throwsFormatException,
     );
   });
   test('旧片段位置有缺口和重复时稳定排序，保存后连续且保留内容', () {

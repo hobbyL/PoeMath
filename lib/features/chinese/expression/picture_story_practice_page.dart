@@ -18,6 +18,7 @@ import 'package:poemath/data/models/picture_story_evaluation.dart';
 import 'package:poemath/core/theme/spacing_tokens.dart';
 import 'package:poemath/core/theme/typography_tokens.dart';
 import 'package:poemath/core/utils/logger.dart';
+import 'package:poemath/core/utils/picture_story_answer_validation.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/core/utils/responsive_layout.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
@@ -86,6 +87,7 @@ class _PictureStoryPracticePageState
   bool _starting = false;
   bool _recording = false;
   bool _processing = false;
+  int? _recordingQuestionIndex;
   bool _finishing = false;
   bool _deleting = false;
   bool _showHints = false;
@@ -115,6 +117,25 @@ class _PictureStoryPracticePageState
       !_deleting &&
       !_completed &&
       _record != null;
+
+  Set<int> _answeredQuestionIndices(int questionCount) => {
+    for (final segment in _segments)
+      if (segment.questionIndex case final index?)
+        if (index >= 0 &&
+            index < questionCount &&
+            PictureStoryAnswerValidation.inspect(segment.answerText)
+                    .meaningfulCharacterCount >
+                0)
+          index,
+  };
+
+  bool _hasUnassignedNarration(int questionCount) => _segments.any((segment) {
+    final index = segment.questionIndex;
+    return (index == null || index < 0 || index >= questionCount) &&
+        PictureStoryAnswerValidation.inspect(segment.answerText)
+                .meaningfulCharacterCount >
+            0;
+  });
 
   @override
   void initState() {
@@ -220,6 +241,7 @@ class _PictureStoryPracticePageState
 
   void _invalidateRecording() {
     ++_generation;
+    _recordingQuestionIndex = null;
     _feedbackService?.cancel();
     _timer?.cancel();
     _timer = null;
@@ -267,6 +289,11 @@ class _PictureStoryPracticePageState
         _completed) {
       return;
     }
+    final promptQuestionCount = _prompt?.questions.length ?? 0;
+    _recordingQuestionIndex =
+        _guided && _questionIndex >= 0 && _questionIndex < promptQuestionCount
+        ? _questionIndex
+        : null;
     final generation = ++_generation;
     setState(() {
       _starting = true;
@@ -332,6 +359,7 @@ class _PictureStoryPracticePageState
       }
     } finally {
       if (!started) {
+        _recordingQuestionIndex = null;
         if (identical(_transcriptSubscription, subscription)) {
           _transcriptSubscription = null;
         }
@@ -352,6 +380,7 @@ class _PictureStoryPracticePageState
   Future<void> _finishSegment() async {
     final speech = _speech;
     final generation = _generation;
+    final questionIndex = _recordingQuestionIndex;
     if (!_current(generation) || !_recording || _processing || speech == null) {
       return;
     }
@@ -400,6 +429,7 @@ class _PictureStoryPracticePageState
         durationSeconds: (retained.length / 32000).ceil(),
         transcript: transcript,
         editedText: transcript,
+        questionIndex: questionIndex,
         recognitionMode: result?.mode ?? 'unavailable',
         recognitionError: recognitionError?.toString(),
       );
@@ -424,6 +454,7 @@ class _PictureStoryPracticePageState
         setState(() => _message = '录音保存失败，请检查设备空间后重试');
       }
     } finally {
+      _recordingQuestionIndex = null;
       if (identical(_transcriptSubscription, subscription)) {
         _transcriptSubscription = null;
       }
@@ -506,6 +537,54 @@ class _PictureStoryPracticePageState
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
+  Future<bool> _confirmCompletionIfNeeded({
+    required int generation,
+    required String answer,
+  }) async {
+    final validation = PictureStoryAnswerValidation.inspect(answer);
+    if (validation.readiness == PictureStoryAnswerReadiness.empty) {
+      _showCompletionHint('请填写有意义的表达文字，不能只输入空白或标点。');
+      return false;
+    }
+    if (validation.readiness == PictureStoryAnswerReadiness.tooLong) {
+      _showCompletionHint('表达超过 6000 字，请精简后再完成练习。');
+      return false;
+    }
+
+    final questionCount = _prompt?.questions.length ?? 0;
+    final answered = _answeredQuestionIndices(questionCount);
+    final missingCount = _guided ? questionCount - answered.length : 0;
+    final isShort = validation.needsConfirmation;
+    if (!isShort && missingCount <= 0) return true;
+
+    final hasUnassigned = _hasUnassignedNarration(questionCount);
+    final messages = <String>[
+      if (isShort)
+        '这段表达只有 ${validation.meaningfulCharacterCount} 个有效文字，AI 可能无法准确判断内容。',
+      if (missingCount > 0) '还有 $missingCount 道题没有单独关联的回答。',
+      if (missingCount > 0 && hasUnassigned) '未关联到单题的讲述也会保留，并交给 AI 一起参考。',
+      if (missingCount > 0 && !hasUnassigned) '你可以返回补充，也可以继续完成，AI 会逐题说明回应情况。',
+    ];
+    final proceed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('检查一下表达'),
+        content: Text(messages.join('\n\n')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('返回补充'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('仍然完成'),
+          ),
+        ],
+      ),
+    );
+    return proceed == true && _current(generation) && _canComplete;
+  }
+
   Future<void> _complete() async {
     if (!_canComplete) return;
     if (_segments.isEmpty) {
@@ -514,10 +593,13 @@ class _PictureStoryPracticePageState
     }
     final generation = _generation;
     _record!.setSegments(_segments);
-    if (_record!.answerText.trim().isEmpty) {
-      _showCompletionHint('请先填写或说出你的表达，再完成练习。');
+    if (!await _confirmCompletionIfNeeded(
+      generation: generation,
+      answer: _record!.answerText,
+    )) {
       return;
     }
+    if (!_current(generation) || !_canComplete) return;
     if (_retellingDraft != null) {
       await _completeRetelling();
       return;
@@ -779,12 +861,35 @@ class _PictureStoryPracticePageState
       },
     );
     final answer = _record!.answerText;
+    Map<String, String>? answersByQuestion;
+    String? unassignedAnswer;
+    if (_guided) {
+      final grouped = List.generate(prompt.questions.length, (_) => <String>[]);
+      final unassigned = <String>[];
+      for (final segment in _segments) {
+        final text = segment.answerText.trim();
+        if (text.isEmpty) continue;
+        final index = segment.questionIndex;
+        if (index == null || index < 0 || index >= grouped.length) {
+          unassigned.add(text);
+        } else {
+          grouped[index].add(text);
+        }
+      }
+      answersByQuestion = {
+        for (var index = 0; index < grouped.length; index++)
+          '${index + 1}': grouped[index].join('\n'),
+      };
+      unassignedAnswer = unassigned.join('\n');
+    }
     if (!_current(generation)) return null;
     return service.evaluate(
       prompt: prompt,
       answer: answer,
       image: image,
       isActive: () => _current(generation),
+      answersByQuestion: answersByQuestion,
+      unassignedAnswer: unassignedAnswer,
     );
   }
 
@@ -1116,6 +1221,12 @@ class _PictureStoryPracticePageState
             prompt: prompt,
             guided: _guided,
             questionIndex: _questionIndex,
+            answeredQuestionIndices: _answeredQuestionIndices(
+              prompt.questions.length,
+            ),
+            hasUnassignedNarration: _hasUnassignedNarration(
+              prompt.questions.length,
+            ),
             busy: _busy,
             onQuestionChanged: (value) =>
                 setState(() => _questionIndex = value),
@@ -1261,7 +1372,8 @@ class _PictureStoryPracticePageState
               ),
               Expanded(
                 child: Text(
-                  '第 ${segment.position + 1} 段 · ${segment.durationSeconds} 秒',
+                  '第 ${segment.position + 1} 段 · ${segment.durationSeconds} 秒'
+                  '${segment.questionIndex == null ? '' : ' · 对应问题 ${segment.questionIndex! + 1}'}',
                   style: bodyStyle,
                 ),
               ),
@@ -1275,14 +1387,17 @@ class _PictureStoryPracticePageState
           PictureStoryTextArea(
             controller: controller,
             readOnly: _finishing || _deleting,
+            maxLength: PictureStoryAnswerValidation.maxLength,
             onChanged: (value) {
               if (_deleting || _finishing) return;
               final index = _segments.indexWhere(
                 (item) => item.id == segment.id,
               );
               if (index < 0) return;
-              _segments[index] = _segments[index].copyWith(editedText: value);
-              _record?.setSegments(_segments);
+              setState(() {
+                _segments[index] = _segments[index].copyWith(editedText: value);
+                _record?.setSegments(_segments);
+              });
               unawaited(_saveDraft());
             },
           ),

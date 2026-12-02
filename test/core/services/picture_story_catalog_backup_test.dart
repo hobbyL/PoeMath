@@ -338,6 +338,7 @@ void main() {
             'audioPath': '/private/device-only.m4a',
             'transcript': '小猫走到窗边。',
             'editedText': '小猫走到窗边看看小鸟。',
+            'questionIndex': 1,
             'recognitionMode': 'online',
           },
         ]),
@@ -355,6 +356,12 @@ void main() {
     expect(
       jsonDecode(practice['segmentsJson'] as String),
       everyElement(isNot(contains('audioPath'))),
+    );
+    expect(
+      (jsonDecode(
+        practice['segmentsJson'] as String,
+      ) as List).single['questionIndex'],
+      1,
     );
     expect(jsonEncode(plain), isNot(contains('/private/device-only.m4a')));
     final encrypted = await backup().exportToJson(
@@ -397,6 +404,7 @@ void main() {
         .find('keep-record-on-device')!;
     expect(restored.answerText, '小猫走到窗边看看小鸟。');
     expect(restored.segments.single.transcript, '小猫走到窗边。');
+    expect(restored.segments.single.questionIndex, 1);
     expect(restored.segments.single.audioPath, isEmpty);
     final legacy = Map<String, dynamic>.from(plain)
       ..remove('pictureStoryPractice');
@@ -447,6 +455,24 @@ void main() {
         'transcript': '新的表达内容。',
         'editedText': null,
         'recognitionMode': 'pending',
+      },
+    ]);
+    await expectLater(
+      backup().restoreFromJson(jsonEncode(data)),
+      throwsFormatException,
+    );
+    expect(repository.find('protected-history')!.answerText, '旧的表达内容。');
+
+    practice['segmentsJson'] = jsonEncode([
+      {
+        'id': 'segment-1',
+        'position': 0,
+        'durationSeconds': 5,
+        'audioPath': '',
+        'transcript': '新的表达内容。',
+        'editedText': null,
+        'recognitionMode': 'pending',
+        'questionIndex': -1,
       },
     ]);
     await expectLater(

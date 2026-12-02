@@ -30,6 +30,8 @@ void main() {
                     prompt: prompt,
                     guided: guided,
                     questionIndex: question,
+                    answeredQuestionIndices: const {0},
+                    hasUnassignedNarration: true,
                     busy: false,
                     onQuestionChanged: (value) =>
                         setState(() => question = value),
@@ -49,8 +51,8 @@ void main() {
     );
     final titleRect = tester.getRect(find.text(prompt.title));
     final modesRect = tester.getRect(find.byType(SegmentedButton<bool>));
-    final questionModeRect = tester.getRect(find.text('问答模式'));
-    final fullModeRect = tester.getRect(find.text('完整模式'));
+    final questionModeRect = tester.getRect(find.text('逐题回答'));
+    final fullModeRect = tester.getRect(find.text('自由讲述'));
     expect(titleRect.center.dy, closeTo(modesRect.center.dy, 1));
     expect(titleRect.right, lessThan(modesRect.left));
     expect(
@@ -65,6 +67,9 @@ void main() {
     expect(find.text(prompt.theme), findsNothing);
     expect(find.text(prompt.questions.first), findsOneWidget);
     expect(find.text(prompt.questions.last), findsNothing);
+    expect(find.text('已单独回答 1/${prompt.questions.length} 题'), findsOneWidget);
+    expect(find.text('这道题已有回答，可以继续补充。'), findsOneWidget);
+    expect(find.text('另有未关联到单题的讲述，仍会交给 AI 一起参考。'), findsOneWidget);
     final questionSemantics = tester.getSemantics(
       find.text(prompt.questions.first),
     );
@@ -121,7 +126,7 @@ void main() {
     await tester.pump();
     expect(find.text(prompt.questions.last), findsOneWidget);
     expect(find.text(prompt.questions.first), findsNothing);
-    await tester.tap(find.text('完整模式'));
+    await tester.tap(find.text('自由讲述'));
     await tester.pump();
     expect(find.text(prompt.questions.first), findsOneWidget);
     expect(find.text(prompt.questions.last), findsOneWidget);
@@ -160,6 +165,8 @@ void main() {
                     prompt: prompt,
                     guided: true,
                     questionIndex: 0,
+                    answeredQuestionIndices: const {},
+                    hasUnassignedNarration: false,
                     busy: true,
                     onQuestionChanged: (_) => fail('忙碌时不能换问题'),
                     onModeChanged: (_) => fail('忙碌时不能换练法'),

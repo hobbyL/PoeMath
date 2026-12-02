@@ -3023,6 +3023,7 @@ class BackupService {
         }
         _requiredString(segment, 'id', segmentPath);
         _optionalNonNegativeInt(segment, 'position', segmentPath);
+        _optionalNonNegativeInt(segment, 'questionIndex', segmentPath);
         _optionalNonNegativeInt(segment, 'durationSeconds', segmentPath);
         for (final key in ['transcript', 'recognitionMode']) {
           if (segment[key] != null && segment[key] is! String) {

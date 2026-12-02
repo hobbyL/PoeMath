@@ -73,6 +73,22 @@ class PictureStoryFeedback extends StatelessWidget {
                 child: Text(title, style: theme.textTheme.titleMedium),
               ),
               const SizedBox(height: SpacingTokens.sm),
+              if (value.coverage != null) ...[
+                Text(
+                  '问题回应：${value.coverage!.label}',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+                const SizedBox(height: SpacingTokens.xs),
+              ],
+              Text(
+                '表达质量：${value.status.label}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: SpacingTokens.xs),
               if (value.evidence.isNotEmpty) ...[
                 Text('你的原话：“${value.evidence}”', style: quoteStyle),
                 const SizedBox(height: SpacingTokens.xs),

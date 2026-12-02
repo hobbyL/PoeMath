@@ -31,6 +31,10 @@ void main() {
     ]);
     expect(result.dimensions.first.status, PictureStoryAssessment.uncertain);
     expect(result.questions.first.evidence, '');
+    expect(
+      result.questions.first.coverage,
+      PictureStoryQuestionCoverage.partial,
+    );
     final saved = jsonDecode(
       result.encode(answer: '小猫坐在窗前。\n它看着小鸟。', prompts: ['哪里', '动作']),
     );
@@ -60,6 +64,32 @@ void main() {
     final invalidId = fixture();
     ((invalidId['questions'] as List).first as Map)['id'] = '3';
     expect(() => parse(invalidId), throwsFormatException);
+  });
+
+  test('旧点评可缺 coverage，新模型结果必须为每题提供有效 coverage', () {
+    final legacy = fixture();
+    for (final question in legacy['questions'] as List) {
+      (question as Map).remove('coverage');
+    }
+    final parsedLegacy = parse(legacy);
+    expect(parsedLegacy.questions.first.coverage, isNull);
+    expect(
+      parsedLegacy.questions.first.toJson().containsKey('coverage'),
+      isFalse,
+    );
+    expect(
+      () => PictureStoryEvaluation.parse(
+        jsonEncode(legacy),
+        answer: '小猫坐在窗前。\n它看着小鸟。',
+        questionCount: 2,
+        requireQuestionCoverage: true,
+      ),
+      throwsFormatException,
+    );
+
+    final invalid = fixture();
+    ((invalid['questions'] as List).first as Map)['coverage'] = 'answered-ish';
+    expect(() => parse(invalid), throwsFormatException);
   });
 
   test('修改建议有真实原句且最多两条，结构和长度也必须有效', () {

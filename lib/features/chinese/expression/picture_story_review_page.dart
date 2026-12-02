@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:poemath/core/services/llm/llm_explain_providers.dart';
 import 'package:poemath/core/services/picture_story_feedback_service.dart';
 import 'package:poemath/core/theme/spacing_tokens.dart';
+import 'package:poemath/core/utils/picture_story_answer_validation.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/data/models/picture_story_practice_record.dart';
@@ -137,8 +138,13 @@ class _PictureStoryReviewPageState extends ConsumerState<PictureStoryReviewPage>
 
   Future<void> _evaluate() async {
     if (_busy || !_foreground || !_sameProfile || _prompt == null) return;
-    if (_text.text.trim().isEmpty) {
-      setState(() => _error = '请先填写表达文字，再重新点评。');
+    final validation = PictureStoryAnswerValidation.inspect(_text.text);
+    if (validation.readiness == PictureStoryAnswerReadiness.empty) {
+      setState(() => _error = '请填写有意义的表达文字，不能只输入空白或标点。');
+      return;
+    }
+    if (validation.readiness == PictureStoryAnswerReadiness.tooLong) {
+      setState(() => _error = '表达超过 6000 字，请精简后再点评。');
       return;
     }
     final generation = ++_generation;
@@ -156,6 +162,28 @@ class _PictureStoryReviewPageState extends ConsumerState<PictureStoryReviewPage>
       },
     );
     try {
+      if (validation.needsConfirmation) {
+        final proceed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('表达比较短'),
+            content: Text(
+              '当前只有 ${validation.meaningfulCharacterCount} 个有效文字，AI 可能无法准确判断内容。你可以继续修改，也可以仍然请求点评。',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('继续修改'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('仍然点评'),
+              ),
+            ],
+          ),
+        );
+        if (!_active(generation) || proceed != true) return;
+      }
       if (!await _saveText(_text.text) || !_active(generation)) return;
       final snapshot = _record!.copy();
       Uint8List? image;
@@ -264,7 +292,7 @@ class _PictureStoryReviewPageState extends ConsumerState<PictureStoryReviewPage>
                       if (_editing) ...[
                         PictureStoryTextArea(
                           controller: _text,
-                          maxLength: 6000,
+                          maxLength: PictureStoryAnswerValidation.maxLength,
                           readOnly: _busy || !_sameProfile,
                           label: '表达文字',
                           onChanged: (text) => unawaited(_saveText(text)),

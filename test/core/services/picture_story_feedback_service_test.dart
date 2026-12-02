@@ -64,6 +64,8 @@ void main() {
         {'id': '1', 'question': '小猫在哪里？'},
         {'id': '2', 'question': '它在做什么？'},
       ]);
+      expect(input['answersByQuestion'], {'1': '小猫在窗前。', '2': ''});
+      expect(input['unassignedAnswer'], '');
       expect(input['sceneFacts'], ['小猫坐在窗前']);
       expect(input['goals'], ['说清地点和动作']);
       expect(input['reference'], pictureStoryFixture().reference);
@@ -86,6 +88,8 @@ void main() {
       await service.evaluate(
         prompt: pictureStoryFixture(),
         answer: '小猫在窗前。',
+        answersByQuestion: {'1': '小猫在窗前。', '2': ''},
+        unassignedAnswer: '',
         image: Uint8List.fromList([1, 2, 3]),
         isActive: () => true,
       ),
@@ -111,6 +115,7 @@ void main() {
     addTearDown(client.close);
     for (final (answer, image, cancelled) in [
       ('   ', Uint8List(3), false),
+      ('！？……🙂', Uint8List(3), false),
       ('字' * 6001, Uint8List(3), false),
       ('孩子的表达', null, false),
       ('孩子的表达', Uint8List(3), true),

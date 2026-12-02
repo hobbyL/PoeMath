@@ -11,6 +11,8 @@ class PictureStoryGuidance extends StatelessWidget {
     required this.prompt,
     required this.guided,
     required this.questionIndex,
+    required this.answeredQuestionIndices,
+    required this.hasUnassignedNarration,
     required this.busy,
     required this.onQuestionChanged,
     required this.onModeChanged,
@@ -19,6 +21,8 @@ class PictureStoryGuidance extends StatelessWidget {
   final PictureStoryPrompt prompt;
   final bool guided;
   final int questionIndex;
+  final Set<int> answeredQuestionIndices;
+  final bool hasUnassignedNarration;
   final bool busy;
   final ValueChanged<int> onQuestionChanged;
   final ValueChanged<bool> onModeChanged;
@@ -36,8 +40,8 @@ class PictureStoryGuidance extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: SpacingTokens.sm),
       ),
       segments: const [
-        ButtonSegment<bool>(value: true, label: Text('问答模式')),
-        ButtonSegment<bool>(value: false, label: Text('完整模式')),
+        ButtonSegment<bool>(value: true, label: Text('逐题回答')),
+        ButtonSegment<bool>(value: false, label: Text('自由讲述')),
       ],
       selected: {guided},
       onSelectionChanged: busy
@@ -74,6 +78,21 @@ class PictureStoryGuidance extends StatelessWidget {
             ),
           const SizedBox(height: SpacingTokens.md),
           if (guided && questions.isNotEmpty) ...[
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                '已单独回答 ${answeredQuestionIndices.length}/${questions.length} 题',
+                style: theme.textTheme.labelLarge,
+              ),
+            ),
+            const SizedBox(height: SpacingTokens.xs),
+            LinearProgressIndicator(
+              value: answeredQuestionIndices.length / questions.length,
+              semanticsLabel: '逐题回答进度',
+              semanticsValue:
+                  '${(answeredQuestionIndices.length / questions.length * 100).round()}',
+            ),
+            const SizedBox(height: SpacingTokens.sm),
             OverflowBar(
               alignment: MainAxisAlignment.spaceBetween,
               overflowAlignment: OverflowBarAlignment.end,
@@ -126,12 +145,35 @@ class PictureStoryGuidance extends StatelessWidget {
               ],
             ),
             const SizedBox(height: SpacingTokens.sm),
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                questions[questionIndex],
-                style: theme.textTheme.titleMedium,
-              ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    questions[questionIndex],
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+                const SizedBox(height: SpacingTokens.xs),
+                Text(
+                  answeredQuestionIndices.contains(questionIndex)
+                      ? '这道题已有回答，可以继续补充。'
+                      : '这道题还没有单独关联的回答。',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                if (hasUnassignedNarration) ...[
+                  const SizedBox(height: SpacingTokens.xs),
+                  Text(
+                    '另有未关联到单题的讲述，仍会交给 AI 一起参考。',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ] else ...[
             const Text('看一看画面，把你发现的事情连起来讲。'),

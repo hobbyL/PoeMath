@@ -14,6 +14,7 @@ Map<String, Object?> pictureStoryFeedbackFixture({
     for (var i = 1; i <= questionCount; i++)
       {
         'id': '$i',
+        'coverage': 'partial',
         'status': 'developing',
         'evidence': '',
         'reason': '可以再补充相关细节。',

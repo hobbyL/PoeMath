@@ -9,22 +9,35 @@ enum PictureStoryAssessment {
   final String label;
 }
 
+enum PictureStoryQuestionCoverage {
+  answered('已回应'),
+  partial('部分回应'),
+  missing('未回应'),
+  uncertain('暂无法判断');
+
+  const PictureStoryQuestionCoverage(this.label);
+  final String label;
+}
+
 class PictureStoryFeedbackItem {
   const PictureStoryFeedbackItem({
     required this.id,
     required this.status,
     required this.evidence,
     required this.reason,
+    this.coverage,
   });
   final String id;
   final PictureStoryAssessment status;
   final String evidence;
   final String reason;
-  Map<String, Object> toJson() => {
+  final PictureStoryQuestionCoverage? coverage;
+  Map<String, Object?> toJson() => {
     'id': id,
     'status': status.name,
     'evidence': evidence,
     'reason': reason,
+    if (coverage != null) 'coverage': coverage!.name,
   };
 }
 
@@ -66,6 +79,7 @@ class PictureStoryEvaluation {
     String raw, {
     required String answer,
     required int questionCount,
+    bool requireQuestionCoverage = false,
   }) {
     if (raw.length > 24000) throw const FormatException('点评内容过长');
     final decoded = jsonDecode(raw);
@@ -89,7 +103,11 @@ class PictureStoryEvaluation {
       return result;
     }
 
-    List<PictureStoryFeedbackItem> items(String key, List<String> ids) {
+    List<PictureStoryFeedbackItem> items(
+      String key,
+      List<String> ids, {
+      bool requireCoverage = false,
+    }) {
       final values = decoded[key];
       if (values is! List || values.length != ids.length) {
         throw const FormatException('点评项目不完整');
@@ -103,10 +121,18 @@ class PictureStoryEvaluation {
         final status = PictureStoryAssessment.values
             .where((s) => s.name == value['status'])
             .firstOrNull;
+        final rawCoverage = value['coverage'];
+        final coverage = rawCoverage == null
+            ? null
+            : PictureStoryQuestionCoverage.values
+                  .where((item) => item.name == rawCoverage)
+                  .firstOrNull;
         if (id is! String ||
             !ids.contains(id) ||
             result.any((i) => i.id == id) ||
-            status == null) {
+            status == null ||
+            (rawCoverage != null && coverage == null) ||
+            (requireCoverage && coverage == null)) {
           throw const FormatException('点评项目无效');
         }
         final evidence = quote(value['evidence']);
@@ -119,6 +145,7 @@ class PictureStoryEvaluation {
             status: status,
             evidence: evidence,
             reason: text(value['reason'], 500),
+            coverage: coverage,
           ),
         );
       }
@@ -136,7 +163,7 @@ class PictureStoryEvaluation {
       dimensions: items('dimensions', dimensionLabels.keys.toList()),
       questions: items('questions', [
         for (var i = 0; i < questionCount; i++) '${i + 1}',
-      ]),
+      ], requireCoverage: requireQuestionCoverage),
       suggestions: List.unmodifiable(
         suggestions.map((item) {
           if (item is! Map<String, dynamic>) {

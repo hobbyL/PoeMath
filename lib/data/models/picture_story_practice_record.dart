@@ -17,6 +17,7 @@ class PictureStorySegment {
     required this.durationSeconds,
     this.transcript = '',
     this.editedText,
+    this.questionIndex,
     this.recognitionMode = 'pending',
     this.recognitionError,
   });
@@ -29,6 +30,9 @@ class PictureStorySegment {
 
   /// null 表示未编辑，空串表示孩子主动清空。
   final String? editedText;
+
+  /// 零基原题问题索引；null 表示旧片段或完整讲述模式的自由表达。
+  final int? questionIndex;
   final String recognitionMode;
   final String? recognitionError;
 
@@ -40,6 +44,7 @@ class PictureStorySegment {
     int? durationSeconds,
     String? transcript,
     String? editedText,
+    int? questionIndex,
     String? recognitionMode,
     String? recognitionError,
     bool clearRecognitionError = false,
@@ -50,6 +55,7 @@ class PictureStorySegment {
     durationSeconds: durationSeconds ?? this.durationSeconds,
     transcript: transcript ?? this.transcript,
     editedText: editedText ?? this.editedText,
+    questionIndex: questionIndex ?? this.questionIndex,
     recognitionMode: recognitionMode ?? this.recognitionMode,
     recognitionError: clearRecognitionError
         ? null
@@ -64,11 +70,17 @@ class PictureStorySegment {
     'durationSeconds': durationSeconds,
     'transcript': transcript,
     'editedText': editedText,
+    if (questionIndex != null) 'questionIndex': questionIndex,
     'recognitionMode': recognitionMode,
     if (recognitionError != null) 'recognitionError': recognitionError,
   };
 
   factory PictureStorySegment.fromJson(Map<String, dynamic> json) {
+    final questionIndex = json['questionIndex'];
+    if (questionIndex != null &&
+        (questionIndex is! int || questionIndex < 0)) {
+      throw const FormatException('问题编号无效');
+    }
     return PictureStorySegment(
       id: json['id'] as String,
       position: (json['position'] as num?)?.toInt() ?? 0,
@@ -80,6 +92,7 @@ class PictureStorySegment {
           : ((json['editedText'] as String?)?.trim().isNotEmpty == true
                 ? json['editedText'] as String
                 : null),
+      questionIndex: questionIndex as int?,
       recognitionMode: json['recognitionMode'] as String? ?? 'pending',
       recognitionError: json['recognitionError'] as String?,
     );
