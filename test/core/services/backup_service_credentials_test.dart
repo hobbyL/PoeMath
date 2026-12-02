@@ -83,6 +83,8 @@ final class _MemoryCredentialStore extends SecureCredentialStore {
   @override
   Future<void> deleteWorkerTtsApiKey() async {
     workerApiKey = null;
+  }
+
   @override
   Future<void> saveMimoTtsApiKey(String apiKey) async {
     mimoApiKey = apiKey;
@@ -97,8 +99,6 @@ final class _MemoryCredentialStore extends SecureCredentialStore {
   @override
   Future<void> deleteMimoTtsApiKey() async {
     mimoApiKey = null;
-  }
-
   }
 
   // LLM Key 同步走内存（真实 FlutterSecureStorage 在测试环境不可用）。
@@ -189,6 +189,17 @@ void main() {
       encryptPayload: true,
     );
     expect(isEncryptedBackup(json), isTrue);
+    expect(json, isNot(contains('100000001')));
+    expect(HiveBoxes.settings.containsKey(kCredKeyTencentAppId), isFalse);
+    await credentialStore.deleteTencentAsrCredentials();
+    await backupService.restoreFromJson(json, passphrase: '同步口令');
+    final restored = (await credentialStore.readTencentAsrCredentials())!;
+    expect(restored.secretId, 'AKID-private-secret-id');
+    expect(restored.secretKey, 'SK-private-secret-key');
+    expect(restored.appId, '100000001');
+    expect(restored.hasRealtimeCredentials, isTrue);
+  });
+
   test('MiMo API Key 仅随加密凭据备份导出并恢复到安全存储', () async {
     await credentialStore.saveMimoTtsApiKey('mimo-private-api-key');
     final encrypted = await backupService.exportToJson(passphrase: '同步口令');
@@ -204,17 +215,6 @@ void main() {
       (jsonDecode(plain) as Map<String, dynamic>).containsKey('credentials'),
       isFalse,
     );
-  });
-
-    expect(json, isNot(contains('100000001')));
-    expect(HiveBoxes.settings.containsKey(kCredKeyTencentAppId), isFalse);
-    await credentialStore.deleteTencentAsrCredentials();
-    await backupService.restoreFromJson(json, passphrase: '同步口令');
-    final restored = (await credentialStore.readTencentAsrCredentials())!;
-    expect(restored.secretId, 'AKID-private-secret-id');
-    expect(restored.secretKey, 'SK-private-secret-key');
-    expect(restored.appId, '100000001');
-    expect(restored.hasRealtimeCredentials, isTrue);
   });
 
   test('旧备份缺 APPID 且两项密钥相同，保留本机实时配置', () async {

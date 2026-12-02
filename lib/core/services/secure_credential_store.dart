@@ -105,6 +105,14 @@ class SecureCredentialStore {
 
   /// 读取自建 Worker 语音合成服务 API Key，不存在返回 `null`。
   Future<String?> readWorkerTtsApiKey() async {
+    return _storage.read(key: _workerTtsApiKeyKey);
+  }
+
+  /// 删除自建 Worker 语音合成服务 API Key。
+  Future<void> deleteWorkerTtsApiKey() async {
+    await _storage.delete(key: _workerTtsApiKeyKey);
+  }
+
   /// 保存 MiMo TTS API Key。
   Future<void> saveMimoTtsApiKey(String apiKey) async {
     await _storage.write(key: _mimoTtsApiKeyKey, value: apiKey);
@@ -116,14 +124,6 @@ class SecureCredentialStore {
   /// 删除 MiMo TTS API Key。
   Future<void> deleteMimoTtsApiKey() async {
     await _storage.delete(key: _mimoTtsApiKeyKey);
-  }
-
-    return _storage.read(key: _workerTtsApiKeyKey);
-  }
-
-  /// 删除自建 Worker 语音合成服务 API Key。
-  Future<void> deleteWorkerTtsApiKey() async {
-    await _storage.delete(key: _workerTtsApiKeyKey);
   }
 
   // ============ LLM API Key（应用题生成） ============
@@ -240,7 +240,6 @@ class SecureCredentialStore {
   // ============ 内部 ============
 
   static String _usernameKey(String id) => 'webdav_${id}_username';
-  static const String _mimoTtsApiKeyKey = 'mimo_tts_api_key';
   static String _passwordKey(String id) => 'webdav_${id}_password';
 
   static String _llmApiKeyKeyFor(String id) => 'llm_api_key_$id';
@@ -249,6 +248,7 @@ class SecureCredentialStore {
   static const String _tencentSecretKeyKey = 'tencent_asr_secret_key';
   static const String _tencentAppIdKey = 'tencent_asr_app_id';
   static const String _workerTtsApiKeyKey = 'worker_tts_api_key';
+  static const String _mimoTtsApiKeyKey = 'mimo_tts_api_key';
   static const String _llmApiKeyKey = 'llm_api_key';
   static const String _backupPassphraseKey = 'backup_passphrase';
 }

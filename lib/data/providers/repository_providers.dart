@@ -188,9 +188,9 @@ final ttsServiceProvider = Provider<TtsService>((ref) {
   final service = TtsService(
     settings,
     cloudClient: ref.watch(workerTtsClientProvider),
-  );
     mimoClient: ref.watch(mimoTtsClientProvider),
     pcmPlayerFactory: AudioStreamPcmPlayer.new,
+  );
   ref.onDispose(service.dispose);
   return service;
 });
@@ -266,13 +266,13 @@ final workerTtsClientProvider = Provider<WorkerTtsClient>((ref) {
   return client;
 });
 
-final speechRecognitionServiceProvider = Provider<SpeechRecognitionService>((
 final mimoTtsClientProvider = Provider<MimoTtsClient>((ref) {
   final client = MimoTtsClient();
   ref.onDispose(client.close);
   return client;
 });
 
+final speechRecognitionServiceProvider = Provider<SpeechRecognitionService>((
   ref,
 ) {
   final service = ref.watch(speechRecognitionServiceFactoryProvider)();
