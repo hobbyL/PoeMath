@@ -173,7 +173,11 @@ class _EnglishPracticePageState extends ConsumerState<EnglishPracticePage>
         _hint = draft['hint'] == true;
         _previousSeconds = englishInt(draft['seconds'], max: 86400);
         if (draft['attempt'] != null) {
-          _attempt = EnglishAttempt.fromJson(draft['attempt']);
+          final completed = EnglishAttempt.fromJson(draft['attempt']);
+          _attempt = EnglishAttempt.fromJson({
+            ...completed.toJson(),
+            'petRewardIntentJson': completed.petRewardIntentJson ?? '',
+          });
         }
         if (_isVocabularyPractice && _questions!.isNotEmpty) {
           _vocabularyIndex = draft['${widget.kind}Index'] == null
@@ -478,19 +482,21 @@ class _EnglishPracticePageState extends ConsumerState<EnglishPracticePage>
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      _attempt ??= EnglishAttempt(
-        id: _session,
-        lessonId: widget.lessonId ?? _questions!.first.lessonId,
-        title: widget.lessonId == null
-            ? _kind!.label
-            : '${course.lesson(widget.lessonId!)?.unitTitle ?? ''} · ${course.lesson(widget.lessonId!)?.title ?? ''} · ${_kind!.label}',
-        kind: 'practice',
-        completedAt: DateTime.now(),
-        durationSeconds: (_previousSeconds + _watch.elapsed.inSeconds).clamp(
-          0,
-          86400,
+      _attempt ??= _progress.freezeCompletion(
+        EnglishAttempt(
+          id: _session,
+          lessonId: widget.lessonId ?? _questions!.first.lessonId,
+          title: widget.lessonId == null
+              ? _kind!.label
+              : '${course.lesson(widget.lessonId!)?.unitTitle ?? ''} · ${course.lesson(widget.lessonId!)?.title ?? ''} · ${_kind!.label}',
+          kind: 'practice',
+          completedAt: DateTime.now(),
+          durationSeconds: (_previousSeconds + _watch.elapsed.inSeconds).clamp(
+            0,
+            86400,
+          ),
+          answers: _answers,
         ),
-        answers: _answers,
       );
       await _checkpoint();
       await _progress.complete(_attempt!);

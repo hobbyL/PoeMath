@@ -24,6 +24,7 @@ import 'package:poemath/core/utils/responsive_layout.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/data/models/picture_story_practice_record.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/domain/pet/pet_reward_policy.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/providers/llm_runtime_providers.dart';
 import 'package:poemath/data/repositories/picture_story_repository.dart';
@@ -619,6 +620,21 @@ class _PictureStoryPracticePageState
       completed.feedbackJson = unavailablePictureStoryFeedback(
         '表达已保存，可以回听或稍后重试点评。',
       );
+      completed.petRewardIntentJson ??= ref
+          .read(learningActivityRepositoryProvider)
+          .capturePetReward(
+            id: 'picture-story:${completed.id}',
+            activityType: LearningActivityType.pictureStoryExpression,
+            completedAt: completed.completedAt!,
+            petRewardEvidence: PetRewardEvidence(
+              activityCompletedAndSaved: true,
+              hasRealParticipation:
+                  completed.answerText.trim().isNotEmpty ||
+                  completed.segments.any(
+                    (segment) => segment.durationSeconds > 0,
+                  ),
+            ),
+          );
       if (!await _saveDraft(generation: generation, snapshot: completed)) {
         return;
       }
@@ -724,15 +740,7 @@ class _PictureStoryPracticePageState
     try {
       await ref
           .read(learningActivityRepositoryProvider)
-          .record(
-            id: 'picture-story:${record.id}',
-            activityType: LearningActivityType.pictureStoryExpression,
-            totalItems: 1,
-            successfulItems: 1,
-            starsEarned: 0,
-            durationSeconds: record.totalDurationSeconds,
-            completedAt: completedAt,
-          );
+          .recordExpressionCompletion(record);
       ref.invalidate(todayLearningActivityCountsProvider);
     } on Object catch (error, stackTrace) {
       AppLogger.e(

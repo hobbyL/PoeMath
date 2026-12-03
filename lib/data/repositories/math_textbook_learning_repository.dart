@@ -23,6 +23,7 @@ import 'package:poemath/data/repositories/math_textbook_course_repository.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
 import 'package:poemath/data/repositories/user_stats_repository.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/domain/pet/pet_reward_policy.dart';
 import 'package:poemath/domain/math_textbook_grading.dart';
 import 'package:poemath/domain/math_textbook_content_organizer.dart';
 import 'package:poemath/domain/math_textbook_practice.dart';
@@ -361,6 +362,7 @@ class MathTextbookLearningRepository {
       operationIds: [for (final i in kept) draft.operationIds[i]],
       startedAt: draft.startedAt,
       finishedAt: draft.finishedAt,
+      petRewardIntentJson: draft.petRewardIntentJson,
       index: kept.where((i) => i < draft.index).length,
       elapsedSeconds: draft.elapsedSeconds,
       answers: [for (final i in kept) draft.answers[i]],
@@ -548,12 +550,37 @@ class MathTextbookLearningRepository {
     return lesson;
   }
 
-  Future<void> saveDraft(MathTextbookPracticeDraft draft) =>
-      _serial((course) async {
-        MathTextbookPracticeDraft.fromJson(draft.toJson());
-        await _validateDraft(course, draft);
-        await drafts.save(draftKind, draft.toJson(), scope: draft.scope);
-      });
+  Future<void> saveDraft(MathTextbookPracticeDraft draft) {
+    final frozenIntent = draft.finishedAt == null
+        ? null
+        : LearningActivityRepository().capturePetReward(
+            id: 'math_textbook:${draft.sessionId}',
+            activityType: LearningActivityType.mathPractice,
+            completedAt: draft.finishedAt!,
+            petRewardEvidence: PetRewardEvidence(
+              activityCompletedAndSaved: true,
+              hasRealParticipation: draft.answers.any(
+                (answers) =>
+                    answers.values.any((answer) => answer.trim().isNotEmpty),
+              ),
+            ),
+          );
+    return _serial((course) async {
+      MathTextbookPracticeDraft.fromJson(draft.toJson());
+      await _validateDraft(course, draft);
+      if (draft.finishedAt != null) {
+        final previous = MathTextbookPracticeDraft.fromJson(
+          drafts.get(draftKind, scope: draft.scope)!,
+        );
+        draft = draft.copyWith(
+          petRewardIntentJson: previous.finishedAt != null
+              ? previous.petRewardIntentJson ?? ''
+              : frozenIntent,
+        );
+      }
+      await drafts.save(draftKind, draft.toJson(), scope: draft.scope);
+    });
+  }
 
   Future<MathTextbookAttempt> submit(
     MathTextbookPracticeDraft draft,
@@ -770,119 +797,124 @@ class MathTextbookLearningRepository {
     );
   });
 
-  Future<MathSession> finish(MathTextbookPracticeDraft draft) =>
-      _serial((course) async {
-        final finished = _finishedSessions[draft.sessionId];
-        if (finished != null) {
-          if (finished.digest != textbookContentDigest(draft.toJson())) {
-            throw StateError('本次练习已经结算，不能修改结果');
-          }
-          return finished.session;
-        }
-        await _validateDraft(course, draft);
-        if (draft.results.any((r) => r == null) || draft.finishedAt == null) {
-          throw StateError('请先完成本次题目');
-        }
-        final progress = _read();
-        if (draft.operationIds.any((id) => !progress.operations.contains(id))) {
-          throw StateError('还有作答没有保存，请重试核对');
-        }
-        final records = <ProblemRecord>[];
-        for (var i = 0; i < draft.items.length; i++) {
-          final item = draft.items[i];
-          if (item.exercise.needsParent) continue;
-          final saved = progress.history
-              .where((attempt) => attempt.id == draft.operationIds[i])
-              .firstOrNull;
-          if (saved != null &&
-              (saved.sessionId != draft.sessionId ||
-                  textbookContentDigest(saved.answers) !=
-                      textbookContentDigest(draft.answers[i]))) {
-            throw StateError('已保存作答与本次结算不一致');
-          }
-          if (recordStatistics) {
-            await _recordAutomatic(
-              draft,
-              i,
-              draft.results[i] == MathTextbookResult.correct,
-            );
-          }
-          records.add(
-            ProblemRecord(
-              problemText: item.blocks.map((b) => b.text).join('\n'),
-              answerText: item.exercise.fields
-                  .map(
-                    (f) => f.rule.kind == MathTextbookAnswerKind.choice
-                        ? f.rule.correctChoices.join('、')
-                        : '${f.rule.expected}${f.rule.unit}',
-                  )
-                  .join('；'),
-              userAnswer: item.exercise.fields
-                  .map((f) => draft.answers[i][f.id] ?? '')
-                  .join('；'),
-              isCorrect: draft.results[i] == MathTextbookResult.correct,
-              skillId: item.problem?.skillId,
-              problem: item.problem?.toJson(),
-              textbookContext: _context(draft, i).toJson(),
-            ),
-          );
-        }
-        final correct = records.where((r) => r.isCorrect).length;
-        final stars = LearningRewardCalculator.calculateStars(
-          activityType: LearningActivityType.mathPractice,
-          totalItems: records.length,
-          successfulItems: correct,
+  Future<MathSession> finish(MathTextbookPracticeDraft draft) => _serial((
+    course,
+  ) async {
+    final finished = _finishedSessions[draft.sessionId];
+    if (finished != null) {
+      if (finished.digest != textbookContentDigest(draft.toJson())) {
+        throw StateError('本次练习已经结算，不能修改结果');
+      }
+      return finished.session;
+    }
+    await _validateDraft(course, draft);
+    if (draft.results.any((r) => r == null) || draft.finishedAt == null) {
+      throw StateError('请先完成本次题目');
+    }
+    final progress = _read();
+    if (draft.operationIds.any((id) => !progress.operations.contains(id))) {
+      throw StateError('还有作答没有保存，请重试核对');
+    }
+    final records = <ProblemRecord>[];
+    for (var i = 0; i < draft.items.length; i++) {
+      final item = draft.items[i];
+      if (item.exercise.needsParent) continue;
+      final saved = progress.history
+          .where((attempt) => attempt.id == draft.operationIds[i])
+          .firstOrNull;
+      if (saved != null &&
+          (saved.sessionId != draft.sessionId ||
+              textbookContentDigest(saved.answers) !=
+                  textbookContentDigest(draft.answers[i]))) {
+        throw StateError('已保存作答与本次结算不一致');
+      }
+      if (recordStatistics) {
+        await _recordAutomatic(
+          draft,
+          i,
+          draft.results[i] == MathTextbookResult.correct,
         );
-        final session = MathSession(
-          id: draft.sessionId,
-          profileId: profileId,
-          grade: book.grade,
-          semester: book.semester,
-          problemType: 'textbook',
-          totalProblems: records.length,
-          correctCount: correct,
-          durationSeconds: draft.elapsedSeconds,
-          starsEarned: stars,
-          startedAt: draft.startedAt,
-          finishedAt: draft.finishedAt,
-          problemsJson: jsonEncode(records.map((r) => r.toJson()).toList()),
-        );
-        if (recordStatistics) {
-          final activityId = 'math_textbook:${session.id}';
-          _current();
-          await MathSessionRepository().save(session);
-          _current();
-          await LearningActivityRepository().record(
-            id: activityId,
-            activityType: LearningActivityType.mathPractice,
-            totalItems: records.length,
-            successfulItems: correct,
-            starsEarned: stars,
-            durationSeconds: draft.elapsedSeconds,
-            completedAt: draft.finishedAt!,
-          );
-          _current();
-          await UserStatsRepository().addStars(stars, activityId: activityId);
-          _current();
-          await CheckInRepository().updateForDate(
-            draft.finishedAt!,
-            activityId: activityId,
-            addMathTotal: records.length,
-            addMathCorrect: correct,
-            addStars: stars,
-            addDuration: draft.elapsedSeconds,
-          );
-        }
-        _current();
-        await drafts.remove(
-          draftKind,
-          scope: draft.scope,
-          sessionId: draft.sessionId,
-        );
-        _finishedSessions[draft.sessionId] = (
-          digest: textbookContentDigest(draft.toJson()),
-          session: session,
-        );
-        return session;
-      });
+      }
+      records.add(
+        ProblemRecord(
+          problemText: item.blocks.map((b) => b.text).join('\n'),
+          answerText: item.exercise.fields
+              .map(
+                (f) => f.rule.kind == MathTextbookAnswerKind.choice
+                    ? f.rule.correctChoices.join('、')
+                    : '${f.rule.expected}${f.rule.unit}',
+              )
+              .join('；'),
+          userAnswer: item.exercise.fields
+              .map((f) => draft.answers[i][f.id] ?? '')
+              .join('；'),
+          isCorrect: draft.results[i] == MathTextbookResult.correct,
+          skillId: item.problem?.skillId,
+          problem: item.problem?.toJson(),
+          textbookContext: _context(draft, i).toJson(),
+        ),
+      );
+    }
+    final correct = records.where((r) => r.isCorrect).length;
+    final stars = LearningRewardCalculator.calculateStars(
+      activityType: LearningActivityType.mathPractice,
+      totalItems: records.length,
+      successfulItems: correct,
+    );
+    final session = MathSession(
+      id: draft.sessionId,
+      profileId: profileId,
+      grade: book.grade,
+      semester: book.semester,
+      problemType: 'textbook',
+      totalProblems: records.length,
+      correctCount: correct,
+      durationSeconds: draft.elapsedSeconds,
+      starsEarned: stars,
+      startedAt: draft.startedAt,
+      finishedAt: draft.finishedAt,
+      problemsJson: jsonEncode(records.map((r) => r.toJson()).toList()),
+    );
+    if (recordStatistics) {
+      final activityId = 'math_textbook:${session.id}';
+      _current();
+      await MathSessionRepository().save(session);
+      _current();
+      await LearningActivityRepository().record(
+        id: activityId,
+        activityType: LearningActivityType.mathPractice,
+        totalItems: records.length,
+        successfulItems: correct,
+        starsEarned: stars,
+        durationSeconds: draft.elapsedSeconds,
+        completedAt: draft.finishedAt!,
+        petRewardIntentJson:
+            (drafts.get(draftKind, scope: draft.scope)?['petRewardIntentJson']
+                as String?) ??
+            '',
+      );
+      _current();
+      await UserStatsRepository().addStars(stars, activityId: activityId);
+      _current();
+      await CheckInRepository().updateForDate(
+        draft.finishedAt!,
+        activityId: activityId,
+        addMathTotal: records.length,
+        addMathCorrect: correct,
+        addStars: stars,
+        addDuration: draft.elapsedSeconds,
+      );
+    }
+    _current();
+    await drafts.remove(
+      draftKind,
+      scope: draft.scope,
+      sessionId: draft.sessionId,
+    );
+    _finishedSessions[draft.sessionId] = (
+      digest: textbookContentDigest(draft.toJson()),
+      session: session,
+    );
+    return session;
+  });
 }

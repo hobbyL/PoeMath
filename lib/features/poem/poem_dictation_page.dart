@@ -29,6 +29,7 @@ import 'package:poemath/features/poem/poem_practice_result.dart';
 import 'package:poemath/features/poem/poem_practice_score.dart';
 import 'package:poemath/features/poem/providers/poem_providers.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/domain/pet/pet_reward_policy.dart';
 import 'package:poemath/domain/poem_practice_details.dart';
 import 'package:poemath/domain/writing_stroke_data.dart';
 import 'package:poemath/features/poem/poem_answer_difference.dart';
@@ -137,6 +138,7 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
   bool _allowResultPop = false;
   late String _activityId = _newActivityId();
   DateTime? _completedAt;
+  String? _petRewardIntentJson;
   bool _settling = false;
   bool _settled = false;
   bool _progressRecorded = false;
@@ -191,6 +193,7 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
     'pendingInk': _pendingInk?.toJson(),
     'snapshots': _snapshots.map((s) => s.toJson()).toList(),
     'completedAt': _completedAt?.toIso8601String(),
+    'petRewardIntentJson': _petRewardIntentJson,
     'duration': _settledDuration,
     'details': _detailsJson,
   };
@@ -247,6 +250,9 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
       ..clear()
       ..addAll(snapshots);
     _completedAt = completedAt;
+    _petRewardIntentJson =
+        data['petRewardIntentJson'] as String? ??
+        (completedAt == null ? null : '');
     _settledDuration = duration;
     _detailsJson = details;
     _activityId = id;
@@ -609,6 +615,18 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
     final stats = ref.read(userStatsRepoProvider);
     final activities = ref.read(learningActivityRepositoryProvider);
     final checkIn = ref.read(checkInRepoProvider);
+    _petRewardIntentJson ??= activities.capturePetReward(
+      id: activityId,
+      activityType: LearningActivityType.poemDictation,
+      completedAt: completedAt,
+      petRewardEvidence: PetRewardEvidence(
+        activityCompletedAndSaved: true,
+        hasRealParticipation: _snapshots.any(
+          (snapshot) => snapshot.answer.trim().isNotEmpty,
+        ),
+      ),
+    );
+
     try {
       await _draft!.saveOrThrow();
       await _learningWrites.guard(() async {
@@ -634,6 +652,7 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
           durationSeconds: duration,
           completedAt: completedAt,
           detailsJson: detailsJson,
+          petRewardIntentJson: _petRewardIntentJson,
         );
         if (stars > 0) await stats.addStars(stars, activityId: activityId);
         _draft!.assertCurrent();
@@ -694,6 +713,7 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
       _draft?.restart();
       _activityId = _newActivityId();
       _completedAt = null;
+      _petRewardIntentJson = null;
       _settled = false;
       _progressRecorded = false;
       _settlementError = null;

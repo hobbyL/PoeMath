@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/domain/pet/pet_collection_state.dart';
 import 'package:poemath/domain/writing_geometry.dart';
 
 enum WritingAttemptKind { trace, free, puzzle }
@@ -8,6 +10,7 @@ enum WritingAttemptKind { trace, free, puzzle }
 class WritingAttempt {
   WritingAttempt({
     required this.id,
+    this.petRewardIntentJson,
     required this.kind,
     required DateTime startedAt,
     required DateTime completedAt,
@@ -45,6 +48,7 @@ class WritingAttempt {
   static const maxPointsPerStroke = 512;
   static const maxAttempts = 20000;
 
+  final String? petRewardIntentJson;
   final String id;
   final WritingAttemptKind kind;
   final DateTime startedAt, completedAt;
@@ -98,6 +102,7 @@ class WritingAttempt {
   Map<String, dynamic> toJson() => {
     'v': 1,
     'id': id,
+    if (petRewardIntentJson != null) 'petRewardIntentJson': petRewardIntentJson,
     'kind': kind.name,
     'startedAt': startedAt.toIso8601String(),
     'completedAt': completedAt.toIso8601String(),
@@ -122,6 +127,12 @@ class WritingAttempt {
     }
     return WritingAttempt(
       id: json['id'] as String,
+      petRewardIntentJson: PetRewardIntent.validateCompletionJson(
+        json['petRewardIntentJson'],
+        completedAt: _date(json['completedAt']),
+        activityType: LearningActivityType.textbookWriting,
+        activityId: 'textbook-writing:${json['id']}',
+      ),
       kind: kind,
       startedAt: _date(json['startedAt']),
       completedAt: _date(json['completedAt']),

@@ -22,10 +22,12 @@ import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/providers/llm_runtime_providers.dart';
 import 'package:poemath/data/repositories/picture_story_repository.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
+import 'package:poemath/data/repositories/pet_collection_repository.dart';
 import 'package:poemath/features/chinese/expression/picture_story_audio_service.dart';
 import 'package:poemath/features/chinese/expression/picture_story_practice_page.dart';
 import 'package:poemath/features/chinese/expression/providers/picture_story_providers.dart';
 
+import '../../../helpers/pet_collection_test_support.dart';
 import '../../../helpers/hive_test_helper.dart';
 import '../../../helpers/parent_access_test_helper.dart';
 import '../../../helpers/picture_story_fixture.dart';
@@ -687,6 +689,9 @@ void main() {
   });
 
   testWidgets('完成后留在已保存的反馈，重复点击只完成一次，缺录音保留文字', (tester) async {
+    await tester.runAsync(
+      () => selectPetForTest(PetCollectionRepository(), 'tiger'),
+    );
     await recordSegment(tester);
     final complete = tester
         .widget<IconButton>(
@@ -705,6 +710,11 @@ void main() {
     final saved = HiveBoxes.pictureStoryPractice.values.single;
     final feedback = jsonDecode(saved.feedbackJson) as Map<String, dynamic>;
     expect(saved.status, 'completed');
+    expect(jsonDecode(saved.petRewardIntentJson!)['petId'], 'tiger');
+    expect(
+      jsonDecode(saved.petRewardIntentJson!)['activityId'],
+      'picture-story:${saved.id}',
+    );
     expect(repository.completedSaves, 2);
     expect(
       activityRepository.records.values.single.activityType,

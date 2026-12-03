@@ -45,6 +45,11 @@ class LearningActivity extends HiveObject {
   @HiveField(9)
   final String? detailsJson;
 
+  /// Completion-time facts frozen for the pet reward flow. Optional so old
+  /// activity records remain valid and are never rewarded retroactively.
+  @HiveField(10, defaultValue: null)
+  final String? petRewardIntentJson;
+
   LearningActivity({
     required this.id,
     required this.profileId,
@@ -56,6 +61,7 @@ class LearningActivity extends HiveObject {
     required this.completedAt,
     this.poemId,
     this.detailsJson,
+    this.petRewardIntentJson,
   });
 
   LearningActivityType? get typeOrNull {

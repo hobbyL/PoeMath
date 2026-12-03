@@ -13,6 +13,7 @@ import 'package:poemath/data/repositories/learning_activity_repository.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
 import 'package:poemath/domain/english_practice.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/domain/pet/pet_reward_policy.dart';
 
 class EnglishProgressRepository {
   EnglishProgressRepository(
@@ -134,95 +135,125 @@ class EnglishProgressRepository {
     }),
   );
 
-  Future<void> complete(EnglishAttempt attempt) => _serial(
-    () => courses.withCurrent(book, (course) async {
-      check();
-      final p = load();
-      final existing = p.attempts.where((a) => a.id == attempt.id).firstOrNull;
-      if (existing == null) {
-        if (course == null) throw const FormatException('课程内容已移除，请重新打开');
-        EnglishAttempt.fromJson(attempt.toJson());
-        if (attempt.answers.map((a) => a.question.id).toSet().length !=
-                attempt.answers.length ||
-            attempt.kind == 'practice' && attempt.answers.isEmpty) {
-          throw const FormatException('本轮练习记录无效');
-        }
-        if (attempt.kind == 'speaking') {
-          if (attempt.spokenTexts.isEmpty ||
-              attempt.recordingIds.length != attempt.spokenTexts.length ||
-              attempt.spokenFingerprints.length != attempt.spokenTexts.length) {
-            throw const FormatException('跟读录音未保存完整');
+  /// Call before persisting the page's completed draft, not just its history.
+  EnglishAttempt freezeCompletion(EnglishAttempt attempt) {
+    check();
+    if (attempt.petRewardIntentJson != null) return attempt;
+    final frozenIntent = _activities.capturePetReward(
+      id: 'english:${book.pdfSha256}:${attempt.id}',
+      activityType: attempt.kind == 'speaking'
+          ? LearningActivityType.englishSpeaking
+          : LearningActivityType.englishPractice,
+      completedAt: attempt.completedAt,
+      petRewardEvidence: PetRewardEvidence(
+        activityCompletedAndSaved: true,
+        hasRealParticipation: switch (attempt.kind) {
+          'practice' => attempt.answers.any(
+            (answer) => !answer.skipped && answer.answer.trim().isNotEmpty,
+          ),
+          'speaking' =>
+            attempt.spokenTexts.any((text) => text.trim().isNotEmpty) &&
+                attempt.recordingIds.any((id) => id.trim().isNotEmpty),
+          _ => false,
+        },
+      ),
+    );
+    return EnglishAttempt.fromJson({
+      ...attempt.toJson(),
+      'petRewardIntentJson': frozenIntent,
+    });
+  }
+
+  Future<void> complete(EnglishAttempt attempt) async {
+    final frozen = freezeCompletion(attempt);
+    return _serial(
+      () => courses.withCurrent(book, (course) async {
+        check();
+        final p = load();
+        final existing = p.attempts
+            .where((a) => a.id == attempt.id)
+            .firstOrNull;
+        if (existing == null) {
+          if (course == null) throw const FormatException('课程内容已移除，请重新打开');
+          EnglishAttempt.fromJson(attempt.toJson());
+          if (attempt.answers.map((a) => a.question.id).toSet().length !=
+                  attempt.answers.length ||
+              attempt.kind == 'practice' && attempt.answers.isEmpty) {
+            throw const FormatException('本轮练习记录无效');
           }
-          for (final entry in attempt.spokenFingerprints.entries) {
-            final target = course.target(attempt.lessonId, entry.key);
-            if (target == null ||
-                !target.approved ||
-                target.fingerprint != entry.value ||
-                !attempt.spokenTexts.contains(target.text)) {
-              throw const FormatException('跟读内容已更新，请重新开始');
+          if (attempt.kind == 'speaking') {
+            if (attempt.spokenTexts.isEmpty ||
+                attempt.recordingIds.length != attempt.spokenTexts.length ||
+                attempt.spokenFingerprints.length !=
+                    attempt.spokenTexts.length) {
+              throw const FormatException('跟读录音未保存完整');
+            }
+            for (final entry in attempt.spokenFingerprints.entries) {
+              final target = course.target(attempt.lessonId, entry.key);
+              if (target == null ||
+                  !target.approved ||
+                  target.fingerprint != entry.value ||
+                  !attempt.spokenTexts.contains(target.text)) {
+                throw const FormatException('跟读内容已更新，请重新开始');
+              }
             }
           }
-        }
-        for (final answer in attempt.answers) {
-          final q = answer.question, t = course.target(q.lessonId, q.target.id);
-          validateEnglishQuestion(course, q);
-          if (answer.parentPassed != null ||
-              answer.skipped && answer.correct != null ||
-              q.parentCheck && answer.correct != null) {
-            throw const FormatException('此作答不能标为已核对');
+          for (final answer in attempt.answers) {
+            final q = answer.question,
+                t = course.target(q.lessonId, q.target.id);
+            validateEnglishQuestion(course, q);
+            if (answer.parentPassed != null ||
+                answer.skipped && answer.correct != null ||
+                q.parentCheck && answer.correct != null) {
+              throw const FormatException('此作答不能标为已核对');
+            }
+            if (t == null ||
+                !t.isAvailableForChild ||
+                t.fingerprint != q.target.fingerprint ||
+                q.voiceKey != null && !t.audioApproved(q.voiceKey!)) {
+              throw const FormatException('题目内容已更新，请重新开始本轮');
+            }
+            if (!answer.skipped &&
+                !q.parentCheck &&
+                answer.correct != q.accepts(answer.answer)) {
+              throw const FormatException('作答结果与答案不符');
+            }
           }
-          if (t == null ||
-              !t.isAvailableForChild ||
-              t.fingerprint != q.target.fingerprint ||
-              q.voiceKey != null && !t.audioApproved(q.voiceKey!)) {
-            throw const FormatException('题目内容已更新，请重新开始本轮');
+          final records = {...p.reviews};
+          for (final answer in attempt.answers) {
+            records[answer.question.recordKey] = updateEnglishReview(
+              records[answer.question.recordKey],
+              answer,
+              attempt.completedAt,
+            );
           }
-          if (!answer.skipped &&
-              !q.parentCheck &&
-              answer.correct != q.accepts(answer.answer)) {
-            throw const FormatException('作答结果与答案不符');
-          }
-        }
-        final records = {...p.reviews};
-        for (final answer in attempt.answers) {
-          records[answer.question.recordKey] = updateEnglishReview(
-            records[answer.question.recordKey],
-            answer,
-            attempt.completedAt,
+          attempt = frozen;
+          await _save(
+            EnglishProgress(
+              profileId: profileId,
+              bookId: book.pdfSha256,
+              editionId: book.learningEditionId,
+              lastLessonId: attempt.lessonId,
+              lastTargetId: p.lastTargetId,
+              reviews: records,
+              attempts: [...p.attempts, attempt],
+            ),
           );
+        } else if (jsonEncode(
+              existing.toJson()..remove('petRewardIntentJson'),
+            ) !=
+            jsonEncode(attempt.toJson()..remove('petRewardIntentJson'))) {
+          throw const FormatException('这次学习已经保存，请查看原记录');
         }
-        await _save(
-          EnglishProgress(
-            profileId: profileId,
-            bookId: book.pdfSha256,
-            editionId: book.learningEditionId,
-            lastLessonId: attempt.lessonId,
-            lastTargetId: p.lastTargetId,
-            reviews: records,
-            attempts: [...p.attempts, attempt],
-          ),
+        check();
+        await _activities.recordEnglishCompletion(
+          book.pdfSha256,
+          existing ?? attempt,
         );
-      } else if (jsonEncode(existing.toJson()) !=
-          jsonEncode(attempt.toJson())) {
-        throw const FormatException('这次学习已经保存，请查看原记录');
-      }
-      check();
-      await _activities.record(
-        id: 'english:${book.pdfSha256}:${attempt.id}',
-        activityType: attempt.kind == 'speaking'
-            ? LearningActivityType.englishSpeaking
-            : LearningActivityType.englishPractice,
-        totalItems: attempt.kind == 'speaking'
-            ? attempt.spokenTexts.length
-            : attempt.answers.length,
-        successfulItems: attempt.kind == 'speaking' ? 0 : attempt.correct,
-        starsEarned: 0,
-        durationSeconds: attempt.durationSeconds,
-        completedAt: attempt.completedAt,
-      );
-      check();
-    }),
-  );
+        check();
+      }),
+    );
+  }
 
   Future<void> parentCheck(
     String attemptId,
@@ -257,6 +288,7 @@ class EnglishProgressRepository {
         spokenTexts: attempt.spokenTexts,
         recordingIds: attempt.recordingIds,
         spokenFingerprints: attempt.spokenFingerprints,
+        petRewardIntentJson: attempt.petRewardIntentJson,
       );
       final records = {...p.reviews};
       final current = course?.target(

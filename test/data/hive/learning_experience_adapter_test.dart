@@ -191,8 +191,11 @@ void main() {
             7: 60,
             8: at,
           },
-          verify: (value) =>
-              expect((value as LearningActivity).detailsJson, isNull),
+          verify: (value) {
+            final activity = value as LearningActivity;
+            expect(activity.detailsJson, isNull);
+            expect(activity.petRewardIntentJson, isNull);
+          },
         ),
         (
           typeId: 5,

@@ -26,6 +26,7 @@ import 'package:poemath/data/hive/hive_registrar.dart';
 import 'package:poemath/data/hive/migrations/math_mistake_key_migration.dart';
 import 'package:poemath/data/hive/migrations/poem_identity_migration.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
+import 'package:poemath/data/repositories/learning_activity_repository.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 
 typedef AppInitializer = Future<void> Function();
@@ -95,6 +96,7 @@ Future<void> initializeOptionalServices({
           pictureStoryRecovery ??
           PictureStoryEditorService.instance.recoverLostImage,
     ),
+    (name: '宠物奖励补偿', initialize: _reconcilePetRewards),
   ];
   // 可选初始化独立处理失败，通知异常也不能跳过 Android 丢失选图恢复。
   for (final service in services) {
@@ -108,6 +110,21 @@ Future<void> initializeOptionalServices({
         stackTrace: stackTrace,
       );
     }
+  }
+}
+
+Future<void> _reconcilePetRewards() async {
+  try {
+    await LearningActivityRepository().reconcilePendingPetRewards();
+  } on Object catch (error, stackTrace) {
+    // A corrupt or unavailable pet profile must never block app startup or
+    // prevent the child from continuing the underlying learning activity.
+    AppLogger.e(
+      '宠物奖励补偿暂未完成，下次启动重试',
+      tag: 'Startup',
+      error: error,
+      stackTrace: stackTrace,
+    );
   }
 }
 

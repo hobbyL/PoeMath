@@ -26,6 +26,7 @@ import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/domain/achievement_check_helper.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/domain/pet/pet_reward_policy.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/math/providers/math_providers.dart';
 import 'package:poemath/features/math/widgets/math_ai_explain_sheet.dart';
@@ -80,6 +81,7 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
   /// 当前 session ID
   late String _sessionId;
   DateTime? _completedAt;
+  String? _petRewardIntentJson;
   bool _submitting = false;
 
   /// 当前连续答对数（答错时清零）
@@ -378,6 +380,9 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
     _sessionId = draft['sessionId'] as String;
     _startTime = DateTime.parse(draft['startedAt'] as String);
     _completedAt = DateTime.tryParse(draft['completedAt'] as String? ?? '');
+    _petRewardIntentJson =
+        draft['petRewardIntentJson'] as String? ??
+        (_completedAt == null ? null : '');
     _consecutiveCorrect = draft['consecutiveCorrect'] as int? ?? 0;
     _bestConsecutive = draft['bestConsecutive'] as int? ?? 0;
     _clock.start(elapsedMilliseconds: draft['elapsedMilliseconds'] as int);
@@ -468,6 +473,7 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
       'sessionId': _sessionId,
       'startedAt': _startTime.toIso8601String(),
       'completedAt': _completedAt?.toIso8601String(),
+      'petRewardIntentJson': _petRewardIntentJson,
       'elapsedMilliseconds': _clock.elapsedMilliseconds,
       'request': _request!.toJson(),
       'index': _draftIndex,
@@ -895,6 +901,15 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
     final activityRepo = ref.read(learningActivityRepositoryProvider);
     final statsRepo = ref.read(userStatsRepoProvider);
     final checkInRepo = ref.read(checkInRepoProvider);
+    _petRewardIntentJson ??= activityRepo.capturePetReward(
+      id: 'math_practice:${session.id}',
+      activityType: LearningActivityType.mathPractice,
+      completedAt: completedAt,
+      petRewardEvidence: PetRewardEvidence(
+        activityCompletedAndSaved: true,
+        hasRealParticipation: _problemRecords.isNotEmpty,
+      ),
+    );
     late final int levelBeforeReward;
     List<Achievement>? adventureAchievements;
     // 关联结算共用一次登记；动画与导航留在屏障外。
@@ -912,6 +927,7 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
         starsEarned: stars,
         durationSeconds: duration,
         completedAt: completedAt,
+        petRewardIntentJson: _petRewardIntentJson,
       );
       _assertAdventure();
 
@@ -1110,6 +1126,7 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
     _startTime = DateTime.now();
     _sessionId = DateTime.now().microsecondsSinceEpoch.toString();
     _completedAt = null;
+    _petRewardIntentJson = null;
     setState(() {
       _judgement = null;
       _showSteps = false;

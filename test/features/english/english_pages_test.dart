@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -20,8 +21,10 @@ import 'package:poemath/data/models/english_progress.dart';
 import 'package:poemath/data/models/textbook.dart';
 import 'package:poemath/data/repositories/english_course_repository.dart';
 import 'package:poemath/data/repositories/english_progress_repository.dart';
+import 'package:poemath/data/repositories/pet_collection_repository.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
 import 'package:poemath/domain/english_practice.dart';
+import 'package:poemath/domain/pet/pet_collection_state.dart';
 import 'package:poemath/features/english/english_course_page.dart';
 import 'package:poemath/features/english/english_history_page.dart';
 import 'package:poemath/features/english/english_practice_page.dart';
@@ -36,6 +39,7 @@ import 'package:poemath/features/textbook/providers/textbook_learning_providers.
 
 import '../../helpers/english_fixture.dart';
 import '../../helpers/hive_test_helper.dart';
+import '../../helpers/pet_collection_test_support.dart';
 import '../../helpers/narration_fakes.dart';
 import '../../helpers/parent_access_test_helper.dart';
 
@@ -1785,6 +1789,8 @@ void main() {
   testWidgets('旧词义提示草稿仍不计独立答对，保存失败可从末题草稿重试', (tester) async {
     final book = englishBook();
     final progress = _RetryProgress(book, courses);
+    final pets = PetCollectionRepository();
+    await tester.runAsync(() => selectPetForTest(pets, 'tiger'));
     const targetKey = 'unit-1-p2/word-1/meaning';
     final practicePath = AppRoutes.englishBookOf(
       book.pdfSha256,
@@ -1862,7 +1868,16 @@ void main() {
     await tester.pumpAndSettle();
     final drafts = PracticeDraftRepository();
     final scope = '${book.pdfSha256}/unit-1-p2/meaning/false/false/$targetKey';
-    final sessionId = drafts.get('englishPractice', scope: scope)!['sessionId'];
+    final savedDraft = drafts.get('englishPractice', scope: scope)!;
+    final sessionId = savedDraft['sessionId'];
+    final completed = EnglishAttempt.fromJson(savedDraft['attempt']);
+    expect(
+      PetRewardIntent.fromJson(jsonDecode(completed.petRewardIntentJson!))
+          .petId,
+      'tiger',
+    );
+    // 历史记录写入失败后退出，再切换伙伴并恢复草稿，奖励仍属于完成时的伙伴。
+    await tester.runAsync(() => selectPetForTest(pets, 'lion'));
     router.go('/missing');
     await tester.pumpAndSettle();
     router.go(practicePath);
@@ -1880,6 +1895,10 @@ void main() {
     expect(attempt.answers.single.objectiveCorrect, isFalse);
     expect(HiveBoxes.learningActivities.values.single.totalItems, 1);
     expect(HiveBoxes.learningActivities.values.single.successfulItems, 0);
+    expect(attempt.petRewardIntentJson, completed.petRewardIntentJson);
+    expect(pets.getState().companions['tiger']!.experience, 10);
+    expect(pets.getState().companions['lion']!.experience, 0);
+    expect(pets.getState().rewards, hasLength(1));
     expect(drafts.get('englishPractice', scope: scope), isNull);
     await tester.pumpWidget(const SizedBox());
     await drainHiveWritesForTesting(tester);

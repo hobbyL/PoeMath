@@ -32,6 +32,7 @@ import 'package:poemath/data/repositories/poem_repository.dart';
 import 'package:poemath/data/repositories/user_stats_repository.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
 import 'package:poemath/domain/poem_practice_details.dart';
+import 'package:poemath/domain/pet/pet_reward_policy.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/poem/poem_practice_result.dart';
 import 'package:poemath/features/poem/poem_recite_page.dart';
@@ -191,6 +192,8 @@ class _CountingActivityRepository extends LearningActivityRepository {
     required DateTime completedAt,
     String? poemId,
     String? detailsJson,
+    PetRewardEvidence? petRewardEvidence,
+    String? petRewardIntentJson,
   }) async {
     recordCalls++;
     recorded.add(

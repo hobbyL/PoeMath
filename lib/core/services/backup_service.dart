@@ -56,6 +56,7 @@ import 'package:poemath/domain/poem_review_history.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
 import 'package:poemath/domain/completion_sound.dart';
 import 'package:poemath/domain/answer_feedback_sound.dart';
+import 'package:poemath/domain/pet/pet_collection_state.dart';
 import 'package:poemath/data/models/profile_avatar.dart';
 import 'package:poemath/data/models/profile_nickname.dart';
 import 'package:poemath/core/services/backup_credentials_cipher.dart';
@@ -178,6 +179,8 @@ const Map<String, String> _settingsValueType = <String, String>{
   'llm_picture_story_image_prompt': 'string', // 看图说话生图要求
   'llm_picture_story_question_prompt': 'string', // 根据图片出题要求
   'assistant_enabled': 'bool', // AI 助手悬浮气泡开关（默认关闭）
+  'pet_visible': 'bool',
+  'pet_motion': 'string',
   // AI 助手悬浮球停留位置（body 坐标系逻辑像素）。
   //
   // 换设备后屏幕尺寸不同，坐标可能落到可视区外 —— 消费端
@@ -1457,6 +1460,7 @@ class BackupService {
       'revisionsJson': record.revisionsJson,
       'revisionDraft': record.revisionDraft,
       'feedbackRevision': record.feedbackRevision,
+      'petRewardIntentJson': record.petRewardIntentJson,
       if (record.retellingState case final state?)
         'retellingState': state.toJson(portable: true),
     };
@@ -1540,6 +1544,7 @@ class BackupService {
         'level': s.level,
         'createdAt': s.createdAt.toIso8601String(),
         'mathBestStreak': s.mathBestStreak,
+        'petCollectionJson': s.petCollectionJson,
       };
     }).toList();
   }
@@ -1578,6 +1583,8 @@ class BackupService {
         'durationSeconds': activity.durationSeconds,
         'completedAt': activity.completedAt.toIso8601String(),
         'detailsJson': activity.detailsJson,
+        if (activity.petRewardIntentJson != null)
+          'petRewardIntentJson': activity.petRewardIntentJson,
       };
     }).toList();
   }
@@ -1836,11 +1843,27 @@ class BackupService {
 
   Future<int> _restoreUserStats(List<dynamic> items) async {
     final box = HiveBoxes.userStats;
-    await box.clear();
+    final localPetStateByProfile = <String, String>{
+      for (final stats in box.values) stats.profileId: stats.petCollectionJson,
+    };
+    final restored = <UserStats>[];
     for (final item in items) {
       final m = item as Map<String, dynamic>;
+      final profileId = m['profileId'] as String;
+      // Backups created before pet support do not carry this field. Keep the
+      // device's pet/purchase history in that case; an explicit empty string
+      // in a current backup means the profile has no pet state to restore.
+      final petCollectionJson = m.containsKey('petCollectionJson')
+          ? m['petCollectionJson'] as String
+          : localPetStateByProfile[profileId] ?? '';
+      final petState = PetCollectionState.fromJsonString(petCollectionJson);
+      if (petState.rewards.any(
+        (receipt) => receipt.intent.profileId != profileId,
+      )) {
+        throw const FormatException('宠物奖励回执与用户档案不匹配');
+      }
       final obj = UserStats(
-        profileId: m['profileId'] as String,
+        profileId: profileId,
         totalStars: m['totalStars'] as int? ?? 0,
         currentStreak: m['currentStreak'] as int? ?? 0,
         longestStreak: m['longestStreak'] as int? ?? 0,
@@ -1853,7 +1876,12 @@ class BackupService {
         mathBestStreak: m['mathBestStreak'] as int? ?? 0,
         appliedActivityIds: (m['appliedActivityIds'] as List<dynamic>? ?? [])
             .cast<String>(),
+        petCollectionJson: petCollectionJson,
       );
+      restored.add(obj);
+    }
+    await box.clear();
+    for (final obj in restored) {
       await box.put('${obj.profileId}_stats', obj);
     }
     return items.length;
@@ -1908,6 +1936,7 @@ class BackupService {
         durationSeconds: m['durationSeconds'] as int,
         completedAt: DateTime.parse(m['completedAt'] as String),
         detailsJson: m['detailsJson'] as String?,
+        petRewardIntentJson: m['petRewardIntentJson'] as String?,
       );
       await box.put('${activity.profileId}_${activity.id}', activity);
     }
@@ -2032,6 +2061,7 @@ class BackupService {
         revisionsJson: item['revisionsJson'] as String,
         revisionDraft: item['revisionDraft'] as String?,
         feedbackRevision: item['feedbackRevision'] as int,
+        petRewardIntentJson: item['petRewardIntentJson'] as String?,
       );
       if (state != null) {
         final restoredTakes = <PictureStoryTake>[];
@@ -2757,7 +2787,7 @@ class BackupService {
 
   void _validateUserStats(Map<String, dynamic> item, String path) {
     _validateAppliedActivityIds(item, path);
-    _requiredString(item, 'profileId', path);
+    final profileId = _requiredString(item, 'profileId', path);
     for (final key in <String>[
       'totalStars',
       'currentStreak',
@@ -2778,6 +2808,18 @@ class BackupService {
       max: UserStats.levelNames.length - 1,
     );
     _validateOptionalDate(item, 'createdAt', path);
+    if (item.containsKey('petCollectionJson')) {
+      final raw = item['petCollectionJson'];
+      if (raw is! String) {
+        _invalidField('$path.petCollectionJson', '必须是字符串');
+      }
+      final petState = PetCollectionState.fromJsonString(raw);
+      if (petState.rewards.any(
+        (receipt) => receipt.intent.profileId != profileId,
+      )) {
+        _invalidField('$path.petCollectionJson', '奖励回执属于其他用户档案');
+      }
+    }
   }
 
   void _validateChallengeRecord(Map<String, dynamic> item, String path) {
@@ -2820,6 +2862,7 @@ class BackupService {
 
   void _validateLearningActivity(Map<String, dynamic> item, String path) {
     _optionalNullableString(item, 'detailsJson', path);
+    _optionalNullableString(item, 'petRewardIntentJson', path);
     try {
       PoemPracticeDetails.decode(item['detailsJson'] as String?);
     } on FormatException {
@@ -2869,6 +2912,23 @@ class BackupService {
     final completedAt = item['completedAt'];
     if (completedAt is! String || DateTime.tryParse(completedAt) == null) {
       _invalidField('$path.completedAt', '必须是有效的 ISO 日期字符串');
+    }
+    final petRewardIntentJson = item['petRewardIntentJson'];
+    if (petRewardIntentJson is String) {
+      try {
+        final intent = PetRewardIntent.fromJson(
+          jsonDecode(petRewardIntentJson),
+        );
+        if (!intent.evidence.qualifies ||
+            intent.activityId != item['id'] ||
+            intent.profileId != item['profileId'] ||
+            intent.activityType.name != activityType ||
+            !intent.completedAt.isAtSameMomentAs(DateTime.parse(completedAt))) {
+          _invalidField('$path.petRewardIntentJson', '与活动事实不匹配');
+        }
+      } on FormatException catch (error) {
+        _invalidField('$path.petRewardIntentJson', error.message);
+      }
     }
   }
 
@@ -3008,6 +3068,20 @@ class BackupService {
         _invalidField('$path.usedHints', '必须是布尔值');
       }
       _optionalNullableString(item, 'revisionDraft', path);
+      _optionalNullableString(item, 'petRewardIntentJson', path);
+      if (item['petRewardIntentJson'] case final String intent
+          when intent.isNotEmpty) {
+        final frozen = PetRewardIntent.fromJson(jsonDecode(intent));
+        if (frozen.profileId != item['profileId'] ||
+            frozen.activityId != 'picture-story:${item['id']}' ||
+            frozen.activityType !=
+                LearningActivityType.pictureStoryExpression ||
+            !frozen.completedAt.isAtSameMomentAs(
+              DateTime.parse(item['completedAt'] as String),
+            )) {
+          _invalidField('$path.petRewardIntentJson', '奖励意图与表达记录不匹配');
+        }
+      }
       if (item['retellingState'] case final state?) {
         PictureStoryRetellingState.fromJson(state, portable: true);
       }

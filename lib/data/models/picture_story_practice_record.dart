@@ -118,6 +118,7 @@ class PictureStoryPracticeRecord extends HiveObject {
     this.feedbackRevision = 0,
     this.retellingStateJson,
     this.retellingDraftJson,
+    this.petRewardIntentJson,
   });
 
   String id;
@@ -137,6 +138,7 @@ class PictureStoryPracticeRecord extends HiveObject {
   int feedbackRevision;
   String? retellingStateJson;
   String? retellingDraftJson;
+  String? petRewardIntentJson;
 
   PictureStoryRetellingState? get retellingState => retellingStateJson == null
       ? null
@@ -198,6 +200,7 @@ class PictureStoryPracticeRecord extends HiveObject {
     feedbackRevision: feedbackRevision,
     retellingStateJson: retellingStateJson,
     retellingDraftJson: retellingDraftJson,
+    petRewardIntentJson: petRewardIntentJson,
   );
 
   List<PictureStorySegment> get segments {
@@ -272,13 +275,14 @@ final class PictureStoryPracticeRecordAdapter
       feedbackRevision: fields[14] as int? ?? 0,
       retellingStateJson: fields[15] as String?,
       retellingDraftJson: fields[16] as String?,
+      petRewardIntentJson: fields[17] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, PictureStoryPracticeRecord obj) {
     writer
-      ..writeByte(17)
+      ..writeByte(18)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -312,7 +316,9 @@ final class PictureStoryPracticeRecordAdapter
       ..writeByte(15)
       ..write(obj.retellingStateJson)
       ..writeByte(16)
-      ..write(obj.retellingDraftJson);
+      ..write(obj.retellingDraftJson)
+      ..writeByte(17)
+      ..write(obj.petRewardIntentJson);
   }
 }
 

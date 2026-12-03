@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/domain/pet/pet_collection_state.dart';
 import 'package:poemath/data/models/textbook_writing_attempt.dart';
 
 /// 写一写单字记录与整册进度。
@@ -188,12 +190,26 @@ class WritingProgress {
         throw const FormatException('写字记录目标归属损坏');
       }
     }
+    final records = raw.map(
+      (k, v) => MapEntry(k, WritingRecord.fromJson(_map(v))),
+    );
+    for (final record in records.values) {
+      for (final attempt in record.attempts) {
+        PetRewardIntent.validateCompletionJson(
+          attempt.petRewardIntentJson,
+          completedAt: attempt.completedAt,
+          activityType: LearningActivityType.textbookWriting,
+          profileId: _string(j, 'profileId'),
+          activityId: 'textbook-writing:${attempt.id}',
+        );
+      }
+    }
     return WritingProgress(
       profileId: _string(j, 'profileId'),
       bookId: _string(j, 'bookId'),
       editionId: _string(j, 'editionId'),
       revision: _integer(j, 'revision'),
-      records: raw.map((k, v) => MapEntry(k, WritingRecord.fromJson(_map(v)))),
+      records: records,
       operations: _list(j['operations'], (v) => v as String),
     );
   }

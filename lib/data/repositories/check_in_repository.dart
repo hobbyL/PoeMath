@@ -7,11 +7,18 @@ import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/check_in.dart';
 import 'package:poemath/data/repositories/activity_settlement_ledger.dart';
+import 'package:poemath/data/repositories/practice_draft_repository.dart';
 
 class CheckInRepository {
-  CheckInRepository({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
+  CheckInRepository({DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
 
   final DateTime Function() _clock;
+  PracticeDraftRepository? _restoreGuard;
+
+  PracticeDraftRepository get _guard =>
+      _restoreGuard ??= PracticeDraftRepository();
+
   /// 日期格式化辅助
   static String _dateKey(DateTime date) {
     return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
@@ -26,8 +33,10 @@ class CheckInRepository {
   CheckIn? getToday() => getByDate(_clock());
 
   /// 记录今日打卡（创建或更新）
-  Future<CheckIn> checkInToday() => ActivitySettlementLedger.serial(
-          ActivitySettlementLedger.dailySummaryChannel, () async {
+  Future<CheckIn> checkInToday() => _guard.guard(
+    () => ActivitySettlementLedger.serial(
+      ActivitySettlementLedger.dailySummaryChannel,
+      () async {
         final record = await _getOrCreateToday(isCheckedIn: true);
         if (!record.isCheckedIn) {
           final next = record.copy()..isCheckedIn = true;
@@ -35,7 +44,9 @@ class CheckInRepository {
           return next;
         }
         return record;
-      });
+      },
+    ),
+  );
 
   Future<CheckIn> _getOrCreateToday({required bool isCheckedIn}) async {
     final now = _clock();
@@ -83,15 +94,23 @@ class CheckInRepository {
     int? addStars,
     int? addDuration,
   }) async {
-    final dateStr = _dateKey(date);
+    final profileId = ProfileScope.currentId;
+    final profileRevision = ProfileScope.revision;
+    final localDate = date.toLocal();
+    final dateStr = _dateKey(localDate);
     final key = ProfileScope.key(dateStr);
+    void assertProfile() {
+      if (profileId != ProfileScope.currentId ||
+          profileRevision != ProfileScope.revision) {
+        throw StateError('档案已切换，拒绝写入每日学习汇总');
+      }
+    }
+
     Future<void> update() async {
-      final record = HiveBoxes.checkIns.get(key)?.copy() ??
-          CheckIn(
-            profileId: ProfileScope.currentId,
-            date: dateStr,
-            isCheckedIn: false,
-          );
+      assertProfile();
+      final record =
+          HiveBoxes.checkIns.get(key)?.copy() ??
+          CheckIn(profileId: profileId, date: dateStr, isCheckedIn: false);
       if (addPoems != null) {
         record.poemCount += addPoems;
         record.activitySources |= CheckIn.poemActivitySource;
@@ -106,24 +125,31 @@ class CheckInRepository {
       if (activityId != null) {
         record.appliedActivityIds = [...record.appliedActivityIds, activityId];
       }
+      assertProfile();
       await HiveBoxes.checkIns.put(key, record);
     }
 
-    if (activityId == null) {
-      await ActivitySettlementLedger.serial(
-          ActivitySettlementLedger.dailySummaryChannel, update,);
-      return;
-    }
-    await ActivitySettlementLedger.runOnce(
-      channel: ActivitySettlementLedger.dailySummaryChannel,
-      activityId: activityId,
-      action: update,
-      isApplied: () =>
-          HiveBoxes.checkIns
-              .get(key)
-              ?.appliedActivityIds
-              .contains(activityId) ??
-          false,
+    await _guard.guard(
+      () => ActivitySettlementLedger.withGuard(assertProfile, () async {
+        if (activityId == null) {
+          await ActivitySettlementLedger.serial(
+            ActivitySettlementLedger.dailySummaryChannel,
+            update,
+          );
+          return;
+        }
+        await ActivitySettlementLedger.runOnce(
+          channel: ActivitySettlementLedger.dailySummaryChannel,
+          activityId: activityId,
+          action: update,
+          isApplied: () =>
+              HiveBoxes.checkIns
+                  .get(key)
+                  ?.appliedActivityIds
+                  .contains(activityId) ??
+              false,
+        );
+      }),
     );
   }
 

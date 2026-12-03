@@ -20,6 +20,7 @@ import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/models/achievement.dart';
 import 'package:poemath/domain/achievement_check_helper.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/domain/pet/pet_reward_policy.dart';
 import 'package:poemath/domain/poem_practice_details.dart';
 import 'package:poemath/domain/writing_stroke_data.dart';
 import 'package:poemath/features/poem/poem_practice_history_page.dart';
@@ -158,6 +159,7 @@ class _PoemRecitePageState extends ConsumerState<PoemRecitePage> {
   bool _isComplete = false;
   late String _activityId;
   DateTime? _completedAt;
+  String? _petRewardIntentJson;
   bool _progressRecorded = false;
   double? _dictationAccuracy;
   final List<PoemLineResult> _snapshots = [];
@@ -233,6 +235,7 @@ class _PoemRecitePageState extends ConsumerState<PoemRecitePage> {
     'showDiff': _showDictDiff,
     'snapshots': _snapshots.map((s) => s.toJson()).toList(),
     'completedAt': _completedAt?.toIso8601String(),
+    'petRewardIntentJson': _petRewardIntentJson,
     'duration': _settledDuration,
     'details': _detailsJson,
   };
@@ -319,6 +322,9 @@ class _PoemRecitePageState extends ConsumerState<PoemRecitePage> {
       ..addAll(dictLines);
     _pendingInk = pending;
     _completedAt = completedAt;
+    _petRewardIntentJson =
+        data['petRewardIntentJson'] as String? ??
+        (completedAt == null ? null : '');
     _settledDuration = duration;
     _detailsJson = details;
     _activityId = id;
@@ -718,6 +724,17 @@ class _PoemRecitePageState extends ConsumerState<PoemRecitePage> {
     final statsRepo = ref.read(userStatsRepoProvider);
     final activityRepo = ref.read(learningActivityRepositoryProvider);
     final checkInRepo = ref.read(checkInRepoProvider);
+    _petRewardIntentJson ??= activityRepo.capturePetReward(
+      id: activityId,
+      activityType: LearningActivityType.poemRecitation,
+      completedAt: completedAt,
+      petRewardEvidence: PetRewardEvidence(
+        activityCompletedAndSaved: true,
+        hasRealParticipation: _snapshots.any(
+          (snapshot) => snapshot.answer.trim().isNotEmpty,
+        ),
+      ),
+    );
 
     try {
       await _draft!.saveOrThrow();
@@ -755,6 +772,7 @@ class _PoemRecitePageState extends ConsumerState<PoemRecitePage> {
           durationSeconds: duration,
           completedAt: completedAt,
           detailsJson: detailsJson,
+          petRewardIntentJson: _petRewardIntentJson,
         );
 
         // 记录星星到全局统计
@@ -862,6 +880,7 @@ class _PoemRecitePageState extends ConsumerState<PoemRecitePage> {
       _draft?.restart();
       _activityId = _newActivityId();
       _completedAt = null;
+      _petRewardIntentJson = null;
       _progressRecorded = false;
       _dictationAccuracy = null;
       _snapshots.clear();
@@ -889,6 +908,7 @@ class _PoemRecitePageState extends ConsumerState<PoemRecitePage> {
       _draft?.restart();
       _activityId = _newActivityId();
       _completedAt = null;
+      _petRewardIntentJson = null;
       _progressRecorded = false;
       _dictationAccuracy = null;
       _snapshots.clear();

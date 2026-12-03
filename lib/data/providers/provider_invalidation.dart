@@ -29,6 +29,9 @@ void invalidateLearningBackground(void Function(ProviderOrFamily) invalidate) {
 
 /// 刷新所有从 Hive 读取的缓存 Provider，确保 UI 立即反映最新数据。
 void invalidateAllHiveProviders(void Function(ProviderOrFamily) invalidate) {
+  // These repositories own a restore-generation guard. New work must use a
+  // new instance; old pages keep their stale instance and remain invalid.
+  invalidate(checkInRepositoryProvider);
   invalidate(learningActivityHistoryProvider);
   invalidate(poemDailyPracticeSpacingProvider);
   invalidate(pictureStoryDailyPracticeSpacingProvider);

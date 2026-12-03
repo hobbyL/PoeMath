@@ -1,4 +1,5 @@
 import 'dart:math';
+
 import 'package:poemath/data/models/textbook_recognition_progress.dart';
 import 'package:poemath/domain/textbook_recognition_content.dart';
 import 'package:poemath/domain/textbook_recognition_review.dart';
@@ -53,29 +54,34 @@ RecognitionSession? buildRecognitionSession({
     );
   }
   final day = recognitionDay(now);
-  final reviewedToday =
-      progress.records.values.where((r) => r.checkedDay == day).length;
-  final due = ready.where((t) {
-    final r = recognitionCurrentRecord(progress, lessonId, t);
-    return r != null &&
-        r.nextDay != null &&
-        r.nextDay!.compareTo(day) <= 0 &&
-        r.checkedDay != day;
-  }).toList()
-    ..sort((a, b) {
-      final ra = recognitionCurrentRecord(progress, lessonId, a)!;
-      final rb = recognitionCurrentRecord(progress, lessonId, b)!;
-      final error = (rb.incorrect + rb.selfAgain + rb.oralAgain)
-          .compareTo(ra.incorrect + ra.selfAgain + ra.oralAgain);
-      return error != 0 ? error : ra.nextDay!.compareTo(rb.nextDay!);
-    });
+  final reviewedToday = progress.records.values
+      .where((r) => r.checkedDay == day)
+      .length;
+  final due =
+      ready.where((t) {
+        final r = recognitionCurrentRecord(progress, lessonId, t);
+        return r != null &&
+            r.nextDay != null &&
+            r.nextDay!.compareTo(day) <= 0 &&
+            r.checkedDay != day;
+      }).toList()..sort((a, b) {
+        final ra = recognitionCurrentRecord(progress, lessonId, a)!;
+        final rb = recognitionCurrentRecord(progress, lessonId, b)!;
+        final error = (rb.incorrect + rb.selfAgain + rb.oralAgain).compareTo(
+          ra.incorrect + ra.selfAgain + ra.oralAgain,
+        );
+        return error != 0 ? error : ra.nextDay!.compareTo(rb.nextDay!);
+      });
   final selected = [
     ...due.take(
-      (RecognitionPolicy.dailyReviewLimit - reviewedToday)
-          .clamp(0, RecognitionPolicy.dailyReviewLimit),
+      (RecognitionPolicy.dailyReviewLimit - reviewedToday).clamp(
+        0,
+        RecognitionPolicy.dailyReviewLimit,
+      ),
     ),
-    ...ready
-        .where((t) => recognitionCurrentRecord(progress, lessonId, t) == null),
+    ...ready.where(
+      (t) => recognitionCurrentRecord(progress, lessonId, t) == null,
+    ),
   ].take(RecognitionPolicy.roundSize).toList();
   if (selected.isEmpty) return null;
   final questions = <RecognitionQuestion>[];
@@ -106,8 +112,9 @@ RecognitionSession? buildRecognitionSession({
   }
   for (final t in selected) {
     add(t, RecognitionQuestionKind.read);
-    final approved =
-        t.cues.where((c) => recognitionAudio(progress, t, c) != null).toList();
+    final approved = t.cues
+        .where((c) => recognitionAudio(progress, t, c) != null)
+        .toList();
     if (approved.isEmpty) continue;
     final cue = approved.first;
     final candidates = ready
@@ -122,10 +129,10 @@ RecognitionSession? buildRecognitionSession({
         .toList();
     int priority(RecognitionTarget target) =>
         recognitionCurrentRecord(progress, lessonId, target) != null
-            ? 0
-            : selected.contains(target)
-                ? 1
-                : 2;
+        ? 0
+        : selected.contains(target)
+        ? 1
+        : 2;
     candidates.sort((a, b) => priority(a).compareTo(priority(b)));
     final distractors = candidates.map((t) => t.id).toSet().take(3).toList();
     if (distractors.isNotEmpty) {
@@ -157,12 +164,12 @@ RecognitionSession? buildRecognitionSession({
       );
     }
   }
-  final study =
-      questions.where((q) => q.kind == RecognitionQuestionKind.study).toList();
-  final practice = questions
-      .where((q) => q.kind != RecognitionQuestionKind.study)
-      .toList()
-    ..shuffle(Random(now.microsecondsSinceEpoch));
+  final study = questions
+      .where((q) => q.kind == RecognitionQuestionKind.study)
+      .toList();
+  final practice =
+      questions.where((q) => q.kind != RecognitionQuestionKind.study).toList()
+        ..shuffle(Random(now.microsecondsSinceEpoch));
   // In recognition mode, no same-round audio or answer precedes the first read.
   final ordered = recognitionFirst
       ? [
@@ -193,17 +200,18 @@ RecognitionProgress answerRecognition(
   final allowed = switch (q.kind) {
     RecognitionQuestionKind.study => [RecognitionEvidence.study],
     RecognitionQuestionKind.read => [
-        RecognitionEvidence.selfCorrect,
-        RecognitionEvidence.selfAgain,
-        RecognitionEvidence.oralCorrect,
-        RecognitionEvidence.oralAgain,
-      ],
+      RecognitionEvidence.selfCorrect,
+      RecognitionEvidence.selfAgain,
+      RecognitionEvidence.oralCorrect,
+      RecognitionEvidence.oralAgain,
+    ],
     _ => [RecognitionEvidence.correct, RecognitionEvidence.incorrect],
   };
   if (!allowed.contains(evidence)) throw StateError('认字答案类型不匹配');
   final target = targets.firstWhere((t) => t.id == q.targetId);
   final key = RecognitionProgress.targetKey(session.lessonId, target.id);
-  final r = recognitionCurrentRecord(p, session.lessonId, target) ??
+  final r =
+      recognitionCurrentRecord(p, session.lessonId, target) ??
       RecognitionRecord(fingerprint: target.fingerprint);
   final questions = [...session.questions];
   final repeated = [...session.repeated];
@@ -240,7 +248,8 @@ RecognitionProgress answerRecognition(
         r,
         evidence,
         day: recognitionDay(at),
-        hinted: session.hinted ||
+        hinted:
+            session.hinted ||
             q.repeat ||
             !session.recognitionFirst &&
                 evidence == RecognitionEvidence.oralCorrect,
@@ -250,6 +259,8 @@ RecognitionProgress answerRecognition(
       questions: questions,
       repeated: repeated,
       feedback: evidence,
+      hasSubmittedAnswer:
+          session.hasSubmittedAnswer || evidence != RecognitionEvidence.study,
     ),
   );
 }

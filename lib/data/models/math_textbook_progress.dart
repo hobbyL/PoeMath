@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/domain/pet/pet_collection_state.dart';
 import 'package:poemath/data/models/math_textbook_course.dart';
 import 'package:poemath/data/models/textbook.dart';
 import 'package:poemath/data/models/textbook_course.dart'
@@ -318,6 +320,7 @@ class MathTextbookPracticeDraft {
     this.planDigest,
     this.seed,
     this.finishedAt,
+    this.petRewardIntentJson,
     this.index = 0,
     this.elapsedSeconds = 0,
     List<Map<String, String>>? answers,
@@ -342,6 +345,7 @@ class MathTextbookPracticeDraft {
   final List<String> operationIds;
   final DateTime startedAt;
   final DateTime? finishedAt;
+  final String? petRewardIntentJson;
   final int index, elapsedSeconds;
   final List<Map<String, String>> answers;
   final List<MathTextbookResult?> results;
@@ -369,6 +373,7 @@ class MathTextbookPracticeDraft {
     List<Map<String, String>>? answers,
     List<MathTextbookResult?>? results,
     DateTime? finishedAt,
+    String? petRewardIntentJson,
   }) => MathTextbookPracticeDraft(
     sessionId: sessionId,
     profileId: profileId,
@@ -384,6 +389,7 @@ class MathTextbookPracticeDraft {
     exerciseIds: exerciseIds,
     seed: seed,
     finishedAt: finishedAt ?? this.finishedAt,
+    petRewardIntentJson: petRewardIntentJson ?? this.petRewardIntentJson,
     index: index ?? this.index,
     elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
     answers: answers ?? this.answers,
@@ -401,6 +407,7 @@ class MathTextbookPracticeDraft {
     if (exerciseIds != null) 'exerciseIds': exerciseIds,
     'seed': seed,
     'finishedAt': finishedAt?.toUtc().toIso8601String(),
+    if (petRewardIntentJson != null) 'petRewardIntentJson': petRewardIntentJson,
     'items': items.map((i) => i.toJson()).toList(),
     'operationIds': operationIds,
     'startedAt': startedAt.toUtc().toIso8601String(),
@@ -421,9 +428,10 @@ class MathTextbookPracticeDraft {
     ).map((v) => _string(v, '草稿操作标识')).toList();
     final exerciseIds = raw['exerciseIds'] == null
         ? null
-        : _list(raw['exerciseIds'], 1000)
-              .map((v) => _string(v, '限定原题'))
-              .toList();
+        : _list(
+            raw['exerciseIds'],
+            1000,
+          ).map((v) => _string(v, '限定原题')).toList();
     final answers = _list(raw['answers'], 1000)
         .map(
           (v) => _map(v).map(
@@ -491,6 +499,13 @@ class MathTextbookPracticeDraft {
       planDigest: raw['planDigest'] == null ? null : _hash(raw['planDigest']),
       seed: raw['seed'] == null ? null : _integer(raw['seed']),
       finishedAt: finished,
+      petRewardIntentJson: PetRewardIntent.validateCompletionJson(
+        raw['petRewardIntentJson'],
+        completedAt: finished,
+        activityType: LearningActivityType.mathPractice,
+        activityId: 'math_textbook:${raw['sessionId']}',
+        profileId: raw['profileId'] as String?,
+      ),
       items: items,
       operationIds: ops,
       startedAt: started,

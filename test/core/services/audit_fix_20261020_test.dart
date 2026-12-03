@@ -61,18 +61,24 @@ void main() {
     );
     await LlmProblemRepository().addAll([problem]);
     final actions = <Future<void> Function()>[
-      () => CheckInRepository()
-          .updateToday(activityId: 'daily', addMathTotal: 10),
+      () => CheckInRepository().updateToday(
+        activityId: 'daily',
+        addMathTotal: 10,
+      ),
       () => UserStatsRepository().addStars(3, activityId: 'stars'),
       () => MathMistakeRepository().recordWrong(
-          problemText: '1+1=?',
-          correctAnswer: '2',
-          userAnswer: '3',
-          problemType: 'arithmetic',
-          grade: 1,
-          activityId: 'wrong',),
-      () => LlmProblemRepository()
-          .recordAttempt('p', correct: true, activityId: 'attempt'),
+        problemText: '1+1=?',
+        correctAnswer: '2',
+        userAnswer: '3',
+        problemType: 'arithmetic',
+        grade: 1,
+        activityId: 'wrong',
+      ),
+      () => LlmProblemRepository().recordAttempt(
+        'p',
+        correct: true,
+        activityId: 'attempt',
+      ),
     ];
     final original = HiveBoxes.meta;
     HiveBoxes.meta = _FailingMeta(original);
@@ -108,13 +114,15 @@ void main() {
     HiveBoxes.userStats = _FailingStats(real);
     try {
       await expectLater(
-          repo.settleMathChallenge(
-              activityId: 'challenge',
-              problems: 5,
-              correct: 3,
-              bestStreak: 2,
-              stars: 6,),
-          throwsStateError,);
+        repo.settleMathChallenge(
+          activityId: 'challenge',
+          problems: 5,
+          correct: 3,
+          bestStreak: 2,
+          stars: 6,
+        ),
+        throwsStateError,
+      );
       expect(old.totalStars, 4);
       expect(old.mathTotalProblems, 0);
       expect(old.appliedActivityIds, isEmpty);
@@ -122,11 +130,12 @@ void main() {
       HiveBoxes.userStats = real;
     }
     await repo.settleMathChallenge(
-        activityId: 'challenge',
-        problems: 5,
-        correct: 3,
-        bestStreak: 2,
-        stars: 6,);
+      activityId: 'challenge',
+      problems: 5,
+      correct: 3,
+      bestStreak: 2,
+      stars: 6,
+    );
     expect(repo.get().totalStars, 10);
     expect(repo.get().mathTotalProblems, 5);
   });
@@ -153,10 +162,16 @@ void main() {
     await repo.updateForDate(date, activityId: 'yesterday', addMathTotal: 10);
     final backup = BackupService();
     final json = await backup.exportToJson();
-    expect((jsonDecode(json) as Map)['checkIns'].single['appliedActivityIds'],
-        ['yesterday'],);
+    expect((jsonDecode(json) as Map)['checkIns'].single['appliedActivityIds'], [
+      'yesterday',
+    ]);
     await backup.restoreFromJson(json);
-    await repo.updateForDate(date, activityId: 'yesterday', addMathTotal: 10);
+    // 恢复会使旧仓储实例失效；页面/Provider 重建后以新实例重放旧活动。
+    await CheckInRepository().updateForDate(
+      date,
+      activityId: 'yesterday',
+      addMathTotal: 10,
+    );
     expect(repo.getByDate(date)!.mathTotalCount, 10);
     expect(repo.getByDate(DateTime(2026, 10, 20)), isNull);
   });
@@ -164,24 +179,28 @@ void main() {
   test('同日未完成 3 题加已完成 10 题日报始终为 13 题', () async {
     final now = DateTime(2026, 10, 20, 12);
     await HiveBoxes.mathSessions.put(
-        'default_partial',
-        MathSession(
-            id: 'partial',
-            profileId: 'default',
-            grade: 1,
-            problemType: 'mixed',
-            totalProblems: 3,
-            correctCount: 2,
-            durationSeconds: 20,
-            startedAt: now,
-            finishedAt: now,
-            isComplete: false,),);
+      'default_partial',
+      MathSession(
+        id: 'partial',
+        profileId: 'default',
+        grade: 1,
+        problemType: 'mixed',
+        totalProblems: 3,
+        correctCount: 2,
+        durationSeconds: 20,
+        startedAt: now,
+        finishedAt: now,
+        isComplete: false,
+      ),
+    );
     expect(buildDailyStats(days: 1, now: now).single.mathTotal, 3);
-    await CheckInRepository().updateForDate(now,
-        activityId: 'complete',
-        addMathTotal: 10,
-        addMathCorrect: 8,
-        addDuration: 60,);
+    await CheckInRepository().updateForDate(
+      now,
+      activityId: 'complete',
+      addMathTotal: 10,
+      addMathCorrect: 8,
+      addDuration: 60,
+    );
     final report = buildDailyStats(days: 1, now: now).single;
     expect(report.mathTotal, 13);
     expect(report.mathCorrect, 10);

@@ -2,6 +2,7 @@ import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/data/models/learning_activity.dart';
 import 'package:poemath/data/repositories/learning_activity_repository.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/domain/pet/pet_reward_policy.dart';
 
 class RecordingLearningActivityRepository extends LearningActivityRepository {
   final records = <String, LearningActivity>{};
@@ -17,6 +18,8 @@ class RecordingLearningActivityRepository extends LearningActivityRepository {
     required DateTime completedAt,
     String? poemId,
     String? detailsJson,
+    PetRewardEvidence? petRewardEvidence,
+    String? petRewardIntentJson,
   }) async {
     final activity = LearningActivity(
       id: id,

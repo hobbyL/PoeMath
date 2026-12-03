@@ -8,6 +8,9 @@ import 'package:poemath/data/models/textbook_course.dart';
 import 'package:poemath/data/models/textbook_writing_attempt.dart';
 import 'package:poemath/data/models/textbook_writing_progress.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
+import 'package:poemath/data/repositories/learning_activity_repository.dart';
+import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/domain/pet/pet_reward_policy.dart';
 import 'package:poemath/data/repositories/textbook_course_repository.dart';
 import 'package:poemath/domain/textbook_writing_content.dart';
 import 'package:poemath/domain/textbook_writing_review.dart';
@@ -190,13 +193,29 @@ class TextbookWritingRepository {
         (attempt.id != operationId || attempt.kind.name != stage.name)) {
       throw ArgumentError('作品与完成操作不匹配');
     }
+    if (attempt != null && attempt.petRewardIntentJson == null) {
+      attempt = WritingAttempt.fromJson({
+        ...attempt.toJson(),
+        'petRewardIntentJson': LearningActivityRepository().capturePetReward(
+          id: 'textbook-writing:${attempt.id}',
+          activityType: LearningActivityType.textbookWriting,
+          completedAt: attempt.completedAt,
+          petRewardEvidence: PetRewardEvidence(
+            activityCompletedAndSaved: true,
+            hasRealParticipation:
+                attempt.puzzle != null || attempt.strokes.isNotEmpty,
+          ),
+        ),
+      });
+    }
+    final completed = attempt;
     final targetKey = WritingProgress.targetKey(lessonId, targetId);
     return change(
       lessonId: lessonId,
       fingerprint: fingerprint,
       operationId: operationId,
       expectedRevision: expectedRevision,
-      alreadyApplied: attempt == null
+      alreadyApplied: completed == null
           ? null
           : (p) =>
                 p.records[targetKey]?.attempts.any(
@@ -208,7 +227,7 @@ class TextbookWritingRepository {
         final old =
             p.records[targetKey] ??
             WritingRecord(fingerprint: target.fingerprint);
-        if (attempt != null &&
+        if (completed != null &&
             old.attempts.length >= WritingAttempt.maxAttempts) {
           throw StateError('这个字的作品超出支持范围，未保存本次练习');
         }
@@ -216,9 +235,9 @@ class TextbookWritingRepository {
         return p.copy(
           records: {
             ...p.records,
-            targetKey: attempt == null
+            targetKey: completed == null
                 ? done
-                : done.copy(attempts: [...old.attempts, attempt]),
+                : done.copy(attempts: [...old.attempts, completed]),
           },
         );
       },

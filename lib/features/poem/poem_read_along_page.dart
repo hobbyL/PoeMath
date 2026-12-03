@@ -24,6 +24,7 @@ import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/domain/pet/pet_reward_policy.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/poem/providers/poem_providers.dart';
 import 'package:poemath/features/poem/widgets/read_along_voice_status_button.dart';
@@ -106,6 +107,7 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
   /// 本次跟读会话的活动 ID（每次进入页面生成；「再练一次」换新）。
   late String _activityId;
   DateTime? _completedAt;
+  String? _petRewardIntentJson;
 
   /// 本次会话开始时间（结算用时）。
   DateTime _startTime = DateTime.now();
@@ -775,6 +777,15 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
     final activityRepo = ref.read(learningActivityRepositoryProvider);
     final statsRepo = ref.read(userStatsRepoProvider);
     final checkInRepo = ref.read(checkInRepoProvider);
+    _petRewardIntentJson ??= activityRepo.capturePetReward(
+      id: activityId,
+      activityType: LearningActivityType.readAlong,
+      completedAt: completedAt,
+      petRewardEvidence: PetRewardEvidence(
+        activityCompletedAndSaved: true,
+        hasRealParticipation: _scores.isNotEmpty,
+      ),
+    );
 
     // 磁盘满 / Box 损坏时下列写入会抛。`HiveError extends Error`，故必须捕
     // `Object` 而非 `Exception`（同文件其余 IO 链同一约定）。
@@ -794,6 +805,7 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
           starsEarned: stars,
           durationSeconds: duration,
           completedAt: completedAt,
+          petRewardIntentJson: _petRewardIntentJson,
         );
         if (stars > 0) {
           await statsRepo.addStars(stars, activityId: activityId);
@@ -1496,6 +1508,7 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
                       _startTime = DateTime.now();
                       _activityId = _newActivityId();
                       _completedAt = null;
+                      _petRewardIntentJson = null;
                       _settled = false;
                       _settlementError = null;
                       _settlementStarted = false; // 新一轮允许再次结算

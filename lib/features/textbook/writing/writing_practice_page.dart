@@ -18,7 +18,6 @@ import 'package:poemath/data/models/textbook_writing_attempt.dart';
 import 'package:poemath/data/models/textbook_writing_progress.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/repositories/textbook_writing_repository.dart';
-import 'package:poemath/domain/learning_reward_calculator.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/domain/textbook_recognition_review.dart';
 import 'package:poemath/domain/textbook_writing_content.dart';
@@ -418,7 +417,11 @@ class _WritingPracticePageState extends ConsumerState<WritingPracticePage>
         if (stage == WritingStageDone.free) {
           _freeStartedAt = _free.isEmpty ? DateTime.now() : null;
         }
-        unawaited(_recordWritingActivity(completed));
+        final savedAttempt = _progress!
+            .records[WritingProgress.targetKey(lessonId, target.id)]!
+            .attempts
+            .firstWhere((saved) => saved.id == completed.id);
+        unawaited(_recordWritingActivity(savedAttempt));
         onSaved?.call();
       },
       allowPageRetry: stage != WritingStageDone.puzzle,
@@ -429,15 +432,7 @@ class _WritingPracticePageState extends ConsumerState<WritingPracticePage>
     try {
       await ref
           .read(learningActivityRepositoryProvider)
-          .record(
-            id: 'textbook-writing:${attempt.id}',
-            activityType: LearningActivityType.textbookWriting,
-            totalItems: 1,
-            successfulItems: 1,
-            starsEarned: 0,
-            durationSeconds: attempt.durationSeconds,
-            completedAt: attempt.completedAt,
-          );
+          .recordWritingCompletion(attempt);
       ref.invalidate(todayLearningActivityCountsProvider);
     } on Object catch (error, stackTrace) {
       AppLogger.e(

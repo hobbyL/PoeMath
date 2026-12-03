@@ -21,6 +21,7 @@ import 'package:poemath/data/models/poem.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/domain/achievement_check_helper.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/domain/pet/pet_reward_policy.dart';
 import 'package:poemath/domain/poem_practice_details.dart';
 import 'package:poemath/features/poem/poem_practice_history_page.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
@@ -59,6 +60,7 @@ class _PoemQuizPageState extends ConsumerState<PoemQuizPage> {
   int _starsEarned = 0;
   String? _activityId;
   DateTime? _completedAt;
+  String? _petRewardIntentJson;
   int? _settledDuration;
   String? _detailsJson;
   bool _progressRecorded = false;
@@ -78,6 +80,7 @@ class _PoemQuizPageState extends ConsumerState<PoemQuizPage> {
     'input': _fillController.text,
     'answered': _answered,
     'completedAt': _completedAt?.toIso8601String(),
+    'petRewardIntentJson': _petRewardIntentJson,
     'duration': _settledDuration,
     'details': _detailsJson,
   };
@@ -106,6 +109,9 @@ class _PoemQuizPageState extends ConsumerState<PoemQuizPage> {
     _answered = answered;
     _fillController.text = input;
     _completedAt = completed;
+    _petRewardIntentJson =
+        data['petRewardIntentJson'] as String? ??
+        (completed == null ? null : '');
     _settledDuration = duration;
     _detailsJson = details;
   }
@@ -351,6 +357,18 @@ class _PoemQuizPageState extends ConsumerState<PoemQuizPage> {
     final activityRepo = ref.read(learningActivityRepositoryProvider);
     final checkInRepo = ref.read(checkInRepoProvider);
     final reviewRepo = ref.read(reviewRepoProvider);
+    _petRewardIntentJson ??= activityRepo.capturePetReward(
+      id: activityId,
+      activityType: LearningActivityType.poemQuiz,
+      completedAt: completedAt,
+      petRewardEvidence: PetRewardEvidence(
+        activityCompletedAndSaved: true,
+        hasRealParticipation: session.userAnswers.any(
+          (answer) => answer?.trim().isNotEmpty == true,
+        ),
+      ),
+    );
+
     try {
       await _draft!.saveOrThrow();
       await _learningWrites.guard(() async {
@@ -377,6 +395,7 @@ class _PoemQuizPageState extends ConsumerState<PoemQuizPage> {
           durationSeconds: duration,
           completedAt: completedAt,
           detailsJson: detailsJson,
+          petRewardIntentJson: _petRewardIntentJson,
         );
         if (stars > 0) {
           _draft!.assertCurrent();
@@ -1043,6 +1062,7 @@ class _PoemQuizPageState extends ConsumerState<PoemQuizPage> {
                           // 重新测试
                           _update(() {
                             _completedAt = null;
+                            _petRewardIntentJson = null;
                             _settledDuration = null;
                             _progressRecorded = false;
                             _recordedProgress = null;

@@ -6,6 +6,7 @@ import 'package:poemath/data/models/textbook_recognition_progress.dart';
 import 'package:poemath/domain/textbook_recognition_content.dart';
 import 'package:poemath/domain/textbook_recognition_review.dart';
 import 'package:poemath/domain/textbook_recognition_session.dart';
+
 import '../helpers/recognition_fixture.dart';
 
 void main() {
@@ -89,6 +90,72 @@ void main() {
     );
   });
 
+  test('仅实际提交答案的认字轮次才标记参与，旧草稿兼容且不回溯', () {
+    final pack = recognitionFixture();
+    final lesson = pack.lessons.single;
+    final targets = recognitionTargets(pack, lesson);
+    final session = buildRecognitionSession(
+      progress: const RecognitionProgress(
+        profileId: 'default',
+        bookId: 'book',
+        editionId: 'edition',
+      ),
+      lessonId: lesson.id,
+      targets: targets,
+      id: 'pet-evidence',
+      now: DateTime(2026, 10, 26),
+      epoch: 0,
+      recognitionFirst: true,
+    )!;
+    final target = targets.firstWhere((t) => t.id == session.question.targetId);
+    final initial = RecognitionProgress(
+      profileId: 'default',
+      bookId: 'book',
+      editionId: 'edition',
+      session: session,
+    );
+
+    final afterRead = answerRecognition(
+      initial,
+      targets,
+      RecognitionEvidence.selfCorrect,
+      DateTime(2026, 10, 26),
+    );
+    expect(afterRead.session!.hasSubmittedAnswer, isTrue);
+
+    final studyOnly = RecognitionSession(
+      id: 'study-only',
+      lessonId: lesson.id,
+      fingerprint: recognitionLessonFingerprint(targets),
+      epoch: 0,
+      startedAt: DateTime(2026, 10, 26).toIso8601String(),
+      questions: [
+        RecognitionQuestion(
+          id: 'study-only/0',
+          targetId: target.id,
+          kind: RecognitionQuestionKind.study,
+        ),
+      ],
+    );
+    final afterStudy = answerRecognition(
+      RecognitionProgress(
+        profileId: 'default',
+        bookId: 'book',
+        editionId: 'edition',
+        session: studyOnly,
+      ),
+      targets,
+      RecognitionEvidence.study,
+      DateTime(2026, 10, 26),
+    );
+    expect(afterStudy.session!.hasSubmittedAnswer, isFalse);
+
+    final roundTrip = RecognitionSession.fromJson(afterRead.session!.toJson());
+    expect(roundTrip.hasSubmittedAnswer, isTrue);
+    final legacy = afterRead.session!.toJson()..remove('hasSubmittedAnswer');
+    expect(RecognitionSession.fromJson(legacy).hasSubmittedAnswer, isFalse);
+  });
+
   test('口语证据独立计数，提示和补题不计独立；跨天才推进间隔，旧 v1 兼容', () {
     const record = RecognitionRecord(fingerprint: 'fp');
     final first = recognitionRecordResult(
@@ -134,28 +201,25 @@ void main() {
     final raw = recognitionFixture().toJson();
     final lessonRaw = (raw['lessons'] as List).single as Map<String, dynamic>;
     final characters = lessonRaw['recognitionCharacters'] as List;
-    final starRaw = characters
-        .cast<Map<String, dynamic>>()
-        .firstWhere((node) => node['id'] == 'star');
+    final starRaw = characters.cast<Map<String, dynamic>>().firstWhere(
+      (node) => node['id'] == 'star',
+    );
     starRaw['pinyin'] = null;
     ((lessonRaw['paragraphs'] as List).single
-        as Map<String, dynamic>)['pinyin'] = null;
+            as Map<String, dynamic>)['pinyin'] =
+        null;
     final pack = TextbookCoursePack.fromJson(raw);
     final lesson = pack.lessons.single;
-    final star = lesson.recognitionCharacters
-        .firstWhere((target) => target.id == 'star');
-    final rare = lesson.recognitionCharacters
-        .firstWhere((target) => target.id == 'recognition-001');
+    final star = lesson.recognitionCharacters.firstWhere(
+      (target) => target.id == 'star',
+    );
+    final rare = lesson.recognitionCharacters.firstWhere(
+      (target) => target.id == 'recognition-001',
+    );
 
     expect(recognitionCardPinyin(lesson, star), 'xīng');
-    expect(
-      recognitionCardNote(lesson, star),
-      (label: '课内词语', text: '星月'),
-    );
-    expect(
-      recognitionCardNote(lesson, rare),
-      (label: '课文词句', text: '星𠀀，月。'),
-    );
+    expect(recognitionCardNote(lesson, star), (label: '课内词语', text: '星月'));
+    expect(recognitionCardNote(lesson, rare), (label: '课文词句', text: '星𠀀，月。'));
   });
 
   test('课文句子较长时保留完整句子，不截取目标字附近片段', () {
@@ -165,20 +229,20 @@ void main() {
         (lessonRaw['paragraphs'] as List).single as Map<String, dynamic>;
     paragraph['text'] = '这里有一群小蝌蚪，𠀀的大大的脑袋，黑灰色的身子，拖着长长的尾巴。';
     paragraph['pinyin'] = null;
-    final range = ((((lessonRaw['recitations'] as List).single
-            as Map<String, dynamic>)['ranges'] as List)
-        .single as Map<String, dynamic>);
+    final range =
+        ((((lessonRaw['recitations'] as List).single
+                        as Map<String, dynamic>)['ranges']
+                    as List)
+                .single
+            as Map<String, dynamic>);
     range['textSha256'] = textbookTextDigest('这里');
     final lesson = TextbookCoursePack.fromJson(raw).lessons.single;
     final target = lesson.recognitionCharacters.first;
 
-    expect(
-      recognitionCardNote(lesson, target),
-      (
-        label: '课文词句',
-        text: '这里有一群小蝌蚪，𠀀的大大的脑袋，黑灰色的身子，拖着长长的尾巴。',
-      ),
-    );
+    expect(recognitionCardNote(lesson, target), (
+      label: '课文词句',
+      text: '这里有一群小蝌蚪，𠀀的大大的脑袋，黑灰色的身子，拖着长长的尾巴。',
+    ));
   });
 
   test('卡片词句不按 PDF 换行或跨页段落截断，并保留句末引号', () {
@@ -190,12 +254,7 @@ void main() {
     const secondPart = '游去。”接着，星星笑了！月亮在哪里？';
     lessonRaw['paragraphs'] = [
       {...paragraph, 'text': firstPart, 'pinyin': null},
-      {
-        ...paragraph,
-        'id': 'paragraph-002',
-        'text': secondPart,
-        'pinyin': null,
-      },
+      {...paragraph, 'id': 'paragraph-002', 'text': secondPart, 'pinyin': null},
     ];
     lessonRaw['words'] = <Object>[];
     lessonRaw['recitations'] = <Object>[];
@@ -203,23 +262,22 @@ void main() {
     (lessonRaw['coverage'] as Map)['recitations'] = 'notApplicable';
     final lesson = TextbookCoursePack.fromJson(raw).lessons.single;
     final target = lesson.recognitionCharacters.first;
-    final star = lesson.recognitionCharacters
-        .firstWhere((character) => character.id == 'star');
-    final moon = lesson.recognitionCharacters
-        .firstWhere((character) => character.id == 'moon');
+    final star = lesson.recognitionCharacters.firstWhere(
+      (character) => character.id == 'star',
+    );
+    final moon = lesson.recognitionCharacters.firstWhere(
+      (character) => character.id == 'moon',
+    );
 
-    expect(
-      recognitionCardNote(lesson, target),
-      (label: '课文词句', text: '“池塘里有一群小蝌蚪，𠀀大大的脑袋，黑灰色的身子，游来游去。”'),
-    );
-    expect(
-      recognitionCardNote(lesson, star),
-      (label: '课文词句', text: '接着，星星笑了！'),
-    );
-    expect(
-      recognitionCardNote(lesson, moon),
-      (label: '课文词句', text: '月亮在哪里？'),
-    );
+    expect(recognitionCardNote(lesson, target), (
+      label: '课文词句',
+      text: '“池塘里有一群小蝌蚪，𠀀大大的脑袋，黑灰色的身子，游来游去。”',
+    ));
+    expect(recognitionCardNote(lesson, star), (
+      label: '课文词句',
+      text: '接着，星星笑了！',
+    ));
+    expect(recognitionCardNote(lesson, moon), (label: '课文词句', text: '月亮在哪里？'));
   });
 
   test('认字使用当前课目字卡，不要求课目审核；缺少原始拼音复用卡片读音', () {
@@ -244,14 +302,16 @@ void main() {
           c: c == 'recognitionCharacters' ? 'complete' : 'notApplicable',
       },
     });
-    (((raw['units'] as List).single as Map)['lessonIds'] as List)
-        .add('lesson-002');
+    (((raw['units'] as List).single as Map)['lessonIds'] as List).add(
+      'lesson-002',
+    );
     final changed = TextbookCoursePack.fromJson(raw);
     final newLesson = changed.lessons.last;
     expect(newLesson.recognitionCharacters.single.isApproved, true);
     expect(recognitionTargets(changed, newLesson).single.ready, true);
-    final empty =
-        editTextbookCourseNode(pack, 'recognition-001', {'pinyin': null});
+    final empty = editTextbookCourseNode(pack, 'recognition-001', {
+      'pinyin': null,
+    });
     final target = recognitionTargets(empty, empty.lessons.single).first;
     expect(target.ready, true);
     expect(
@@ -276,8 +336,10 @@ void main() {
             nextDay: '2026-10-25',
           ),
         for (var i = 0; i < 10; i++)
-          RecognitionProgress.targetKey('another', 'target$i'):
-              const RecognitionRecord(
+          RecognitionProgress.targetKey(
+            'another',
+            'target$i',
+          ): const RecognitionRecord(
             fingerprint: 'fp',
             checkedDay: '2026-10-25',
           ),
@@ -329,9 +391,10 @@ void main() {
     }
     final partial = TextbookCoursePack.fromJson(raw);
     expect(
-      recognitionTargets(partial, partial.lessons.single)
-          .where((t) => t.ready)
-          .map((t) => t.text),
+      recognitionTargets(
+        partial,
+        partial.lessons.single,
+      ).where((t) => t.ready).map((t) => t.text),
       ['𠀀', '星', '月', '行', '形'],
     );
     expect(partial.isPublishable, false);
@@ -339,10 +402,9 @@ void main() {
   test('Unicode出现位置对应注音；撤回审核即改变指纹而不是依靠revision', () {
     final pack = recognitionFixture();
     final t = recognitionTargets(pack, pack.lessons.single).first;
-    expect(
-      t.cues.where((c) => c.nodeId == 'paragraph-001').single.positions,
-      [1],
-    );
+    expect(t.cues.where((c) => c.nodeId == 'paragraph-001').single.positions, [
+      1,
+    ]);
     final raw = reviewTextbookCourse(
       input: pack.toJson(),
       nodeId: t.id,
@@ -399,8 +461,9 @@ void main() {
       s.questions.any((q) => q.kind == RecognitionQuestionKind.context),
       true,
     );
-    for (final q
-        in s.questions.where((q) => q.kind == RecognitionQuestionKind.listen)) {
+    for (final q in s.questions.where(
+      (q) => q.kind == RecognitionQuestionKind.listen,
+    )) {
       final target = targets.firstWhere((t) => t.id == q.targetId);
       final cue = target.cues.firstWhere((c) => c.key == q.cueKey);
       expect(q.options.where((id) => id == q.targetId).length, 1);

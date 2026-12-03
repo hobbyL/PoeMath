@@ -17,6 +17,7 @@ import 'package:poemath/domain/textbook_recognition_reading.dart';
 import 'package:poemath/domain/textbook_recognition_review.dart';
 import 'package:poemath/domain/textbook_recognition_session.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/domain/pet/pet_reward_policy.dart';
 import 'package:poemath/features/textbook/recognition/recognition_page_state.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 
@@ -75,7 +76,7 @@ class _PracticeState
     final p = progress!;
     final saved = p.session;
     if (saved?.finished == true) {
-      await _recordCompletedSession(saved!);
+      await _recordCompletedSession(saved!, rethrowOnFailure: true);
       if (!sameEntry()) return;
     }
     if (saved?.lessonId == widget.lessonId &&
@@ -190,6 +191,19 @@ class _PracticeState
     final session = progress!.session!;
     final finishesRound = session.index + 1 >= session.questions.length;
     final finishedAt = DateTime.now();
+    final frozenIntent = finishesRound
+        ? ref
+              .read(learningActivityRepositoryProvider)
+              .capturePetReward(
+                id: 'textbook-recognition:${session.id}',
+                activityType: LearningActivityType.textbookRecognition,
+                completedAt: finishedAt,
+                petRewardEvidence: PetRewardEvidence(
+                  activityCompletedAndSaved: true,
+                  hasRealParticipation: session.hasSubmittedAnswer,
+                ),
+              )
+        : null;
     _writeSession(
       'next',
       (p, _) => p.copy(
@@ -198,6 +212,7 @@ class _PracticeState
           hinted: false,
           clearFeedback: true,
           completedAt: finishesRound ? finishedAt.toIso8601String() : null,
+          petRewardIntentJson: frozenIntent,
         ),
       ),
       success: () {
@@ -209,6 +224,7 @@ class _PracticeState
               session.copy(
                 index: session.questions.length,
                 completedAt: finishedAt.toIso8601String(),
+                petRewardIntentJson: frozenIntent,
               ),
             ),
           );
@@ -217,23 +233,15 @@ class _PracticeState
     );
   }
 
-  Future<void> _recordCompletedSession(RecognitionSession session) async {
-    final completedAt =
-        DateTime.tryParse(session.completedAt ?? '') ?? DateTime.now();
-    final startedAt = DateTime.tryParse(session.startedAt);
-    final elapsed = completedAt.difference(startedAt ?? completedAt).inSeconds;
+  Future<void> _recordCompletedSession(
+    RecognitionSession session, {
+    bool rethrowOnFailure = false,
+  }) async {
+    if (session.completedAt == null) return;
     try {
       await ref
           .read(learningActivityRepositoryProvider)
-          .record(
-            id: 'textbook-recognition:${session.id}',
-            activityType: LearningActivityType.textbookRecognition,
-            totalItems: 1,
-            successfulItems: 1,
-            starsEarned: 0,
-            durationSeconds: elapsed < 0 ? 0 : elapsed,
-            completedAt: completedAt,
-          );
+          .recordRecognitionCompletion(session);
       ref.invalidate(todayLearningActivityCountsProvider);
     } on Object catch (error, stackTrace) {
       AppLogger.e(
@@ -242,6 +250,7 @@ class _PracticeState
         error: error,
         stackTrace: stackTrace,
       );
+      if (rethrowOnFailure) rethrow;
     }
   }
 
@@ -636,8 +645,10 @@ class _PracticeState
           if (_oralMessage != null) Text(_oralMessage!),
           if (recognitionPronunciation(t.pinyin) != null &&
               (_oralSettings?.settings.mode == SpeechRecognitionMode.offline ||
-                  _oralSettings?.settings.mode == SpeechRecognitionMode.doubao ||
-                  _oralSettings?.settings.mode == SpeechRecognitionMode.wetype ||
+                  _oralSettings?.settings.mode ==
+                      SpeechRecognitionMode.doubao ||
+                  _oralSettings?.settings.mode ==
+                      SpeechRecognitionMode.wetype ||
                   _oralSettings?.settings.hasCredentials == true)) ...[
             FilledButton.icon(
               onPressed: busy || _starting || _evaluating

@@ -27,13 +27,14 @@ class LearningActivityAdapter extends TypeAdapter<LearningActivity> {
       completedAt: fields[8] as DateTime,
       poemId: fields[5] as String?,
       detailsJson: fields[9] as String?,
+      petRewardIntentJson: fields[10] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, LearningActivity obj) {
     writer
-      ..writeByte(10)
+      ..writeByte(11)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -53,7 +54,9 @@ class LearningActivityAdapter extends TypeAdapter<LearningActivity> {
       ..writeByte(8)
       ..write(obj.completedAt)
       ..writeByte(9)
-      ..write(obj.detailsJson);
+      ..write(obj.detailsJson)
+      ..writeByte(10)
+      ..write(obj.petRewardIntentJson);
   }
 
   @override

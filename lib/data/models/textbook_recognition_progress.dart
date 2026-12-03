@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/domain/pet/pet_collection_state.dart';
 import 'package:poemath/core/services/tts/narration_audio_identity.dart';
 
 enum RecognitionQuestionKind { study, read, listen, context }
@@ -173,14 +175,18 @@ class RecognitionSession {
     this.feedback,
     this.repeated = const [],
     this.recognitionFirst = false,
+    this.hasSubmittedAnswer = false,
     this.completedAt,
+    this.petRewardIntentJson,
   });
   final String id, lessonId, fingerprint, startedAt;
   final String? completedAt;
+  final String? petRewardIntentJson;
   final int epoch, index;
   final List<RecognitionQuestion> questions;
   final bool hinted;
   final bool recognitionFirst;
+  final bool hasSubmittedAnswer;
   final RecognitionEvidence? feedback;
   final List<String> repeated;
   bool get finished => index >= questions.length;
@@ -192,7 +198,9 @@ class RecognitionSession {
     RecognitionEvidence? feedback,
     bool clearFeedback = false,
     List<String>? repeated,
+    bool? hasSubmittedAnswer,
     String? completedAt,
+    String? petRewardIntentJson,
   }) => RecognitionSession(
     id: id,
     lessonId: lessonId,
@@ -205,7 +213,9 @@ class RecognitionSession {
     feedback: clearFeedback ? null : feedback ?? this.feedback,
     repeated: repeated ?? this.repeated,
     recognitionFirst: recognitionFirst,
+    hasSubmittedAnswer: hasSubmittedAnswer ?? this.hasSubmittedAnswer,
     completedAt: completedAt ?? this.completedAt,
+    petRewardIntentJson: petRewardIntentJson ?? this.petRewardIntentJson,
   );
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -219,7 +229,9 @@ class RecognitionSession {
     'feedback': feedback?.name,
     'repeated': repeated,
     'recognitionFirst': recognitionFirst,
+    'hasSubmittedAnswer': hasSubmittedAnswer,
     'completedAt': completedAt,
+    if (petRewardIntentJson != null) 'petRewardIntentJson': petRewardIntentJson,
   };
   factory RecognitionSession.fromJson(Map<String, dynamic> j) {
     final questions = _list(
@@ -250,7 +262,14 @@ class RecognitionSession {
           : RecognitionEvidence.values.byName(j['feedback'] as String),
       repeated: _list(j['repeated'], (v) => v as String),
       recognitionFirst: j['recognitionFirst'] as bool? ?? false,
+      hasSubmittedAnswer: j['hasSubmittedAnswer'] as bool? ?? false,
       completedAt: j['completedAt'] as String?,
+      petRewardIntentJson: PetRewardIntent.validateCompletionJson(
+        j['petRewardIntentJson'],
+        completedAt: DateTime.tryParse(j['completedAt'] as String? ?? ''),
+        activityType: LearningActivityType.textbookRecognition,
+        activityId: 'textbook-recognition:${j['id']}',
+      ),
     );
   }
 }
@@ -344,6 +363,18 @@ class RecognitionProgress {
         throw const FormatException('认字示范引用损坏');
       }
     }
+    final session = j['session'] == null
+        ? null
+        : RecognitionSession.fromJson(_map(j['session']));
+    if (session != null) {
+      PetRewardIntent.validateCompletionJson(
+        session.petRewardIntentJson,
+        completedAt: DateTime.tryParse(session.completedAt ?? ''),
+        activityType: LearningActivityType.textbookRecognition,
+        activityId: 'textbook-recognition:${session.id}',
+        profileId: _string(j, 'profileId'),
+      );
+    }
     return RecognitionProgress(
       profileId: _string(j, 'profileId'),
       bookId: _string(j, 'bookId'),
@@ -354,9 +385,7 @@ class RecognitionProgress {
       audio: _map(
         j['audio'],
       ).map((k, v) => MapEntry(k, RecognitionAudioApproval.fromJson(_map(v)))),
-      session: j['session'] == null
-          ? null
-          : RecognitionSession.fromJson(_map(j['session'])),
+      session: session,
       operations: _list(j['operations'], (v) => v as String),
     );
   }

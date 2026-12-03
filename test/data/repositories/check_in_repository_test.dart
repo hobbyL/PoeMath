@@ -1,10 +1,14 @@
 // test/data/repositories/check_in_repository_test.dart
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/check_in.dart';
+import 'package:poemath/data/repositories/activity_settlement_ledger.dart';
 import 'package:poemath/data/repositories/check_in_repository.dart';
+import 'package:poemath/data/repositories/practice_draft_repository.dart';
 
 import '../../helpers/hive_test_helper.dart';
 
@@ -129,13 +133,48 @@ void main() {
       expect(record.durationSeconds, 60);
     });
 
+    test('排队期间切换档案会拒绝写入旧活动的每日汇总', () async {
+      final entered = Completer<void>();
+      final release = Completer<void>();
+      final blocker = ActivitySettlementLedger.serial(
+        ActivitySettlementLedger.dailySummaryChannel,
+        () async {
+          entered.complete();
+          await release.future;
+        },
+      );
+      await entered.future;
+
+      final pending = repo.updateForDate(
+        DateTime(2026, 11, 29),
+        activityId: 'old-profile-activity',
+        addStars: 1,
+      );
+      ProfileScope.switchTo('another-profile');
+      release.complete();
+
+      await blocker;
+      await expectLater(pending, throwsStateError);
+      expect(HiveBoxes.checkIns, isEmpty);
+    });
+
+    test('数据恢复期间拒绝新增每日汇总写入', () async {
+      await PracticeDraftRepository.whileRestoring(() async {
+        await expectLater(
+          repo.updateForDate(
+            DateTime(2026, 11, 29),
+            activityId: 'during-restore',
+            addStars: 1,
+          ),
+          throwsStateError,
+        );
+      });
+      expect(HiveBoxes.checkIns, isEmpty);
+    });
+
     test('updateToday 不同活动分别汇总', () async {
       for (final id in ['practice-1', 'practice-2']) {
-        await repo.updateToday(
-          activityId: id,
-          addMathTotal: 5,
-          addStars: 1,
-        );
+        await repo.updateToday(activityId: id, addMathTotal: 5, addStars: 1);
       }
 
       expect(repo.getToday()!.mathTotalCount, 10);
@@ -209,10 +248,7 @@ void main() {
 
       expect(repo.getMonthlyCount(now.year, now.month), 1);
       expect(
-        repo.getMonthlyCount(
-          now.year,
-          now.month + 1 > 12 ? 1 : now.month + 1,
-        ),
+        repo.getMonthlyCount(now.year, now.month + 1 > 12 ? 1 : now.month + 1),
         0,
       );
     });

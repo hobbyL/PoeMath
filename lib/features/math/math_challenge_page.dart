@@ -28,6 +28,7 @@ import 'package:poemath/data/repositories/practice_draft_repository.dart';
 import 'package:poemath/domain/achievement_check_helper.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/domain/pet/pet_reward_policy.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/math/providers/math_providers.dart';
 import 'package:poemath/features/math/math_practice_request.dart';
@@ -98,6 +99,7 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
   bool _answerPending = false;
   Timer? _nextProblemTimer;
   DateTime? _completedAt;
+  String? _petRewardIntentJson;
   int? _completedElapsed;
 
   /// 当前题目
@@ -506,6 +508,15 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
     final statsRepo = ref.read(userStatsRepoProvider);
     final checkInRepo = ref.read(checkInRepoProvider);
     final activityRepo = ref.read(learningActivityRepositoryProvider);
+    _petRewardIntentJson ??= activityRepo.capturePetReward(
+      id: record.id,
+      activityType: LearningActivityType.mathChallenge,
+      completedAt: completedAt,
+      petRewardEvidence: PetRewardEvidence(
+        activityCompletedAndSaved: true,
+        hasRealParticipation: _totalAnswered > 0,
+      ),
+    );
     await repo.save(record);
     await activityRepo.record(
       id: record.id,
@@ -515,6 +526,7 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
       starsEarned: stars,
       durationSeconds: elapsed,
       completedAt: completedAt,
+      petRewardIntentJson: _petRewardIntentJson,
     );
     await statsRepo.settleMathChallenge(
       activityId: record.id,
@@ -1184,6 +1196,7 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
     _nextProblemTimer?.cancel();
     _answerPending = false;
     _completedAt = null;
+    _petRewardIntentJson = null;
     _completedElapsed = null;
     setState(() {
       _started = false;

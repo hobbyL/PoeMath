@@ -1,3 +1,5 @@
+import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/domain/pet/pet_collection_state.dart';
 import 'package:poemath/data/models/english_course.dart';
 import 'package:poemath/data/models/textbook.dart';
 import 'package:poemath/domain/english_practice.dart';
@@ -5,6 +7,7 @@ import 'package:poemath/domain/english_practice.dart';
 class EnglishAttempt {
   EnglishAttempt({
     required this.id,
+    this.petRewardIntentJson,
     required this.lessonId,
     required this.title,
     required this.kind,
@@ -18,6 +21,7 @@ class EnglishAttempt {
        spokenTexts = List.unmodifiable(spokenTexts),
        recordingIds = List.unmodifiable(recordingIds),
        spokenFingerprints = Map.unmodifiable(spokenFingerprints);
+  final String? petRewardIntentJson;
   final String id, lessonId, title, kind;
   final DateTime completedAt;
   final int durationSeconds;
@@ -30,7 +34,11 @@ class EnglishAttempt {
       .where((a) => !a.skipped && (a.correct != null || a.parentPassed != null))
       .length;
   Map<String, dynamic> toJson({bool portable = false}) => {
-    'id': id, 'lessonId': lessonId, 'title': title, 'kind': kind,
+    'id': id,
+    if (petRewardIntentJson != null) 'petRewardIntentJson': petRewardIntentJson,
+    'lessonId': lessonId,
+    'title': title,
+    'kind': kind,
     'completedAt': completedAt.toIso8601String(),
     'durationSeconds': durationSeconds,
     'answers': answers.map((a) => a.toJson()).toList(),
@@ -56,6 +64,13 @@ class EnglishAttempt {
     }
     return EnglishAttempt(
       id: englishString(j['id'], max: 160),
+      petRewardIntentJson: PetRewardIntent.validateCompletionJson(
+        j['petRewardIntentJson'],
+        completedAt: date,
+        activityType: kind == 'speaking'
+            ? LearningActivityType.englishSpeaking
+            : LearningActivityType.englishPractice,
+      ),
       lessonId: englishString(j['lessonId'], max: 160),
       title: englishString(j['title'], max: 500),
       kind: kind,
@@ -121,6 +136,17 @@ class EnglishProgress {
     );
     if (attempts.map((a) => a.id).toSet().length != attempts.length) {
       throw const FormatException('英语记录重复');
+    }
+    for (final attempt in attempts) {
+      PetRewardIntent.validateCompletionJson(
+        attempt.petRewardIntentJson,
+        completedAt: attempt.completedAt,
+        activityType: attempt.kind == 'speaking'
+            ? LearningActivityType.englishSpeaking
+            : LearningActivityType.englishPractice,
+        profileId: englishString(j['profileId'], max: 160),
+        activityId: 'english:$id:${attempt.id}',
+      );
     }
     return EnglishProgress(
       profileId: englishString(j['profileId'], max: 160),

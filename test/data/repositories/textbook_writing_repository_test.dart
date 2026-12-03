@@ -1,4 +1,7 @@
 import 'dart:io';
+
+import 'package:poemath/core/constants/hive_keys.dart';
+
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -10,15 +13,24 @@ import 'package:poemath/data/models/textbook_course_review.dart';
 import 'package:poemath/data/models/textbook_writing_attempt.dart';
 import 'package:poemath/data/models/textbook_writing_progress.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
+import 'package:poemath/data/repositories/pet_collection_repository.dart';
+import 'package:poemath/data/repositories/learning_activity_repository.dart';
+import 'package:poemath/data/models/learning_activity.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:poemath/data/repositories/textbook_course_repository.dart';
 import 'package:poemath/data/repositories/textbook_writing_repository.dart';
 import 'package:poemath/domain/textbook_writing_content.dart';
 import 'package:poemath/domain/textbook_writing_review.dart';
 
 import '../../helpers/hive_test_helper.dart';
+import '../../helpers/pet_collection_test_support.dart';
 import '../../helpers/textbook_course_fixture.dart';
 import '../../helpers/writing_fixture.dart';
 import '../../helpers/writing_attempt_fixture.dart';
+
+class _ActivitiesBox extends Mock implements Box<LearningActivity> {}
+
+class _FakeActivity extends Fake implements LearningActivity {}
 
 class FailingBox extends Fake implements Box<dynamic> {
   final data = <String, dynamic>{};
@@ -36,6 +48,7 @@ class FailingBox extends Fake implements Box<dynamic> {
 }
 
 void main() {
+  setUpAll(() => registerFallbackValue(_FakeActivity()));
   late Directory dir;
   late TextbookCourseRepository courses;
   late TextbookCoursePack pack;
@@ -83,6 +96,38 @@ void main() {
       ),
     );
   }
+
+  test('写字作品保存后活动写入失败，重启补偿沿用原伙伴且只发一次', () async {
+    final pets = PetCollectionRepository();
+    await selectPetForTest(pets, 'tiger');
+    final completed = await trace();
+    final attempt = completed.records.values.single.attempts.single;
+    expect(jsonDecode(attempt.petRewardIntentJson!)['petId'], 'tiger');
+    final real = HiveBoxes.learningActivities;
+    final failed = _ActivitiesBox();
+    when(() => failed.get(any<String>()))
+        .thenAnswer((i) => real.get(i.positionalArguments.first));
+    when(() => failed.put(any<String>(), any<LearningActivity>()))
+        .thenAnswer((_) async => throw HiveError('disk full'));
+    HiveBoxes.learningActivities = failed;
+    try {
+      await expectLater(
+        LearningActivityRepository().recordWritingCompletion(attempt),
+        throwsA(isA<HiveError>()),
+      );
+    } finally {
+      HiveBoxes.learningActivities = real;
+    }
+    await selectPetForTest(pets, 'lion');
+    await HiveBoxes.settings.close();
+    HiveBoxes.settings = await Hive.openBox<dynamic>(HiveKeys.settingsBox);
+    expect(await LearningActivityRepository().reconcilePendingPetRewards(), 1);
+    expect(await LearningActivityRepository().reconcilePendingPetRewards(), 0);
+    expect(pets.getState().companions['tiger']!.experience, 10);
+    expect(pets.getState().companions['lion']!.experience, 0);
+    expect(real.values.single.id, 'textbook-writing:trace');
+    expect(HiveBoxes.checkIns.values, isEmpty);
+  });
 
   test('描红计数写入并可在新实例读回', () async {
     final p = await trace();
@@ -132,7 +177,10 @@ void main() {
     final done = await puzzle(using: persisted, attempt: attempt);
     final record = done.records.values.single;
     expect(record.puzzleCount, 1);
-    expect(record.attempts.single.toJson(), attempt.toJson());
+    expect(
+      record.attempts.single.toJson()..remove('petRewardIntentJson'),
+      attempt.toJson(),
+    );
     expect(record.traceCount, 0);
     expect(record.freeCount, 0);
     expect(record.geometryPasses, 0);
@@ -214,7 +262,8 @@ void main() {
     final retried = await puzzle(using: failing, attempt: attempt);
     expect(retried.records.values.single.puzzleCount, 1);
     expect(
-      retried.records.values.single.attempts.single.toJson(),
+      retried.records.values.single.attempts.single.toJson()
+        ..remove('petRewardIntentJson'),
       attempt.toJson(),
     );
     expect(

@@ -6,7 +6,9 @@
 //       计入每日目标；星星/打卡/学习活动/成就同步）。
 
 import 'dart:async';
+
 import 'package:poemath/core/widgets/app_scaffold.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -28,6 +30,7 @@ import 'package:poemath/data/models/user_stats.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/domain/achievement_check_helper.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/domain/pet/pet_reward_policy.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/math/providers/math_providers.dart';
 import 'package:poemath/features/math/practice_clock.dart';
@@ -72,6 +75,7 @@ class _WordProblemPracticePageState
   late DateTime _startTime;
   late String _sessionId;
   DateTime? _completedAt;
+  String? _petRewardIntentJson;
   bool _submitting = false;
   bool _isFinishing = false;
   final _drafts = PracticeDraftRepository();
@@ -134,6 +138,9 @@ class _WordProblemPracticePageState
           _completedAt = DateTime.tryParse(
             draft['completedAt'] as String? ?? '',
           );
+          _petRewardIntentJson =
+              draft['petRewardIntentJson'] as String? ??
+              (_completedAt == null ? null : '');
           _correctCount = _problemRecords.where((r) => r.isCorrect).length;
           _isCorrect = _problemRecords.length > _currentIndex
               ? _problemRecords[_currentIndex].isCorrect
@@ -185,6 +192,7 @@ class _WordProblemPracticePageState
       'sessionId': _sessionId,
       'startedAt': _startTime.toIso8601String(),
       'completedAt': _completedAt?.toIso8601String(),
+      'petRewardIntentJson': _petRewardIntentJson,
       'elapsedMilliseconds': _clock.elapsedMilliseconds,
       'index': _currentIndex,
       'input': _answerController.text,
@@ -457,6 +465,15 @@ class _WordProblemPracticePageState
     final activityRepo = ref.read(learningActivityRepositoryProvider);
     final statsRepo = ref.read(userStatsRepoProvider);
     final checkInRepo = ref.read(checkInRepoProvider);
+    _petRewardIntentJson ??= activityRepo.capturePetReward(
+      id: 'llm_word_practice:${session.id}',
+      activityType: LearningActivityType.wordProblem,
+      completedAt: completedAt,
+      petRewardEvidence: PetRewardEvidence(
+        activityCompletedAndSaved: true,
+        hasRealParticipation: _problemRecords.isNotEmpty,
+      ),
+    );
     late final int levelBeforeReward;
     // 关联结算共用一次登记；动画与导航留在屏障外。
     await _drafts.guard(() async {
@@ -471,6 +488,7 @@ class _WordProblemPracticePageState
         starsEarned: stars,
         durationSeconds: duration,
         completedAt: completedAt,
+        petRewardIntentJson: _petRewardIntentJson,
       );
 
       // 做题数已在 _persistProgress() 中逐题更新，只需添加星星。
@@ -605,6 +623,7 @@ class _WordProblemPracticePageState
     _startTime = DateTime.now();
     _sessionId = DateTime.now().microsecondsSinceEpoch.toString();
     _completedAt = null;
+    _petRewardIntentJson = null;
     _clock.start();
     setState(() {
       _problems = nextProblems;

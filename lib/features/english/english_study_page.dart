@@ -629,7 +629,11 @@ class _EnglishSpeakingPageState extends ConsumerState<EnglishSpeakingPage>
         _recordings = englishObject(draft['recordings'])
             .map((k, v) => MapEntry(k, englishString(v, max: 160)));
         if (draft['attempt'] != null) {
-          _attempt = EnglishAttempt.fromJson(draft['attempt']);
+          final completed = EnglishAttempt.fromJson(draft['attempt']);
+          _attempt = EnglishAttempt.fromJson({
+            ...completed.toJson(),
+            'petRewardIntentJson': completed.petRewardIntentJson ?? '',
+          });
         }
       }
     } on Object catch (e) {
@@ -681,19 +685,21 @@ class _EnglishSpeakingPageState extends ConsumerState<EnglishSpeakingPage>
       final recorded = _targets!
           .where((t) => _recordings.containsKey(t.id))
           .toList();
-      _attempt ??= EnglishAttempt(
-        id: _session,
-        lessonId: widget.lessonId,
-        title: '${lesson.unitTitle} · ${lesson.title}',
-        kind: 'speaking',
-        completedAt: DateTime.now(),
-        durationSeconds: (_previousSeconds + _watch.elapsed.inSeconds).clamp(
-          0,
-          86400,
+      _attempt ??= _progress.freezeCompletion(
+        EnglishAttempt(
+          id: _session,
+          lessonId: widget.lessonId,
+          title: '${lesson.unitTitle} · ${lesson.title}',
+          kind: 'speaking',
+          completedAt: DateTime.now(),
+          durationSeconds: (_previousSeconds + _watch.elapsed.inSeconds).clamp(
+            0,
+            86400,
+          ),
+          spokenTexts: recorded.map((t) => t.text).toList(),
+          recordingIds: recorded.map((t) => _recordings[t.id]!).toList(),
+          spokenFingerprints: {for (final t in recorded) t.id: t.fingerprint},
         ),
-        spokenTexts: recorded.map((t) => t.text).toList(),
-        recordingIds: recorded.map((t) => _recordings[t.id]!).toList(),
-        spokenFingerprints: {for (final t in recorded) t.id: t.fingerprint},
       );
       await _saveDraft();
       await _progress.complete(_attempt!);
