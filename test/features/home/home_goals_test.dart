@@ -114,6 +114,7 @@ void main() {
           dailyMathGoalProvider.overrideWithValue(10),
           todayMathCountProvider.overrideWithValue(10),
           todayMathCheckInAccuracyMetProvider.overrideWithValue(false),
+          mathCheckInAccuracyPercentProvider.overrideWithValue(87),
         ],
         child: MaterialApp.router(routerConfig: router),
       ),
@@ -122,7 +123,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.text('口算 10/10 题'), findsOneWidget);
-    expect(find.textContaining('普通口算或挑战需达到 95%'), findsOneWidget);
+    expect(find.textContaining('普通口算或挑战需达到 87%'), findsOneWidget);
     await tester.ensureVisible(find.widgetWithText(FilledButton, '去练口算'));
     await tester.tap(find.widgetWithText(FilledButton, '去练口算'));
     await tester.pumpAndSettle();

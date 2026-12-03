@@ -30,6 +30,7 @@ import 'package:poemath/data/repositories/picture_story_repository.dart';
 import 'package:poemath/data/models/webdav_config.dart';
 import 'package:poemath/domain/math_entry_kind.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
+import 'package:poemath/domain/math_check_in_eligibility.dart';
 import 'package:poemath/domain/completion_sound.dart';
 import 'package:poemath/domain/answer_feedback_sound.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
@@ -686,6 +687,8 @@ class SettingsRepository {
   static const String _keyDailyGoalTypes = 'daily_goal_types';
   static const String _keyWebDavConfigs = 'webdav_configs';
   static const String _keyMathBatchSize = 'math_batch_size';
+  static const String _keyMathCheckInAccuracyPercent =
+      'math_check_in_accuracy_percent';
   static const String _keyMathDifficulty = 'math_difficulty';
   static const String _keyMathPracticeMode = 'math_practice_mode';
   static const String _keyMathOperationCounts = 'math_operation_counts';
@@ -2033,6 +2036,16 @@ class SettingsRepository {
 
   Future<void> setMathBatchSize(int count) async {
     await _putValidated(_keyMathBatchSize, count);
+  }
+
+  /// 口算打卡正确率门槛（默认 95%，可调范围 0%–100%）
+  int get mathCheckInAccuracyPercent => _boundedInt(
+    _keyMathCheckInAccuracyPercent,
+    MathCheckInEligibility.defaultMinimumAccuracyPercent,
+  );
+
+  Future<void> setMathCheckInAccuracyPercent(int percent) async {
+    await _putValidated(_keyMathCheckInAccuracyPercent, percent);
   }
 
   /// 口算难度（默认 'medium'）

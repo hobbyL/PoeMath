@@ -17,6 +17,51 @@ void main() {
   setUp(setUpHiveForTesting);
   tearDown(tearDownHiveForTesting);
 
+  testWidgets('口算打卡正确率默认95%，可调整并保存', (tester) async {
+    tester.view.physicalSize = const Size(440, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(
+          home: PageAnimationScope(
+            enabled: false,
+            child: PracticeSettingsPage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final settings = SettingsRepository();
+    expect(settings.mathCheckInAccuracyPercent, 95);
+    final sliderFinder = find.byKey(
+      const ValueKey('math-check-in-accuracy-slider'),
+    );
+    await tester.scrollUntilVisible(find.text('口算打卡正确率'), 300);
+    final slider = tester.widget<Slider>(sliderFinder);
+    expect(slider.value, 95);
+    expect(slider.min, 0);
+    expect(slider.max, 100);
+    expect(slider.divisions, 100);
+    slider.onChanged!(82);
+    await tester.pump();
+    expect(find.text('82%'), findsOneWidget);
+
+    final saveFinder = find.widgetWithText(FilledButton, '保存');
+    await tester.ensureVisible(saveFinder);
+    final onSave = tester.widget<FilledButton>(saveFinder).onPressed!;
+    await tester.runAsync(() async {
+      await (onSave as Future<void> Function())();
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('保存失败，请重试'), findsNothing);
+    expect(settings.mathCheckInAccuracyPercent, 82);
+  });
+
   testWidgets('次数至少保留一项，题型切换给出明确调整，简单难度仍保留三步', (tester) async {
     tester.view.physicalSize = const Size(440, 1200);
     tester.view.devicePixelRatio = 1;

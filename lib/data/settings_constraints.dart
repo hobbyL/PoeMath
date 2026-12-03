@@ -5,6 +5,7 @@ import 'package:poemath/domain/answer_feedback_sound.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
 import 'package:poemath/data/models/profile_avatar.dart';
 import 'package:poemath/data/models/profile_nickname.dart';
+import 'package:poemath/domain/math_check_in_eligibility.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 
 /// UI、备份导入与历史读取共用的普通设置范围。
@@ -15,6 +16,10 @@ class SettingsConstraints {
     final range = switch (key) {
       'selected_grade' => (1, 6),
       'math_batch_size' => (1, 100),
+      'math_check_in_accuracy_percent' => (
+        MathCheckInEligibility.minimumConfigurableAccuracyPercent,
+        MathCheckInEligibility.maximumConfigurableAccuracyPercent,
+      ),
       'daily_poem_goal' => (1, 10),
       'daily_math_goal' => (1, 100),
       'reminder_hour' => (0, 23),

@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
+import 'package:poemath/domain/math_check_in_eligibility.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/math/providers/math_providers.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
@@ -26,6 +27,7 @@ class PracticeSettingsPage extends ConsumerStatefulWidget {
 class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
   late int _poemGoal;
   late int _mathGoal;
+  late int _mathCheckInAccuracyPercent;
   late Set<DailyGoalActivity> _dailyGoalTypes;
   late int _batchSize;
   late DifficultyLevel _difficulty;
@@ -40,6 +42,10 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
   static const int _mathMin = 5;
   static const int _mathMax = 100;
   static const int _mathStep = 5;
+  static const int _mathCheckInAccuracyMinPercent =
+      MathCheckInEligibility.minimumConfigurableAccuracyPercent;
+  static const int _mathCheckInAccuracyMaxPercent =
+      MathCheckInEligibility.maximumConfigurableAccuracyPercent;
   static const _batchOptions = [5, 10, 15, 20, 30, 50, 100];
 
   @override
@@ -49,6 +55,7 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
       final settings = ref.read(settingsRepositoryProvider);
       _poemGoal = ref.read(dailyPoemGoalProvider);
       _mathGoal = ref.read(dailyMathGoalProvider);
+      _mathCheckInAccuracyPercent = settings.mathCheckInAccuracyPercent;
       _dailyGoalTypes = Set.of(ref.read(dailyGoalTypesProvider));
       _batchSize = settings.mathBatchSize;
       _difficulty = _parseDifficulty(settings.mathDifficulty);
@@ -77,6 +84,7 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
       await settings.setDailyMathGoal(_mathGoal);
       await settings.setDailyGoalTypes(_dailyGoalTypes);
       await settings.setMathBatchSize(_batchSize);
+      await settings.setMathCheckInAccuracyPercent(_mathCheckInAccuracyPercent);
       await settings.setMathDifficulty(_difficulty.name);
       await settings.setMathPracticeMode(_practiceMode?.name);
       await settings.setMathOperationCounts(_operationCounts);
@@ -315,6 +323,82 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
                       unit: '题',
                       color: theme.colorScheme.primary,
                       onChanged: (v) => setState(() => _mathGoal = v),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: SpacingTokens.md),
+
+              // ============ 口算打卡正确率 ==========
+              ColoredCard(
+                color: theme.colorScheme.primary,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.verified_outlined,
+                          color: theme.colorScheme.primary,
+                          size: 20,
+                        ),
+                        const SizedBox(width: SpacingTokens.sm),
+                        Expanded(
+                          child: Text(
+                            '口算打卡正确率',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '$_mathCheckInAccuracyPercent%',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: SpacingTokens.xs),
+                    Text(
+                      '普通口算或挑战达到此正确率后，才计入口算打卡。',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    Slider(
+                      key: const ValueKey('math-check-in-accuracy-slider'),
+                      min: _mathCheckInAccuracyMinPercent.toDouble(),
+                      max: _mathCheckInAccuracyMaxPercent.toDouble(),
+                      divisions:
+                          _mathCheckInAccuracyMaxPercent -
+                          _mathCheckInAccuracyMinPercent,
+                      value: _mathCheckInAccuracyPercent.toDouble(),
+                      label: '$_mathCheckInAccuracyPercent%',
+                      semanticFormatterCallback: (value) =>
+                          '口算打卡正确率至少 ${value.round()}%',
+                      onChanged: (value) => setState(
+                        () => _mathCheckInAccuracyPercent = value.round(),
+                      ),
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          '$_mathCheckInAccuracyMinPercent%',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        Text(
+                          '$_mathCheckInAccuracyMaxPercent%',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

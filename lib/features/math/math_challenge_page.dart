@@ -1097,6 +1097,9 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
             requiredForCheckIn: checkInAccuracyRequired,
             correctCount: _correctCount,
             totalCount: _totalAnswered,
+            minimumAccuracyPercent: ref
+                .read(settingsRepositoryProvider)
+                .mathCheckInAccuracyPercent,
           ),
 
           if (_isSaving) ...[

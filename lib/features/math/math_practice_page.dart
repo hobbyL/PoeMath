@@ -1046,6 +1046,9 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
         checkInAccuracyRequired:
             ref.read(dailyGoalTypesProvider).contains(DailyGoalActivity.math) &&
             !ref.read(todayMathCheckInAccuracyMetProvider),
+        checkInAccuracyPercent: ref
+            .read(settingsRepositoryProvider)
+            .mathCheckInAccuracyPercent,
         reviewLabel: '看本轮错题（${problems.length - correctCount}）',
         adventureFeedback: _adventureFeedback,
         adventureNode: widget.adventureNode,

@@ -23,7 +23,6 @@ import 'package:poemath/data/models/user_stats.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/domain/achievement_check_helper.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
-import 'package:poemath/domain/math_check_in_eligibility.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/home/home_check_in_header.dart';
 import 'package:poemath/features/home/home_section.dart';
@@ -524,6 +523,9 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   Widget _buildDailyGoal(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final checkInAccuracyPercent = ref.watch(
+      mathCheckInAccuracyPercentProvider,
+    );
     final selectedGoals = ref.watch(dailyGoalTypesProvider);
     final goals = [
       for (final type in DailyGoalActivity.values)
@@ -555,7 +557,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                       goal.count >= goal.goal &&
                       !goal.additionalRequirementMet
                 ? '普通口算或挑战需达到 '
-                      '${MathCheckInEligibility.minimumAccuracyPercent}% · ${goal.action}'
+                      '$checkInAccuracyPercent% · ${goal.action}'
                 : '还差 ${goal.goal - goal.count} ${goal.unit} · ${goal.action}',
             onTap: () => context.go(goal.route),
           ),

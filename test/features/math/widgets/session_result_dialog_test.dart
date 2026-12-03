@@ -21,6 +21,7 @@ Future<void> _pumpDialog(
   required int totalProblems,
   required int correctCount,
   bool checkInAccuracyRequired = false,
+  int checkInAccuracyPercent = 95,
   ThemeData? theme,
   required void Function(String? result) onResult,
 }) async {
@@ -48,6 +49,7 @@ Future<void> _pumpDialog(
                     durationSeconds: 75,
                     starsEarned: 2,
                     checkInAccuracyRequired: checkInAccuracyRequired,
+                    checkInAccuracyPercent: checkInAccuracyPercent,
                   ),
                 );
                 onResult(result);
@@ -217,6 +219,20 @@ void main() {
       await tester.tap(find.text('再练一组'));
       await tester.pumpAndSettle();
       expect(result, 'retry');
+    });
+
+    testWidgets('结果提示使用练习设置中的正确率门槛', (tester) async {
+      await _pumpDialog(
+        tester,
+        totalProblems: 10,
+        correctCount: 8,
+        checkInAccuracyRequired: true,
+        checkInAccuracyPercent: 85,
+        onResult: (_) {},
+      );
+
+      expect(find.textContaining('未达到口算打卡要求（至少 85%）'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('达到95%或未选口算目标时不显示未达标提示', (tester) async {

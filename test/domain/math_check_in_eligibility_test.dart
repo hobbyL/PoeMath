@@ -17,6 +17,44 @@ void main() {
       );
     });
 
+    test(
+      'uses the configured threshold and permits 0% for nonempty sessions',
+      () {
+        expect(
+          MathCheckInEligibility.meetsAccuracy(
+            correctCount: 8,
+            totalCount: 10,
+            minimumAccuracyPercent: 80,
+          ),
+          isTrue,
+        );
+        expect(
+          MathCheckInEligibility.meetsAccuracy(
+            correctCount: 7,
+            totalCount: 10,
+            minimumAccuracyPercent: 80,
+          ),
+          isFalse,
+        );
+        expect(
+          MathCheckInEligibility.meetsAccuracy(
+            correctCount: 0,
+            totalCount: 10,
+            minimumAccuracyPercent: 0,
+          ),
+          isTrue,
+        );
+        expect(
+          MathCheckInEligibility.meetsAccuracy(
+            correctCount: 0,
+            totalCount: 0,
+            minimumAccuracyPercent: 0,
+          ),
+          isFalse,
+        );
+      },
+    );
+
     test('accepts higher accuracy and one-question sessions', () {
       expect(
         MathCheckInEligibility.meetsAccuracy(correctCount: 20, totalCount: 20),

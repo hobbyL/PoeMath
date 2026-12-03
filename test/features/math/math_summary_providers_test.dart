@@ -5,6 +5,7 @@ import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/challenge_record.dart';
 import 'package:poemath/data/models/math_session.dart';
 import 'package:poemath/data/models/user_stats.dart';
+import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/math/providers/math_providers.dart';
 
@@ -118,6 +119,31 @@ void main() {
         totalProblems: 10,
         correctCount: 5,
         finishedAt: today.add(const Duration(hours: 9)),
+      ),
+    );
+
+    final container = ProviderContainer(
+      overrides: [staticDayKeyOverride(_dayKey(today))],
+    );
+    addTearDown(container.dispose);
+
+    expect(container.read(todayMathCheckInAccuracyMetProvider), isTrue);
+  });
+
+  test('今日资格使用练习设置中的口算打卡正确率门槛', () async {
+    await SettingsRepository().setMathCheckInAccuracyPercent(90);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    await HiveBoxes.mathSessions.put(
+      'default_configured_threshold',
+      MathSession(
+        id: 'configured_threshold',
+        profileId: 'default',
+        grade: 1,
+        problemType: 'mixed',
+        totalProblems: 10,
+        correctCount: 9,
+        finishedAt: today.add(const Duration(hours: 8)),
       ),
     );
 

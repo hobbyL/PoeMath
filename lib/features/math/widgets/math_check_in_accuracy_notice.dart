@@ -17,11 +17,14 @@ class MathCheckInAccuracyNotice extends StatelessWidget {
     required this.requiredForCheckIn,
     required this.correctCount,
     required this.totalCount,
+    this.minimumAccuracyPercent =
+        MathCheckInEligibility.defaultMinimumAccuracyPercent,
   });
 
   final bool requiredForCheckIn;
   final int correctCount;
   final int totalCount;
+  final int minimumAccuracyPercent;
 
   @override
   Widget build(BuildContext context) {
@@ -29,6 +32,7 @@ class MathCheckInAccuracyNotice extends StatelessWidget {
         MathCheckInEligibility.meetsAccuracy(
           correctCount: correctCount,
           totalCount: totalCount,
+          minimumAccuracyPercent: minimumAccuracyPercent,
         )) {
       return const SizedBox.shrink();
     }
@@ -38,7 +42,7 @@ class MathCheckInAccuracyNotice extends StatelessWidget {
       padding: const EdgeInsets.only(top: SpacingTokens.md),
       child: Text(
         '本次正确率 ${formatMathAccuracyPercent(correctCount: correctCount, totalCount: totalCount)}，'
-        '未达到口算打卡要求（至少 ${MathCheckInEligibility.minimumAccuracyPercent}%），请再练一组。',
+        '未达到口算打卡要求（至少 $minimumAccuracyPercent%），请再练一组。',
         textAlign: TextAlign.center,
         style: theme.textTheme.bodySmall?.copyWith(
           color: theme.colorScheme.onSurfaceVariant,

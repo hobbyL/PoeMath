@@ -95,6 +95,7 @@ Map<String, dynamic> _fullWhitelistSettings() => <String, dynamic>{
   'daily_math_goal': 30,
   'daily_goal_types': 'poem,math',
   'math_batch_size': 20,
+  'math_check_in_accuracy_percent': 87,
   'math_difficulty': 'hard',
   'math_practice_mode': 'findResult',
   'math_operation_counts': '2,3',
@@ -516,6 +517,7 @@ void main() {
     expect(HiveBoxes.settings.get('daily_poem_goal'), 5);
     expect(HiveBoxes.settings.get('daily_math_goal'), 30);
     expect(HiveBoxes.settings.get('math_batch_size'), 20);
+    expect(HiveBoxes.settings.get('math_check_in_accuracy_percent'), 87);
     expect(HiveBoxes.settings.get('math_difficulty'), 'hard');
     expect(HiveBoxes.settings.get('math_practice_mode'), 'findResult');
     expect(HiveBoxes.settings.get('llm_provider_name'), 'DeepSeek');

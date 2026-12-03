@@ -193,6 +193,14 @@ void main() {
       await HiveBoxes.settings.put('math_batch_size', n);
       expect(repo.mathBatchSize, 10);
     }
+    for (final percent in [-1, 101, 'bad']) {
+      await HiveBoxes.settings.put('math_check_in_accuracy_percent', percent);
+      expect(repo.mathCheckInAccuracyPercent, 95);
+    }
+    await HiveBoxes.settings.put('math_check_in_accuracy_percent', 0);
+    expect(repo.mathCheckInAccuracyPercent, 0);
+    await HiveBoxes.settings.put('math_check_in_accuracy_percent', 100);
+    expect(repo.mathCheckInAccuracyPercent, 100);
     for (final value in [double.nan, double.infinity, 0.0, 1.1, 'bad']) {
       await HiveBoxes.settings.put('tts_speed', value);
       expect(repo.ttsSpeed, 0.5);
@@ -202,5 +210,13 @@ void main() {
     await expectLater(repo.setMathBatchSize(-1), throwsArgumentError);
     await repo.setMathBatchSize(100);
     expect(repo.mathBatchSize, 100);
+    await expectLater(
+      repo.setMathCheckInAccuracyPercent(-1),
+      throwsArgumentError,
+    );
+    await expectLater(
+      repo.setMathCheckInAccuracyPercent(101),
+      throwsArgumentError,
+    );
   });
 }

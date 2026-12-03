@@ -136,6 +136,7 @@ const Map<String, String> _settingsValueType = <String, String>{
   'daily_math_goal': 'int', // 每日口算做题目标
   'daily_goal_types': 'string', // 每日目标参与类型
   'math_batch_size': 'int', // 每组题目数量
+  'math_check_in_accuracy_percent': 'int', // 口算打卡正确率门槛
   'math_difficulty': 'string', // 练习难度 easy/medium/hard
   'math_practice_mode': 'string', // 练习模式（综合或 ProblemMode.name）
   'math_operation_counts': 'string', // 普通口算次数集合，如 1,2,3

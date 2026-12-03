@@ -89,11 +89,16 @@ final todayMathCountProvider = Provider<int>((ref) {
   return sessionRepo.todayProblems + challengeRepo.todayProblems;
 });
 
+final mathCheckInAccuracyPercentProvider = Provider<int>((ref) {
+  return ref.watch(settingsRepositoryProvider).mathCheckInAccuracyPercent;
+});
+
 /// 今日是否完成过一组可满足口算打卡正确率要求的练习。
 /// 普通练习与挑战可达标；应用题和数学教材练习只计入原题量。
 final todayMathCheckInAccuracyMetProvider = Provider<bool>((ref) {
   final day = DateTime.parse(ref.watch(dayKeyProvider));
   final bounds = localDayBounds(day);
+  final minimumAccuracyPercent = ref.watch(mathCheckInAccuracyPercentProvider);
   final sessionRepo = ref.watch(mathSessionRepositoryProvider);
   final hasQualifiedSession = sessionRepo.getAll().any((session) {
     if (!session.isComplete ||
@@ -110,6 +115,7 @@ final todayMathCheckInAccuracyMetProvider = Provider<bool>((ref) {
     return MathCheckInEligibility.meetsAccuracy(
       correctCount: session.correctCount,
       totalCount: session.totalProblems,
+      minimumAccuracyPercent: minimumAccuracyPercent,
     );
   });
   if (hasQualifiedSession) return true;
@@ -123,6 +129,7 @@ final todayMathCheckInAccuracyMetProvider = Provider<bool>((ref) {
     return MathCheckInEligibility.meetsAccuracy(
       correctCount: record.correctCount,
       totalCount: record.totalAnswered,
+      minimumAccuracyPercent: minimumAccuracyPercent,
     );
   });
 });
