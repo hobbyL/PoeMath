@@ -1,0 +1,120 @@
+name: Manage companion catalog and assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Publish a candidate Release asset or roll back to an earlier generation
+        type: choice
+        required: true
+        default: publish
+        options:
+          - publish
+          - rollback
+      release_tag:
+        description: Same-repository pet-assets-* Release tag (publish only)
+        type: string
+        required: false
+      asset_name:
+        description: Exact candidate ZIP asset name in that Release
+        type: string
+        required: false
+        default: pet-assets-candidate.zip
+      rollback_generation:
+        description: Previously published generation number (rollback only)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pet-catalog-production
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: pet-assets-production
+    env:
+      ALIYUN_OSS_ENDPOINT: ${{ secrets.ALIYUN_OSS_ENDPOINT || vars.ALIYUN_OSS_ENDPOINT }}
+      ALIYUN_OSS_BUCKET: ${{ secrets.ALIYUN_OSS_BUCKET || vars.ALIYUN_OSS_BUCKET }}
+      ALIYUN_OSS_ACCESS_KEY_ID: ${{ secrets.ALIYUN_OSS_ACCESS_KEY_ID }}
+      ALIYUN_OSS_ACCESS_KEY_SECRET: ${{ secrets.ALIYUN_OSS_ACCESS_KEY_SECRET }}
+      ALIYUN_OSS_APP_UPDATE_DOWNLOAD_BASE_URL: ${{ secrets.ALIYUN_OSS_APP_UPDATE_DOWNLOAD_BASE_URL || vars.ALIYUN_OSS_APP_UPDATE_DOWNLOAD_BASE_URL }}
+      ALIYUN_OSS_PET_ASSET_PREFIX: ${{ secrets.ALIYUN_OSS_PET_ASSET_PREFIX || vars.ALIYUN_OSS_PET_ASSET_PREFIX || 'poemath/pets' }}
+      PET_CATALOG_SIGNING_KEY_HEX: ${{ secrets.PET_CATALOG_SIGNING_KEY_HEX }}
+      PET_CATALOG_PUBLIC_KEY_HEX: ${{ secrets.PET_CATALOG_PUBLIC_KEY_HEX || vars.PET_CATALOG_PUBLIC_KEY_HEX }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install publisher dependency
+        run: python3 -m pip install -r tools/pet_catalog_requirements.txt
+
+      - name: Test catalog publisher
+        run: python3 -m unittest discover -s tools/pet_catalog/tests
+
+      - name: Download exact candidate from same-repository Release
+        if: inputs.operation == 'publish'
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          ASSET_NAME: ${{ inputs.asset_name }}
+        run: |
+          set -euo pipefail
+          [[ "${RELEASE_TAG}" =~ ^pet-assets-[A-Za-z0-9._-]+$ ]] || {
+            echo "release_tag must use the pet-assets-* namespace" >&2
+            exit 1
+          }
+          [[ "${ASSET_NAME}" =~ ^[A-Za-z0-9._-]+\.zip$ ]] || {
+            echo "asset_name must be one exact ZIP file name" >&2
+            exit 1
+          }
+          gh release view "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null
+          mkdir -p "${RUNNER_TEMP}/pet-candidate"
+          gh release download "${RELEASE_TAG}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --pattern "${ASSET_NAME}" \
+            --dir "${RUNNER_TEMP}/pet-candidate"
+          test -f "${RUNNER_TEMP}/pet-candidate/${ASSET_NAME}"
+
+      - name: Validate candidate without changing active generation
+        if: inputs.operation == 'publish'
+        env:
+          ASSET_NAME: ${{ inputs.asset_name }}
+        run: python3 tools/pet_catalog.py validate "${RUNNER_TEMP}/pet-candidate/${ASSET_NAME}"
+
+      - name: Set up Go for ossutil
+        if: inputs.operation == 'publish' || inputs.operation == 'rollback'
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+
+      - name: Install ossutil
+        if: inputs.operation == 'publish' || inputs.operation == 'rollback'
+        run: |
+          go install github.com/aliyun/ossutil@v1.7.19
+          echo "$(go env GOPATH)/bin" >> "${GITHUB_PATH}"
+
+      - name: Publish new signed generation
+        if: inputs.operation == 'publish'
+        env:
+          ASSET_NAME: ${{ inputs.asset_name }}
+        run: python3 tools/pet_catalog.py publish "${RUNNER_TEMP}/pet-candidate/${ASSET_NAME}"
+
+      - name: Publish rollback generation with retained tombstones
+        if: inputs.operation == 'rollback'
+        env:
+          ROLLBACK_GENERATION: ${{ inputs.rollback_generation }}
+        run: |
+          [[ "${ROLLBACK_GENERATION}" =~ ^[1-9][0-9]*$ ]] || {
+            echo "rollback_generation must be a positive generation number" >&2
+            exit 1
+          }
+          python3 tools/pet_catalog.py rollback "${ROLLBACK_GENERATION}"

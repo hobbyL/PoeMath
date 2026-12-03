@@ -25,6 +25,9 @@ jobs:
       ALIYUN_OSS_ACCESS_KEY_SECRET: ${{ secrets.ALIYUN_OSS_ACCESS_KEY_SECRET }}
       ALIYUN_OSS_APP_UPDATE_DOWNLOAD_BASE_URL: ${{ secrets.ALIYUN_OSS_APP_UPDATE_DOWNLOAD_BASE_URL || vars.ALIYUN_OSS_APP_UPDATE_DOWNLOAD_BASE_URL }}
       ALIYUN_OSS_APP_UPDATE_OSS_PREFIX: ${{ secrets.ALIYUN_OSS_APP_UPDATE_OSS_PREFIX || vars.ALIYUN_OSS_APP_UPDATE_OSS_PREFIX || 'poemath/android/stable' }}
+      ALIYUN_OSS_PET_ASSET_PREFIX: ${{ secrets.ALIYUN_OSS_PET_ASSET_PREFIX || vars.ALIYUN_OSS_PET_ASSET_PREFIX || 'poemath/pets' }}
+      PET_ASSET_BASE_URL: ${{ vars.PET_ASSET_BASE_URL }}
+      PET_CATALOG_PUBLIC_KEY_HEX: ${{ secrets.PET_CATALOG_PUBLIC_KEY_HEX || vars.PET_CATALOG_PUBLIC_KEY_HEX }}
 
     steps:
       - uses: actions/checkout@v4
@@ -32,6 +35,10 @@ jobs:
           # release notes 需要 `git describe --tags` 定位上一个 tag，
           # 默认 fetch-depth=1 下拿不到 tag 历史。
           fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
       - name: Check Android compatibility declarations
         run: python3 tools/check_android_compatibility.py
@@ -106,6 +113,9 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Install pet artwork test dependency
+        run: python3 -m pip install -r tools/pet_assets_requirements.txt
+
       - name: Check project and release contracts
         run: |
           python3 tools/check_project_contracts.py
@@ -127,7 +137,14 @@ jobs:
         timeout-minutes: 30
         run: flutter test
 
-      - name: Build release APK
+      - name: Verify pet animation source
+        # The immutable resource directory must be published before this release.
+        # Static previews still work when no OSS download base is configured.
+        # No animal PNG source atlases are included in the APK.
+        run: |
+          python3 tools/resolve_pet_asset_url.py
+
+      - name: Build release APK with pet source
         timeout-minutes: 20
         run: |
           flutter build apk --release \
@@ -136,7 +153,9 @@ jobs:
             --build-number=${{ steps.version.outputs.version_code }} \
             --obfuscate \
             --split-debug-info=build/symbols \
-            --dart-define=UPDATE_CHECK_URL="${UPDATE_CHECK_URL:-}"
+            --dart-define=UPDATE_CHECK_URL="${UPDATE_CHECK_URL:-}" \
+            --dart-define=PET_ASSET_BASE_URL="${PET_ASSET_BASE_URL:-}" \
+            --dart-define=PET_CATALOG_PUBLIC_KEY="${PET_CATALOG_PUBLIC_KEY_HEX:-}"
 
       # 混淆符号表必须归档：release 堆栈经 --obfuscate 后只剩 a.b.c，
       # 没有对应 tag 的 symbols 产物就无法还原本地诊断缓冲里的堆栈
