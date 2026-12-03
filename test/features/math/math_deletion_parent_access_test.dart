@@ -29,39 +29,39 @@ enum _Deletion {
   final String title;
 
   Finder get entry => switch (this) {
-        problem => find.byTooltip('删除此题').first,
-        batch => find.byTooltip('删除该批次'),
-        all => find.widgetWithText(OutlinedButton, '清空'),
-        mistake => find.widgetWithText(TextButton, '删除'),
-      };
+    problem => find.byTooltip('删除此题').first,
+    batch => find.byTooltip('删除该批次'),
+    all => find.widgetWithText(OutlinedButton, '清空'),
+    mistake => find.widgetWithText(TextButton, '删除'),
+  };
 
   Finder get confirmation => find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.text(this == all ? '清空' : '删除'),
-      );
+    of: find.byType(AlertDialog),
+    matching: find.text(this == all ? '清空' : '删除'),
+  );
 }
 
 class _MemoryProblems extends LlmProblemRepository {
   _MemoryProblems()
-      : items = [
-          for (final id in ['p1', 'p2'])
-            LlmProblem(
-              id: id,
-              profileId: 'default',
-              questionText: '小明有12个苹果，又买4个，一共有几个？',
-              unit: '个',
-              operands: const [12, 4],
-              operators: const ['+'],
-              answer: 16,
-              explanation: '',
-              batchId: 'batch',
-              createdAt: DateTime(2026, 10, 1),
-              grade: 2,
-              semester: '上',
-              topic: 'addition',
-              difficulty: 1,
-            ),
-        ];
+    : items = [
+        for (final id in ['p1', 'p2'])
+          LlmProblem(
+            id: id,
+            profileId: 'default',
+            questionText: '小明有12个苹果，又买4个，一共有几个？',
+            unit: '个',
+            operands: const [12, 4],
+            operators: const ['+'],
+            answer: 16,
+            explanation: '',
+            batchId: 'batch',
+            createdAt: DateTime(2026, 10, 1),
+            grade: 2,
+            semester: '上',
+            topic: 'addition',
+            difficulty: 1,
+          ),
+      ];
 
   final List<LlmProblem> items;
   bool failDelete = false;
@@ -223,6 +223,21 @@ void main() {
     expect(mistakes.items, hasLength(1));
   }
 
+  void expectDeleted(_Deletion deletion) {
+    expect(
+      problems.items,
+      hasLength(switch (deletion) {
+        _Deletion.problem => 1,
+        _Deletion.mistake => 2,
+        _ => 0,
+      }),
+    );
+    expect(mistakes.items, hasLength(deletion == _Deletion.mistake ? 0 : 1));
+    if (deletion == _Deletion.mistake) {
+      expect(find.text('测试首页'), findsOneWidget);
+    }
+  }
+
   for (final deletion in _Deletion.values) {
     testWidgets('${deletion.label}有效授权时确认删除，直接复用解锁窗口', (tester) async {
       await tester.runAsync(unlockParentForTesting);
@@ -232,20 +247,7 @@ void main() {
       expect(find.text(deletion.title), findsOneWidget);
       await tester.tap(deletion.confirmation);
       await _drainFrames(tester);
-      expect(
-        problems.items,
-        hasLength(
-          switch (deletion) {
-            _Deletion.problem => 1,
-            _Deletion.mistake => 2,
-            _ => 0,
-          },
-        ),
-      );
-      expect(mistakes.items, hasLength(deletion == _Deletion.mistake ? 0 : 1));
-      if (deletion == _Deletion.mistake) {
-        expect(find.text('测试首页'), findsOneWidget);
-      }
+      expectDeleted(deletion);
       expect(tester.takeException(), isNull);
     });
 
@@ -280,7 +282,23 @@ void main() {
       expect(access.isUnlocked, isFalse);
     });
 
-    for (final invalidate in ['锁定', '后台', '切换档案']) {
+    testWidgets('${deletion.label}短暂切到后台后仍可复用解锁窗口确认删除', (tester) async {
+      await tester.runAsync(unlockParentForTesting);
+      await mount(tester, deletion);
+      await open(tester, deletion);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      expect(access.isUnlocked, isTrue);
+      expectUnchanged();
+      await tester.tap(deletion.confirmation);
+      await _drainFrames(tester);
+      expectDeleted(deletion);
+      expect(find.text('家长解锁'), findsNothing);
+      expect(find.text('家长验证已失效，删除已停止，请重新验证'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final invalidate in ['锁定', '切换档案']) {
       testWidgets('${deletion.label}确认期间$invalidate 后不删除', (tester) async {
         await tester.runAsync(unlockParentForTesting);
         await mount(tester, deletion);
@@ -289,9 +307,6 @@ void main() {
         switch (invalidate) {
           case '锁定':
             access.lock();
-          case '后台':
-            binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-            binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
           case '切换档案':
             ProfileScope.switchTo('other');
         }
@@ -348,8 +363,9 @@ void main() {
       final button = tester.widget<ButtonStyleButton>(
         find.ancestor(
           of: deletion.confirmation,
-          matching:
-              find.byWidgetPredicate((widget) => widget is ButtonStyleButton),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is ButtonStyleButton,
+          ),
         ),
       );
       button.onPressed!();
