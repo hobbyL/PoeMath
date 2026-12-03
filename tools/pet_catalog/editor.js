@@ -6,7 +6,7 @@
   const clone = (value) => JSON.parse(JSON.stringify(value));
   const state = {
     catalog: null, baseline: null, protectedCatalog: null, started: false,
-    isInitial: true, sourceName: '', savedFingerprint: '', step: 'start', category: 'species',
+    isInitial: true, savedFingerprint: '', step: 'start', category: 'species',
     manifest: null, manifestBytes: null, assetFiles: new Map(), assetName: '', assetReadError: '',
     workbenchBuildKey: null,
     ready: false, busy: false, loading: false, artifact: null, editingId: null,
@@ -84,7 +84,7 @@
       else button.removeAttribute('aria-current');
     });
     if (step === 'publish') updateReadiness();
-    if (focus) byId(`${step}-title`).focus({ preventScroll: true });
+    if (focus) byId(`step-${step}`).focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
@@ -106,7 +106,6 @@
     byId('review-title').textContent = title;
     byId('change-list').replaceChildren(...changes.map((change) => element('li', '', `${change.name}（${change.id}）：${change.fields.join('；')}`)));
     if (!changes.length) byId('change-list').append(element('li', '', `${state.catalog.species.length} 个伙伴，${state.catalog.skins.length} 款皮肤。${state.isInitial ? '将使用当前目录进行首次发布。' : '如仅更换素材，可以继续生成资源包。'}`));
-    byId('session-label').textContent = state.started ? `${state.isInitial ? '首次发布' : '更新已有目录'} · 所有修改待发布` : '尚未开始 · 不会自动发布';
   }
 
   function changed() {
@@ -285,13 +284,12 @@
     return { value: core.parseJson(new TextDecoder('utf-8', { fatal: true }).decode(bytes), label), raw };
   }
 
-  function applyCatalog(catalog, sourceName, isInitial = false) {
+  function applyCatalog(catalog, isInitial = false) {
     core.validateCatalog(catalog);
     state.catalog = catalog;
     state.baseline = clone(catalog);
     state.protectedCatalog = clone(catalog);
     state.savedFingerprint = canonicalJson(catalog);
-    state.sourceName = sourceName;
     state.isInitial = isInitial;
     state.started = true;
     state.category = 'species';
@@ -302,7 +300,6 @@
     state.assetName = '';
     state.assetReadError = '';
     byId('product-search').value = '';
-    byId('catalog-source-name').textContent = `当前目录：${sourceName} · ${catalog.species.length} 个伙伴，${catalog.skins.length} 款皮肤`;
     byId('resume-edit').hidden = false;
     document.querySelectorAll('[data-step]').forEach((button) => { button.disabled = false; });
     status('edit-status', '');
@@ -340,14 +337,14 @@
       if (operation === 'catalog') {
         const file = input.files[0];
         const { value } = await readJson(file, 'catalog.json', 1_000_000);
-        applyCatalog(value, file.name);
+        applyCatalog(value);
       } else {
         const indexed = core.indexAssetFolder(input.files);
         if (operation === 'previous') {
           const file = indexed.files.get('catalog.json');
           if (!file) throw new Error('这里需要上一版 ZIP 解压后的文件夹，根目录应有 catalog.json。首次发布请使用初始目录；单独的编辑稿请用“导入之前保存的编辑稿”。');
           const { value } = await readJson(file, 'catalog.json', 1_000_000);
-          applyCatalog(value, `${indexed.name}/catalog.json`);
+          applyCatalog(value);
         }
         await applyAssets(indexed);
       }
@@ -559,7 +556,7 @@
   // File selections are always explicit; the bootstrap is the only embedded data.
   byId('start-first').addEventListener('click', () => replaceSession(() => {
     if (!bootstrap) return;
-    applyCatalog(clone(bootstrap), '首次发布模板（bootstrap.json）', true);
+    applyCatalog(clone(bootstrap), true);
     goTo('edit');
   }));
   byId('import-previous').addEventListener('click', () => replaceSession(() => byId('previous-folder').click()));

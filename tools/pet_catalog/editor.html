@@ -3,23 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>小伙伴管理 · 韵算</title>
+  <title>韵算 · 资源工作台</title>
   <link rel="stylesheet" href="editor.css">
 </head>
 <body>
   <main class="app-shell" id="workspace">
     <header>
-      <div class="brand"><div class="brand-name"><span class="brand-mark" aria-hidden="true">韵</span><span>韵算 · 资源工作台</span></div><span class="local-label">文件仅在本机处理</span></div>
-      <div class="page-heading"><div><h1>小伙伴管理</h1><p>管理目录与发布资源。</p></div><div id="session-label" class="session-label">尚未开始 · 不会自动发布</div></div>
+      <div class="brand"><h1 class="brand-name"><span class="brand-mark" aria-hidden="true">韵</span><span>韵算 · 资源工作台</span></h1></div>
     </header>
     <nav class="stepper" aria-label="管理流程">
-      <button type="button" data-step="start" aria-current="step"><span class="step-index">1</span><span>准备内容</span></button>
-      <button type="button" data-step="edit" disabled><span class="step-index">2</span><span>管理伙伴和皮肤</span></button>
-      <button type="button" data-step="publish" disabled><span class="step-index">3</span><span>打包与发布</span></button>
+      <button id="step-start" type="button" data-step="start" aria-current="step"><span class="step-index">1</span><span>准备内容</span></button>
+      <button id="step-edit" type="button" data-step="edit" disabled><span class="step-index">2</span><span>管理伙伴和皮肤</span></button>
+      <button id="step-publish" type="button" data-step="publish" disabled><span class="step-index">3</span><span>打包与发布</span></button>
     </nav>
 
-    <section id="stage-start" class="stage" aria-labelledby="start-title">
-      <div class="stage-heading"><h2 id="start-title" tabindex="-1">选择操作</h2></div>
+    <section id="stage-start" class="stage" aria-labelledby="step-start">
       <div class="start-options">
         <article class="start-option"><h3>首次发布</h3><p>从初始目录开始。</p><small id="bootstrap-summary" class="hint">正在载入初始目录…</small><button id="start-first" class="button primary" type="button">使用初始目录</button></article>
         <article class="start-option"><h3>更新已有内容</h3><p>从已发布目录继续。</p><button id="import-previous" class="button secondary" type="button">选择上一版资源文件夹</button></article>
@@ -29,9 +27,7 @@
       <details class="help"><summary>发布规则</summary><p>下架会关闭新领取和购买；已拥有权益继续保留。</p></details>
     </section>
 
-    <section id="stage-edit" class="stage" aria-labelledby="edit-title" hidden>
-      <div class="stage-heading edit-heading"><div><h2 id="edit-title" tabindex="-1">管理伙伴和皮肤</h2><p>修改完成后，再生成发布包。</p></div><button class="button secondary" type="button" data-download-catalog>保存编辑稿</button></div>
-      <p id="catalog-source-name" class="hint"></p>
+    <section id="stage-edit" class="stage" aria-labelledby="step-edit" hidden>
       <div class="toolbar"><div class="category-tabs" role="group" aria-label="商品类型"><button type="button" data-category="species" aria-pressed="true">伙伴</button><button type="button" data-category="skins" aria-pressed="false">皮肤</button></div><input id="product-search" class="search" type="search" aria-label="搜索名称或 ID" placeholder="搜索名称或 ID"><button id="show-add" class="button primary" type="button">添加伙伴</button></div>
       <form id="product-form" class="form-area" hidden>
         <h3 id="form-title">添加伙伴</h3><p id="form-description">新增项目默认不上架。</p>
@@ -45,8 +41,7 @@
       <footer class="stage-footer"><span id="change-count" class="hint">本次尚未修改</span><div class="actions"><button class="button secondary" type="button" data-go="start">返回准备内容</button><button class="button primary" type="button" data-go="publish">下一步：打包与发布</button></div></footer>
     </section>
 
-    <section id="stage-publish" class="stage" aria-labelledby="publish-title" hidden>
-      <div class="stage-heading"><h2 id="publish-title" tabindex="-1">发布本次更新</h2><p>完成素材审核和打包后，上传 Release 并运行工作流。</p></div>
+    <section id="stage-publish" class="stage" aria-labelledby="step-publish" hidden>
       <details id="change-review" class="review"><summary id="review-title">本次更新</summary><ul id="change-list" class="change-list"></ul></details>
       <section class="workbench-panel" aria-labelledby="workbench-title">
         <div class="workbench-heading"><div class="workbench-title"><span class="publish-index">1</span><div><h3 id="workbench-title">构建与审核素材</h3></div></div><button id="workbench-refresh" class="button secondary" type="button">刷新素材状态</button></div>
@@ -80,7 +75,7 @@
     <input id="previous-folder" type="file" webkitdirectory directory multiple hidden aria-label="导入上一版资源文件夹">
     <input id="asset-folder" type="file" webkitdirectory directory multiple hidden aria-label="选择上一版资源文件夹">
   </main>
-  <dialog id="replace-dialog" aria-labelledby="replace-title"><h2 id="replace-title">替换本次编辑内容？</h2><p>还有未保存的修改。返回编辑页保存编辑稿，或放弃这些修改并继续导入。</p><div class="form-actions"><button id="keep-edits" class="button secondary" type="button">保留修改</button><button id="replace-edits" class="button primary" type="button">放弃修改并继续</button></div></dialog>
+  <dialog id="replace-dialog" aria-labelledby="replace-title"><h2 id="replace-title">替换本次编辑内容？</h2><p>还有未保存的修改。请先到“打包与发布”保存编辑稿，或放弃这些修改并继续导入。</p><div class="form-actions"><button id="keep-edits" class="button secondary" type="button">保留修改</button><button id="replace-edits" class="button primary" type="button">放弃修改并继续</button></div></dialog>
   <script type="application/json" id="bootstrap-catalog">
 {"schemaVersion":1,"generation":0,"minimumClientCapability":1,"species":[{"id":"mouse","displayName":"小鼠","priceInStars":100,"isListed":true,"movementStyle":"ground","actionLabels":{"greet":"打招呼","affection":"摸摸它","move":"轻快跑一跑","sit":"坐起来歇歇","lieDown":"躺下来休息","yawn":"打个哈欠","sleep":"睡一会儿","expression":"看看表情","jump":"短跃一下","roll":"侧躺放松","turn":"转个身","celebrate":"开心回应"}},{"id":"ox","displayName":"小牛","priceInStars":100,"isListed":true,"movementStyle":"ground","actionLabels":{"greet":"打招呼","affection":"摸摸它","move":"慢步走一走","lieDown":"躺下来休息","yawn":"打个哈欠","sleep":"睡一会儿","expression":"看看表情","jump":"蹬蹄蹦一下","roll":"卧下放松","turn":"转个身","celebrate":"轻甩尾回应"}},{"id":"tiger","displayName":"小虎","priceInStars":100,"isListed":true,"movementStyle":"ground","actionLabels":{"greet":"打招呼","affection":"摸摸它","move":"走一走","sit":"蹲伏歇歇","lieDown":"躺下来休息","yawn":"打个哈欠","sleep":"睡一会儿","expression":"看看表情","jump":"跃起扑玩","roll":"打个滚","turn":"转个身","celebrate":"开心庆祝"}},{"id":"rabbit","displayName":"小兔","priceInStars":100,"isListed":true,"movementStyle":"ground","actionLabels":{"greet":"打招呼","affection":"摸摸它","move":"蹦跳一小段","sit":"坐着歇歇","lieDown":"躺下来休息","yawn":"打个哈欠","sleep":"睡一会儿","expression":"看看表情","jump":"蹬腿跃起","roll":"侧躺放松","turn":"转个身","celebrate":"竖耳回应"}},{"id":"dragon","displayName":"中国龙","priceInStars":100,"isListed":true,"movementStyle":"flight","actionLabels":{"greet":"点头招呼","affection":"摸摸它","move":"腾云飞一圈","sit":"收起四足歇歇","lieDown":"躺下来休息","yawn":"打个哈欠","sleep":"睡一会儿","expression":"看看表情","jump":"腾云跃起","roll":"盘身打滚","turn":"云中盘旋","celebrate":"喜悦摆尾"}},{"id":"snake","displayName":"小蛇","priceInStars":100,"isListed":true,"movementStyle":"slither","actionLabels":{"greet":"抬头回应","affection":"摸摸它","move":"游一游","sit":"盘成一圈","lieDown":"盘卧休息","yawn":"吐信探嗅","sleep":"睡一会儿","expression":"看看表情","roll":"绕个圈","turn":"探身回望","celebrate":"抬头回应"}},{"id":"horse","displayName":"小马","priceInStars":100,"isListed":true,"movementStyle":"ground","actionLabels":{"greet":"打招呼","affection":"摸摸它","move":"小跑一段","sit":"松松后蹄","lieDown":"躺下来休息","yawn":"打个哈欠","sleep":"睡一会儿","expression":"看看表情","jump":"轻跃一步","roll":"卧下放松","turn":"转身甩甩鬃尾","celebrate":"扬头甩尾"}},{"id":"sheep","displayName":"小羊","priceInStars":100,"isListed":true,"movementStyle":"ground","actionLabels":{"greet":"打招呼","affection":"摸摸它","move":"慢步走一走","lieDown":"躺下来休息","yawn":"打个哈欠","sleep":"睡一会儿","expression":"看看表情","jump":"蹦跳一步","roll":"卧下放松","turn":"转个身","celebrate":"抬头轻嚼"}},{"id":"monkey","displayName":"小猴","priceInStars":100,"isListed":true,"movementStyle":"ground","actionLabels":{"greet":"打招呼","affection":"摸摸它","move":"走近探一探","sit":"坐下看看手","lieDown":"躺下来休息","yawn":"打个哈欠","sleep":"睡一会儿","expression":"看看表情","jump":"纵身跃起","roll":"蹲下伸展","turn":"转个身","celebrate":"坐起回应"}},{"id":"rooster","displayName":"小鸡","priceInStars":100,"isListed":true,"movementStyle":"shortFlight","actionLabels":{"greet":"挥翅招呼","affection":"摸摸它","move":"啄步再短飞","sit":"单脚歇一歇","lieDown":"收翼伏卧","yawn":"梳理羽毛","sleep":"睡一会儿","expression":"看看表情","jump":"短跃展翼","roll":"伏地抖羽","turn":"转个身","celebrate":"抬胸展尾"}},{"id":"dog","displayName":"小狗","priceInStars":100,"isListed":true,"movementStyle":"ground","actionLabels":{"greet":"打招呼","affection":"摸摸它","move":"欢快跑一跑","sit":"伸个懒腰","lieDown":"躺下来休息","yawn":"打个哈欠","sleep":"睡一会儿","expression":"看看表情","jump":"玩耍跃起","roll":"打个滚","turn":"转个身","celebrate":"摇尾回应"}},{"id":"pig","displayName":"小猪","priceInStars":100,"isListed":true,"movementStyle":"ground","actionLabels":{"greet":"打招呼","affection":"摸摸它","move":"嗅闻着走一走","lieDown":"躺下来休息","yawn":"打个哈欠","sleep":"睡一会儿","expression":"看看表情","jump":"小猪蹦一下","roll":"侧躺放松","turn":"转个身","celebrate":"轻甩尾回应"}},{"id":"cat","displayName":"小猫","priceInStars":100,"isListed":true,"movementStyle":"ground","actionLabels":{"greet":"打招呼","affection":"摸摸它","move":"轻步走一走","sit":"坐下理理毛","lieDown":"躺下来休息","yawn":"打个哈欠","sleep":"睡一会儿","expression":"看看表情","jump":"轻轻扑跃","roll":"打个滚","turn":"转个身","celebrate":"慢眨眼回应"}},{"id":"fox","displayName":"小狐狸","priceInStars":100,"isListed":true,"movementStyle":"ground","actionLabels":{"greet":"打招呼","affection":"摸摸它","move":"嗅探着跑一跑","sit":"坐着梳梳毛","lieDown":"躺下来休息","yawn":"打个哈欠","sleep":"睡一会儿","expression":"看看表情","jump":"轻巧跃起","roll":"低头伸展","turn":"转个身","celebrate":"竖耳回应"}},{"id":"lion","displayName":"小狮子","priceInStars":100,"isListed":true,"movementStyle":"ground","actionLabels":{"greet":"打招呼","affection":"摸摸它","move":"稳步巡行","sit":"坐下理理毛","lieDown":"躺下来休息","yawn":"打个哈欠","sleep":"睡一会儿","expression":"看看表情","jump":"伏低扑跃","roll":"翻身放松","turn":"转个身","celebrate":"扬头放松"}},{"id":"phoenix","displayName":"凤凰","priceInStars":100,"isListed":true,"movementStyle":"flight","actionLabels":{"greet":"挥翅招呼","affection":"摸摸它","move":"展翼飞一圈","sit":"单脚收羽歇歇","lieDown":"收翼伏卧","yawn":"舒展翎羽","sleep":"睡一会儿","expression":"看看表情","jump":"跃起展翼","roll":"伏地理羽","turn":"展翼转向","celebrate":"展尾开屏"}}],"skins":[{"id":"adventure","displayName":"冒险伙伴","priceInStars":0,"isListed":true},{"id":"playful","displayName":"活泼卡通","priceInStars":100,"isListed":true},{"id":"mythic","displayName":"国风灵兽","priceInStars":100,"isListed":true}]}
   </script>
