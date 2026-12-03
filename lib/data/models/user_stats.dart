@@ -60,6 +60,13 @@ class UserStats extends HiveObject {
   @HiveField(11, defaultValue: <String>[])
   List<String> appliedActivityIds;
 
+  /// Versioned pet collection, purchases and reward receipts as strict JSON.
+  /// Empty means no pet data has been created. Kept in this profile-scoped
+  /// record so pet progress, star spending and existing cumulative stars can
+  /// be persisted atomically with one Hive write.
+  @HiveField(12, defaultValue: '')
+  String petCollectionJson;
+
   UserStats({
     required this.profileId,
     this.totalStars = 0,
@@ -73,8 +80,9 @@ class UserStats extends HiveObject {
     this.mathBestStreak = 0,
     DateTime? createdAt,
     List<String> appliedActivityIds = const [],
-  })  : createdAt = createdAt ?? DateTime.now(),
-        appliedActivityIds = List.of(appliedActivityIds);
+    this.petCollectionJson = '',
+  }) : createdAt = createdAt ?? DateTime.now(),
+       appliedActivityIds = List.of(appliedActivityIds);
 
   /// 等级名称映射
   static const List<String> levelNames = [
@@ -94,17 +102,18 @@ class UserStats extends HiveObject {
       mathTotalProblems > 0 ? mathTotalCorrect / mathTotalProblems : 0.0;
 
   UserStats copy() => UserStats(
-        profileId: profileId,
-        totalStars: totalStars,
-        currentStreak: currentStreak,
-        longestStreak: longestStreak,
-        poemsLearned: poemsLearned,
-        poemsMastered: poemsMastered,
-        mathTotalProblems: mathTotalProblems,
-        mathTotalCorrect: mathTotalCorrect,
-        level: level,
-        mathBestStreak: mathBestStreak,
-        createdAt: createdAt,
-        appliedActivityIds: List.of(appliedActivityIds),
-      );
+    profileId: profileId,
+    totalStars: totalStars,
+    currentStreak: currentStreak,
+    longestStreak: longestStreak,
+    poemsLearned: poemsLearned,
+    poemsMastered: poemsMastered,
+    mathTotalProblems: mathTotalProblems,
+    mathTotalCorrect: mathTotalCorrect,
+    level: level,
+    mathBestStreak: mathBestStreak,
+    createdAt: createdAt,
+    appliedActivityIds: List.of(appliedActivityIds),
+    petCollectionJson: petCollectionJson,
+  );
 }

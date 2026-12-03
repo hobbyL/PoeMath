@@ -44,6 +44,8 @@ dependencies:
   # 网络请求 + 校验（应用内更新）
   http: ^1.2.2
   crypto: ^3.0.6
+  # Version already present in the lockfile; bounded pet ZIP installation.
+  archive: 4.0.9
 
   file_picker: ^11.0.2
   image_picker: 1.2.4
@@ -96,4 +98,6 @@ flutter:
     - assets/images/
     - assets/sounds/
     - assets/legal/
+    - assets/pets/
+    - assets/pets/previews/
     - assets/textbooks/covers/

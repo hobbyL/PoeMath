@@ -28,15 +28,17 @@ class UserStatsAdapter extends TypeAdapter<UserStats> {
       level: fields[8] as int,
       mathBestStreak: fields[10] == null ? 0 : fields[10] as int,
       createdAt: fields[9] as DateTime?,
-      appliedActivityIds:
-          fields[11] == null ? [] : (fields[11] as List).cast<String>(),
+      appliedActivityIds: fields[11] == null
+          ? []
+          : (fields[11] as List).cast<String>(),
+      petCollectionJson: fields[12] == null ? '' : fields[12] as String,
     );
   }
 
   @override
   void write(BinaryWriter writer, UserStats obj) {
     writer
-      ..writeByte(12)
+      ..writeByte(13)
       ..writeByte(0)
       ..write(obj.profileId)
       ..writeByte(1)
@@ -60,7 +62,9 @@ class UserStatsAdapter extends TypeAdapter<UserStats> {
       ..writeByte(10)
       ..write(obj.mathBestStreak)
       ..writeByte(11)
-      ..write(obj.appliedActivityIds);
+      ..write(obj.appliedActivityIds)
+      ..writeByte(12)
+      ..write(obj.petCollectionJson);
   }
 
   @override

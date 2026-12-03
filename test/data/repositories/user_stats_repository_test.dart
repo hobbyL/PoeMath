@@ -266,8 +266,7 @@ void main() {
       Hive.registerAdapter(UserStatsAdapter(), override: true);
     }
 
-    test('缺 fields[10] 的旧版记录读取不抛异常且 mathBestStreak 回落为 0',
-        () async {
+    test('缺 fields[10] 的旧版记录读取不抛异常且 mathBestStreak 回落为 0', () async {
       await writeLegacyRecord(
         UserStats(
           profileId: 'default',
@@ -291,6 +290,7 @@ void main() {
       expect(stats, isNotNull);
       expect(stats!.profileId, 'default');
       expect(stats.mathBestStreak, 0, reason: '缺字段必须回落 defaultValue 0');
+      expect(stats.petCollectionJson, '', reason: '旧记录宠物状态字段回落为空');
       expect(stats.mathTotalProblems, 100);
       expect(stats.mathTotalCorrect, 90);
       expect(stats.level, 2);
@@ -310,6 +310,20 @@ void main() {
       final box = await Hive.openBox<UserStats>(compatBoxName);
       addTearDown(box.close);
       expect(box.get('modern')!.mathBestStreak, 7);
+    });
+
+    test('新记录的宠物 JSON 字段关库重开后仍可读取', () async {
+      await Hive.deleteBoxFromDisk(compatBoxName);
+      final repoBox = await Hive.openBox<UserStats>(compatBoxName);
+      await repoBox.put(
+        'modern',
+        UserStats(profileId: 'default', petCollectionJson: '{"version":1}'),
+      );
+      await repoBox.close();
+
+      final box = await Hive.openBox<UserStats>(compatBoxName);
+      addTearDown(box.close);
+      expect(box.get('modern')!.petCollectionJson, '{"version":1}');
     });
   });
 }
