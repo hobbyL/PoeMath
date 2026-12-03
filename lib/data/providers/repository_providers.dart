@@ -86,13 +86,15 @@ final mathSessionRepositoryProvider = Provider<MathSessionRepository>((ref) {
   return MathSessionRepository();
 });
 
-final challengeRecordRepositoryProvider =
-    Provider<ChallengeRecordRepository>((ref) {
+final challengeRecordRepositoryProvider = Provider<ChallengeRecordRepository>((
+  ref,
+) {
   return ChallengeRecordRepository();
 });
 
-final formulaFavoriteRepositoryProvider =
-    Provider<FormulaFavoriteRepository>((ref) {
+final formulaFavoriteRepositoryProvider = Provider<FormulaFavoriteRepository>((
+  ref,
+) {
   return FormulaFavoriteRepository();
 });
 
@@ -108,10 +110,11 @@ final userStatsRepositoryProvider = Provider<UserStatsRepository>((ref) {
   return UserStatsRepository();
 });
 
-final learningActivityRepositoryProvider =
-    Provider<LearningActivityRepository>((ref) {
-  return LearningActivityRepository();
-});
+final learningActivityRepositoryProvider = Provider<LearningActivityRepository>(
+  (ref) {
+    return LearningActivityRepository();
+  },
+);
 
 /// 应用题题库仓储。
 ///
@@ -168,9 +171,7 @@ final hapticServiceProvider = Provider<HapticService>((ref) {
 });
 
 final backupServiceProvider = Provider<BackupService>((ref) {
-  return BackupService(
-    secureStore: ref.watch(secureCredentialStoreProvider),
-  );
+  return BackupService(secureStore: ref.watch(secureCredentialStoreProvider));
 });
 
 final secureCredentialStoreProvider = Provider<SecureCredentialStore>((ref) {

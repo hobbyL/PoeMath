@@ -15,10 +15,11 @@ import 'package:poemath/core/services/speech/speech_recognition_models.dart';
 /// 密钥格式：`webdav_{configId}_username` / `webdav_{configId}_password`。
 class SecureCredentialStore {
   SecureCredentialStore({FlutterSecureStorage? storage})
-      : _storage = storage ??
-            const FlutterSecureStorage(
-              aOptions: AndroidOptions(encryptedSharedPreferences: true),
-            );
+    : _storage =
+          storage ??
+          const FlutterSecureStorage(
+            aOptions: AndroidOptions(encryptedSharedPreferences: true),
+          );
 
   final FlutterSecureStorage _storage;
 
@@ -30,14 +31,8 @@ class SecureCredentialStore {
     required String username,
     required String password,
   }) async {
-    await _storage.write(
-      key: _usernameKey(configId),
-      value: username,
-    );
-    await _storage.write(
-      key: _passwordKey(configId),
-      value: password,
-    );
+    await _storage.write(key: _usernameKey(configId), value: username);
+    await _storage.write(key: _passwordKey(configId), value: password);
   }
 
   /// 读取 WebDAV 凭据，返回 (username, password)。
@@ -62,10 +57,7 @@ class SecureCredentialStore {
   Future<void> saveTencentAsrCredentials(
     TencentAsrCredentials credentials,
   ) async {
-    await _storage.write(
-      key: _tencentSecretIdKey,
-      value: credentials.secretId,
-    );
+    await _storage.write(key: _tencentSecretIdKey, value: credentials.secretId);
     await _storage.write(
       key: _tencentSecretKeyKey,
       value: credentials.secretKey,
@@ -169,18 +161,18 @@ class SecureCredentialStore {
 
   Future<String?> readImageGenerationApiKeyFor(String id) =>
       id == legacyImageGenerationProviderId
-          ? readImageGenerationApiKey()
-          : _storage.read(key: 'image_generation_api_key_$id');
+      ? readImageGenerationApiKey()
+      : _storage.read(key: 'image_generation_api_key_$id');
 
   Future<void> saveImageGenerationApiKeyFor(String id, String apiKey) =>
       id == legacyImageGenerationProviderId
-          ? saveImageGenerationApiKey(apiKey)
-          : _storage.write(key: 'image_generation_api_key_$id', value: apiKey);
+      ? saveImageGenerationApiKey(apiKey)
+      : _storage.write(key: 'image_generation_api_key_$id', value: apiKey);
 
   Future<void> deleteImageGenerationApiKeyFor(String id) =>
       id == legacyImageGenerationProviderId
-          ? deleteImageGenerationApiKey()
-          : _storage.delete(key: 'image_generation_api_key_$id');
+      ? deleteImageGenerationApiKey()
+      : _storage.delete(key: 'image_generation_api_key_$id');
 
   // ============ 备份加密口令 ============
 
@@ -200,15 +192,16 @@ class SecureCredentialStore {
   }
 
   /// 家长验证记录：仅盐、摘要与失败次数，禁止保存 PIN 或恢复码原文。
-  static const _parentIosOptions =
-      IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device);
+  static const _parentIosOptions = IOSOptions(
+    accessibility: KeychainAccessibility.first_unlock_this_device,
+  );
   Future<String?> readParentProtection() =>
       _storage.read(key: 'parent_protection', iOptions: _parentIosOptions);
   Future<void> saveParentProtection(String record) => _storage.write(
-        key: 'parent_protection',
-        value: record,
-        iOptions: _parentIosOptions,
-      );
+    key: 'parent_protection',
+    value: record,
+    iOptions: _parentIosOptions,
+  );
   Future<void> deleteParentProtection() =>
       _storage.delete(key: 'parent_protection', iOptions: _parentIosOptions);
 
@@ -230,8 +223,7 @@ class SecureCredentialStore {
     String key,
     String value, {
     IOSOptions? iOptions,
-  }) =>
-      _storage.write(key: key, value: value, iOptions: iOptions);
+  }) => _storage.write(key: key, value: value, iOptions: iOptions);
 
   /// 按 key 删除。
   Future<void> deleteRawSecret(String key, {IOSOptions? iOptions}) =>

@@ -194,10 +194,7 @@ Future<Map<String, String>> decryptCredentials(
   if (skipped.isNotEmpty) {
     // 只记键名，绝不记值 —— 这里每个 value 都是凭据明文。
     // 开发期加键漏改 kBackupCredentialKeys 时，这条日志是唯一线索。
-    AppLogger.w(
-      '备份凭据节含本版本不识别的键，已跳过：${skipped.join(", ")}',
-      tag: 'Backup',
-    );
+    AppLogger.w('备份凭据节含本版本不识别的键，已跳过：${skipped.join(", ")}', tag: 'Backup');
   }
   if (result.isEmpty) {
     if (skipped.isNotEmpty) {

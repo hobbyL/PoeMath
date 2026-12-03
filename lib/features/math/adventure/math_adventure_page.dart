@@ -373,7 +373,7 @@ class _MathAdventurePageState extends ConsumerState<MathAdventurePage> {
                             padding: EdgeInsets.only(top: _navigationExtent),
                             child: Column(
                               children: [
-                                ?collection,
+                                if (collection != null) collection,
                                 const AppEmptyState(
                                   icon: Icons.explore_outlined,
                                   title: '这片小路正在准备',

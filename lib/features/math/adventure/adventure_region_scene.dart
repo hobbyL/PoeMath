@@ -91,7 +91,7 @@ class AdventureRegionScene extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SizedBox(height: topInset + SpacingTokens.md),
-                ?leading,
+                if (leading case final leadingWidget?) leadingWidget,
                 for (final (index, skill) in skills.indexed)
                   _Waypoint(
                     key: anchorFor(skill),

@@ -173,17 +173,20 @@ void main() {
         Operator.divide => throw StateError('竖式挑战不应生成除法'),
       };
       final fields = VerticalAttempt.fieldsFor(problem);
-      final wrongAnswer = (correctAnswer == 44 ? 45 : 44)
-          .toString()
-          .padLeft(fields.length, '0');
+      final wrongAnswer = (correctAnswer == 44 ? 45 : 44).toString().padLeft(
+        fields.length,
+        '0',
+      );
       expect(find.byKey(const ValueKey('vertical_regroup')), findsNothing);
       for (var i = 0; i < fields.length; i++) {
         await tester.tap(find.byKey(ValueKey('vertical_${fields[i].$1}')));
         await tester.pump();
-        await tester.tap(find.descendant(
-          of: find.byType(NumberKeypad),
-          matching: find.text(wrongAnswer[i]),
-        ),);
+        await tester.tap(
+          find.descendant(
+            of: find.byType(NumberKeypad),
+            matching: find.text(wrongAnswer[i]),
+          ),
+        );
         await tester.pump();
       }
       await tester.runAsync(() async {
@@ -279,8 +282,9 @@ void main() {
     });
 
     testWidgets('换题前重复提交同一答案只计一次分，换题后可以继续作答', (tester) async {
-      await tester
-          .runAsync(() => HiveBoxes.settings.put('math_difficulty', 'easy'));
+      await tester.runAsync(
+        () => HiveBoxes.settings.put('math_difficulty', 'easy'),
+      );
       await _pumpPage(tester);
       await tester.tap(find.text('开始挑战'));
       await tester.pump();

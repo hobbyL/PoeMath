@@ -30,10 +30,8 @@ final class _MemoryCredentialStore extends SecureCredentialStore {
   /// 模拟安全存储不可用（系统密钥库被重置 / 桌面无插件）。
   bool throwOnRead = false;
 
-  Never _failRead() => throw PlatformException(
-        code: 'unavailable',
-        message: '安全存储不可用',
-      );
+  Never _failRead() =>
+      throw PlatformException(code: 'unavailable', message: '安全存储不可用');
 
   @override
   Future<void> saveTencentAsrCredentials(
@@ -151,11 +149,7 @@ void main() {
   Future<void> seedProgress(String poemId) async {
     await HiveBoxes.poemProgress.put(
       'default_$poemId',
-      PoemProgress(
-        poemId: poemId,
-        profileId: 'default',
-        stars: 3,
-      ),
+      PoemProgress(poemId: poemId, profileId: 'default', stars: 3),
     );
   }
 
@@ -166,19 +160,14 @@ void main() {
     String? workerKey,
   }) async {
     final data = jsonDecode(
-      await backupService.exportToJson(
-        includeCredentials: false,
-      ),
+      await backupService.exportToJson(includeCredentials: false),
     ) as Map<String, dynamic>;
-    data['credentials'] = await encryptCredentials(
-      {
-        kCredKeyTencentSecretId: secretId,
-        kCredKeyTencentSecretKey: secretKey,
-        if (appId != null) kCredKeyTencentAppId: appId,
-        if (workerKey != null) kCredKeyWorkerTtsApiKey: workerKey,
-      },
-      '同步口令',
-    );
+    data['credentials'] = await encryptCredentials({
+      kCredKeyTencentSecretId: secretId,
+      kCredKeyTencentSecretKey: secretKey,
+      if (appId != null) kCredKeyTencentAppId: appId,
+      if (workerKey != null) kCredKeyWorkerTtsApiKey: workerKey,
+    }, '同步口令');
     return jsonEncode(data);
   }
 
@@ -233,10 +222,12 @@ void main() {
     test('旧备份缺 APPID 且 $changed 不同，不继承另一账户 APPID', () async {
       await seedCredentials();
       final oldBackup = await tencentBackup(
-        secretId:
-            changed == 'secretId' ? 'different-id' : 'AKID-private-secret-id',
-        secretKey:
-            changed == 'secretKey' ? 'different-key' : 'SK-private-secret-key',
+        secretId: changed == 'secretId'
+            ? 'different-id'
+            : 'AKID-private-secret-id',
+        secretKey: changed == 'secretKey'
+            ? 'different-key'
+            : 'SK-private-secret-key',
       );
       await backupService.restoreFromJson(oldBackup, passphrase: '同步口令');
       final restored = (await credentialStore.readTencentAsrCredentials())!;
@@ -335,23 +326,22 @@ void main() {
 
     // 伪造「更高版本」的备份：凭据节里多一个本版本不认识的键。
     final data = jsonDecode(json) as Map<String, dynamic>;
-    data['credentials'] = await encryptCredentials(
-      {
-        kCredKeyTencentSecretId: 'AKID-private-secret-id',
-        kCredKeyTencentSecretKey: 'SK-private-secret-key',
-        kCredKeyWorkerTtsApiKey: 'worker-tts-private-key',
-        'future_vendor_api_key': '来自更高版本',
-      },
-      '同步口令',
-    );
+    data['credentials'] = await encryptCredentials({
+      kCredKeyTencentSecretId: 'AKID-private-secret-id',
+      kCredKeyTencentSecretKey: 'SK-private-secret-key',
+      kCredKeyWorkerTtsApiKey: 'worker-tts-private-key',
+      'future_vendor_api_key': '来自更高版本',
+    }, '同步口令');
     final futureJson = jsonEncode(data);
 
     await credentialStore.deleteTencentAsrCredentials();
     await credentialStore.deleteWorkerTtsApiKey();
     await HiveBoxes.poemProgress.clear();
 
-    final count =
-        await backupService.restoreFromJson(futureJson, passphrase: '同步口令');
+    final count = await backupService.restoreFromJson(
+      futureJson,
+      passphrase: '同步口令',
+    );
 
     // 学习数据必须照常恢复 —— 这是此前整体失败的那一部分。
     expect(count, greaterThan(0));
@@ -445,8 +435,9 @@ void main() {
   test('凭据节结构：kdf/cipher 参数写入备份', () async {
     await credentialStore.saveWorkerTtsApiKey('worker-tts-private-key');
     final json = await backupService.exportToJson(passphrase: '同步口令');
-    final node = (jsonDecode(json) as Map<String, dynamic>)['credentials']
-        as Map<String, dynamic>;
+    final node =
+        (jsonDecode(json) as Map<String, dynamic>)['credentials']
+            as Map<String, dynamic>;
 
     final kdf = node['kdf'] as Map<String, dynamic>;
     expect(kdf['algorithm'], 'pbkdf2-sha256');
