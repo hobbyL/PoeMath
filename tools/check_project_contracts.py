@@ -12,7 +12,10 @@ def check():
     if version != FLUTTER_VERSION:
         raise ValueError(f"FVM 必须固定 Flutter {FLUTTER_VERSION}")
     for workflow in (ROOT / ".github/workflows").glob("*.yml"):
-        if f"flutter-version: '{version}'" not in workflow.read_text():
+        content = workflow.read_text()
+        if "subosito/flutter-action@" not in content:
+            continue
+        if f"flutter-version: '{version}'" not in content:
             raise ValueError(f"CI Flutter 版本与 FVM 不一致：{workflow.name}")
     pubspec = (ROOT / "pubspec.yaml").read_text()
     if f'sdk: ">={DART_VERSION} <4.0.0"' not in pubspec:

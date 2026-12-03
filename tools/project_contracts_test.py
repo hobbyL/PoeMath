@@ -39,6 +39,17 @@ class ProjectContractsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "CI"):
             contracts.check()
 
+    def test_non_flutter_workflow_does_not_require_flutter_pin(self):
+        workflow = self.root / ".github/workflows/python-only.yml"
+        workflow.write_text("jobs:\n  check:\n    steps:\n      - uses: actions/setup-python@v5\n")
+        contracts.check()
+
+    def test_flutter_workflow_still_requires_explicit_pin(self):
+        workflow = self.root / ".github/workflows/unpinned-flutter.yml"
+        workflow.write_text("jobs:\n  check:\n    steps:\n      - uses: subosito/flutter-action@v2\n")
+        with self.assertRaisesRegex(ValueError, "CI"):
+            contracts.check()
+
     def test_lower_dart_floor_rejected(self):
         pubspec = self.root / "pubspec.yaml"
         pubspec.write_text(pubspec.read_text().replace(">=3.13.7 <4.0.0", ">=3.6.0 <4.0.0"))
