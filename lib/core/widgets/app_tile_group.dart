@@ -58,6 +58,29 @@ class AppTileChoiceGroup<T> extends StatelessWidget {
   /// Minimum width reserved for each choice before adding another column.
   final double minColumnWidth;
 
+  Widget _leading(ThemeData theme, AppTileChoice<T> choice, bool selected) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+          color: selected
+              ? theme.colorScheme.primary
+              : theme.colorScheme.onSurfaceVariant,
+          size: SpacingTokens.lg,
+        ),
+        if (choice.icon != null) ...[
+          const SizedBox(width: SpacingTokens.xs),
+          Icon(
+            choice.icon,
+            color: theme.colorScheme.primary,
+            size: SpacingTokens.lg,
+          ),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -66,21 +89,14 @@ class AppTileChoiceGroup<T> extends StatelessWidget {
         children: [
           for (final choice in choices)
             AppTile(
-              icon: choice.icon,
+              leading: _leading(theme, choice, choice.value == selectedValue),
               iconColor: theme.colorScheme.primary,
               title: choice.title,
               subtitle: choice.subtitle,
               flat: true,
               selected: choice.value == selectedValue,
               allowTapWithTrailing: true,
-              trailing: Icon(
-                choice.value == selectedValue
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_unchecked,
-                color: choice.value == selectedValue
-                    ? theme.colorScheme.onPrimaryContainer
-                    : theme.colorScheme.onSurfaceVariant,
-              ),
+              trailing: const SizedBox.shrink(),
               onTap: () => onChanged(choice.value),
             ),
         ],
@@ -112,19 +128,16 @@ class AppTileChoiceGroup<T> extends StatelessWidget {
                 child: Semantics(
                   selected: choice.value == selectedValue,
                   child: AppTile(
-                    icon: choice.icon,
+                    leading: _leading(
+                      theme,
+                      choice,
+                      choice.value == selectedValue,
+                    ),
                     iconColor: theme.colorScheme.primary,
                     title: choice.title,
                     subtitle: choice.subtitle,
                     allowTapWithTrailing: true,
-                    trailing: Icon(
-                      choice.value == selectedValue
-                          ? Icons.radio_button_checked
-                          : Icons.radio_button_unchecked,
-                      color: choice.value == selectedValue
-                          ? theme.colorScheme.primary
-                          : theme.colorScheme.onSurfaceVariant,
-                    ),
+                    trailing: const SizedBox.shrink(),
                     onTap: () => onChanged(choice.value),
                   ),
                 ),

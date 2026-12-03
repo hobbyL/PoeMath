@@ -541,7 +541,7 @@ class _MathLearningFormPageState extends State<_MathLearningFormPage> {
             onTap: () => _change(() {
               if (!_knowledgeIds.add(k.id)) _knowledgeIds.remove(k.id);
             }),
-            trailing: Checkbox(
+            leading: Checkbox(
               value: _knowledgeIds.contains(k.id),
               onChanged: (v) => _change(() {
                 if (v == true) {
@@ -551,6 +551,7 @@ class _MathLearningFormPageState extends State<_MathLearningFormPage> {
                 }
               }),
             ),
+            trailing: const SizedBox.shrink(),
           ),
       ],
     ),

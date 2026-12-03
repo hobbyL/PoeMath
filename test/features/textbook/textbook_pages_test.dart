@@ -1593,7 +1593,7 @@ void main() {
       expect(
         find.descendant(
           of: subjectTile(subject),
-          matching: find.byIcon(Icons.check_rounded),
+          matching: find.byIcon(Icons.radio_button_checked),
         ),
         subject == expected ? findsOneWidget : findsNothing,
       );

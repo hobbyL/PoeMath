@@ -404,7 +404,12 @@ class _TextbookTocDrawerState extends State<TextbookTocDrawer> {
                             key: ValueKey('textbook-toc-entry-$index'),
                             flat: true,
                             selected: index == _selectedIndex,
-                            iconColor: theme.colorScheme.primary,
+                            icon: index == _selectedIndex
+                                ? Icons.radio_button_checked
+                                : Icons.radio_button_unchecked,
+                            iconColor: index == _selectedIndex
+                                ? theme.colorScheme.primary
+                                : theme.colorScheme.onSurfaceVariant,
                             title: title,
                             titleSuffix: entry.page == null ? null : pageLabel,
                             subtitle:

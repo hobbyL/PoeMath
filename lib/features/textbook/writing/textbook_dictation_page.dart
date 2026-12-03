@@ -422,17 +422,21 @@ class _TextbookDictationPageState extends ConsumerState<TextbookDictationPage>
           selected: _mode == mode,
           child: AppTile(
             key: ValueKey('dictation-mode-${mode.name}'),
-            icon: mode == _DictationMode.paper
-                ? Icons.edit_note_outlined
-                : Icons.draw_outlined,
+            leading: Icon(
+              _mode == mode
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_unchecked,
+              color: _mode == mode
+                  ? _accent
+                  : theme.colorScheme.onSurfaceVariant,
+            ),
             iconColor: _accent,
             title: mode == _DictationMode.paper ? '纸上听写' : '屏幕手写',
             subtitle: mode == _DictationMode.paper
                 ? '准备纸笔，听完后在纸上写'
                 : '在空白田字格中写，保留每题笔迹供核对',
-            trailingIcon: _mode == mode
-                ? Icons.radio_button_checked
-                : Icons.radio_button_unchecked,
+            trailing: const SizedBox.shrink(),
+            allowTapWithTrailing: true,
             onTap: () => setState(() => _mode = mode),
           ),
         ),

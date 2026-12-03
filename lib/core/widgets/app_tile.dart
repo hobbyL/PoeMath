@@ -152,7 +152,7 @@ class AppTile extends StatelessWidget {
   /// 普通列表行中将尾部图形贴到内容区右边界；整行仍保留 44dp 点击高度。
   final bool flatTrailingEdgeAligned;
 
-  /// 普通列表行（[flat]）的选中状态，提供主题高亮和辅助技术选中语义。
+  /// 普通列表行（[flat]）的选中语义；视觉反馈由前导选择图标表达。
   final bool selected;
 
   /// 主行内前导内容、文本及尾部组件的垂直对齐方式。
@@ -202,8 +202,7 @@ class AppTile extends StatelessWidget {
       fontFamily: flat || theme.appearance.ink
           ? null
           : theme.textTheme.titleLarge?.fontFamily,
-      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-      color: selected ? theme.colorScheme.onPrimaryContainer : null,
+      fontWeight: FontWeight.w600,
     );
     final maxTitleLines =
         titleMaxLines ??
@@ -219,9 +218,7 @@ class AppTile extends StatelessWidget {
         : LayoutBuilder(
             builder: (context, constraints) {
               final suffixStyle = theme.textTheme.bodySmall?.copyWith(
-                color: selected
-                    ? theme.colorScheme.onPrimaryContainer
-                    : theme.colorScheme.onSurfaceVariant,
+                color: theme.colorScheme.onSurfaceVariant,
               );
               if (titleSuffixInline) {
                 return Text.rich(
@@ -273,7 +270,6 @@ class AppTile extends StatelessWidget {
                   minWidth: SpacingTokens.minTapTarget,
                   minHeight: SpacingTokens.minTapTarget,
                 ),
-                color: selected ? theme.colorScheme.onPrimaryContainer : null,
                 icon: Icon(
                   trailingIcon,
                   size: SpacingTokens.navigationArrowSize,
@@ -286,9 +282,7 @@ class AppTile extends StatelessWidget {
                   Icon(
                     trailingIcon,
                     size: SpacingTokens.navigationArrowSize,
-                    color: selected
-                        ? theme.colorScheme.onPrimaryContainer
-                        : theme.colorScheme.onSurfaceVariant,
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                   if (trailingAction != null) trailingAction!,
                 ],
@@ -355,9 +349,7 @@ class AppTile extends StatelessWidget {
                           : TextOverflow.ellipsis,
                       textAlign: TextAlign.end,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: selected
-                            ? theme.colorScheme.onPrimaryContainer
-                            : theme.colorScheme.onSurfaceVariant,
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),
@@ -374,9 +366,7 @@ class AppTile extends StatelessWidget {
               ? null
               : Icon(
                   icon,
-                  color: selected
-                      ? theme.colorScheme.onPrimaryContainer
-                      : iconColor,
+                  color: iconColor,
                   size: layout == AppTileLayout.poster ? SpacingTokens.xl : 22,
                 ));
       if (layout != AppTileLayout.row) {
@@ -453,9 +443,7 @@ class AppTile extends StatelessWidget {
                         ? null
                         : TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: selected
-                          ? theme.colorScheme.onPrimaryContainer
-                          : theme.colorScheme.onSurfaceVariant,
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -477,12 +465,7 @@ class AppTile extends StatelessWidget {
       return Semantics(
         selected: selected ? true : null,
         child: Material(
-          type: selected ? MaterialType.canvas : MaterialType.transparency,
-          color: selected ? theme.colorScheme.primaryContainer : null,
-          borderRadius: selected
-              ? BorderRadius.circular(theme.appearance.controlRadius)
-              : null,
-          clipBehavior: selected ? Clip.antiAlias : Clip.none,
+          type: MaterialType.transparency,
           child: InkWell(
             borderRadius: BorderRadius.circular(theme.appearance.controlRadius),
             onTap: trailing == null || allowTapWithTrailing ? onTap : null,

@@ -134,10 +134,14 @@ class _EnglishTargetEditorState extends ConsumerState<EnglishTargetEditor>
                           flat: true,
                           flatTrailingEdgeAligned: true,
                           selected: kind == _kind,
-                          iconColor: Theme.of(sheetContext).colorScheme.primary,
-                          trailingIcon: kind == _kind
-                              ? Icons.check_rounded
-                              : Icons.chevron_right,
+                          icon: kind == _kind
+                              ? Icons.radio_button_checked
+                              : Icons.radio_button_unchecked,
+                          iconColor: kind == _kind
+                              ? Theme.of(sheetContext).colorScheme.primary
+                              : Theme.of(sheetContext)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                           title: kind.label,
                           subtitle: '',
                           onTap: () => Navigator.pop(sheetContext, kind),

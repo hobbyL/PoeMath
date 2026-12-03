@@ -220,7 +220,6 @@ class _LlmProviderSettingsPageState
                       title: providerDisplayName(index, config),
                       subtitle: providerHostSummary(config.baseUrl),
                       flat: true,
-                      selected: config.id == activeId,
                       allowTapWithTrailing: true,
                       onTap: () => _setActive(config.id),
                       trailing: IconButton(

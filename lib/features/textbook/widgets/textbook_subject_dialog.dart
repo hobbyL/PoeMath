@@ -61,10 +61,12 @@ Future<TextbookSubject?> confirmTextbookSubject(
                           flat: true,
                           flatTrailingEdgeAligned: true,
                           selected: subject == currentSubject,
-                          iconColor: Theme.of(sheet).colorScheme.primary,
-                          trailingIcon: subject == currentSubject
-                              ? Icons.check_rounded
-                              : Icons.chevron_right,
+                          icon: subject == currentSubject
+                              ? Icons.radio_button_checked
+                              : Icons.radio_button_unchecked,
+                          iconColor: subject == currentSubject
+                              ? Theme.of(sheet).colorScheme.primary
+                              : Theme.of(sheet).colorScheme.onSurfaceVariant,
                           title: subject.label,
                           subtitle: '',
                           onTap: () => Navigator.pop(sheet, subject),

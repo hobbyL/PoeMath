@@ -660,20 +660,16 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
                 // 计时方式
                 _buildModeCard(
                   theme,
-                  icon: Icons.hourglass_top_rounded,
                   title: '固定时间',
                   description: '$_initialSeconds 秒倒计时，比拼速度与准确率',
                   mode: 'fixed',
-                  color: theme.colorScheme.primary,
                 ),
                 const SizedBox(height: SpacingTokens.sm),
                 _buildModeCard(
                   theme,
-                  icon: Icons.add_alarm_rounded,
                   title: '续命模式',
                   description: '答对 +$_bonusSeconds 秒，挑战你的极限',
                   mode: 'extending',
-                  color: theme.colorScheme.primary,
                 ),
                 const SizedBox(height: SpacingTokens.md),
 
@@ -738,70 +734,28 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
 
   Widget _buildModeCard(
     ThemeData theme, {
-    required IconData icon,
     required String title,
     required String description,
     required String mode,
-    required Color color,
-    Color? foreground,
   }) {
     final isSelected = _challengeMode == mode;
-    // 不用 `AppTile`：它在 `trailing` 非空时会把整行的 onTap 置空
-    // （设计假设是"trailing 接管交互"，适用于 Switch 那类，但这里的圈
-    // 是纯展示），表现为只有圈能点、整行点不动。用 ColoredCard 自建，
-    // 整行可点、圈随状态变化。
-    return ColoredCard(
-      color: isSelected ? color : theme.colorScheme.onSurfaceVariant,
-      onTap: () => setState(() => _challengeMode = mode),
-      constraints: const BoxConstraints(
-        minHeight: SpacingTokens.minTapTarget + SpacingTokens.md,
-      ),
-      padding: const EdgeInsets.symmetric(
-        horizontal: SpacingTokens.md,
-        vertical: SpacingTokens.sm + 2,
-      ),
-      child: Row(
-        children: [
-          Icon(
-            icon,
-            color: isSelected
-                ? (foreground ?? color)
-                : theme.colorScheme.onSurfaceVariant,
-            size: 22,
-          ),
-          const SizedBox(width: SpacingTokens.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  title,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  description,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // 互斥单选：圈形是标准语汇，未选中态也给出"可选项"的暗示
-          // （`AppTile` 默认的 chevron 只说"可进入"）。选中转主题色。
-          Icon(
-            isSelected
-                ? Icons.radio_button_checked
-                : Icons.radio_button_unchecked,
-            color: isSelected
-                ? (foreground ?? color)
-                : theme.colorScheme.outline,
-          ),
-        ],
+    return Semantics(
+      selected: isSelected,
+      child: AppTile(
+        leading: Icon(
+          isSelected
+              ? Icons.radio_button_checked
+              : Icons.radio_button_unchecked,
+          color: isSelected
+              ? theme.colorScheme.primary
+              : theme.colorScheme.onSurfaceVariant,
+        ),
+        iconColor: theme.colorScheme.primary,
+        title: title,
+        subtitle: description,
+        trailing: const SizedBox.shrink(),
+        allowTapWithTrailing: true,
+        onTap: () => setState(() => _challengeMode = mode),
       ),
     );
   }

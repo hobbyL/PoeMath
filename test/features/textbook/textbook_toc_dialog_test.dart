@@ -100,11 +100,12 @@ void main() {
     final title = find.text('有较长标题的目录子章节仍然可以选择');
     final page = find.text('第 7 页');
     expect(tester.widget<Text>(title).maxLines, 1);
+    // 左侧保留选中图标；窄屏大字时页码空间不足，完整换到标题下一行。
     expect(
-      tester.getCenter(title).dy,
-      closeTo(tester.getCenter(page).dy, 0.01),
+      tester.getRect(page).top,
+      greaterThanOrEqualTo(tester.getRect(title).bottom),
     );
-    expect(tester.getRect(page).left, greaterThan(tester.getRect(title).right));
+    expect(tester.getRect(page).left, closeTo(tester.getRect(title).left, .01));
     expect(tester.takeException(), isNull);
     await tester.tap(entry);
     await tester.pumpAndSettle();
@@ -174,14 +175,18 @@ void main() {
     final selectedState = tester.getSemantics(entry).flagsCollection.isSelected;
     semantics.dispose();
     expect(selectedState, ui.Tristate.isTrue);
-    final theme = Theme.of(tester.element(entry));
     final material = tester.widget<Material>(
       find.descendant(of: entry, matching: find.byType(Material)).first,
     );
-    expect(material.color, theme.colorScheme.primaryContainer);
+    expect(material.type, MaterialType.transparency);
+    final indicator = find.descendant(
+      of: entry,
+      matching: find.byIcon(Icons.radio_button_checked),
+    );
+    expect(indicator, findsOneWidget);
     expect(
-      tester.widget<Text>(find.text(tile.title)).style!.color,
-      theme.colorScheme.onPrimaryContainer,
+      tester.getRect(indicator).right,
+      lessThan(tester.getRect(find.text(tile.title)).left),
     );
     expect(
       find.byWidgetPredicate((widget) => widget is AppTile && widget.selected),
