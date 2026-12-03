@@ -128,6 +128,14 @@ void main() {
                               onTap: () {},
                             ),
                             AppTile(
+                              key: const ValueKey('card-action'),
+                              iconColor: theme.colorScheme.primary,
+                              title: '卡片末尾操作',
+                              subtitle: '',
+                              onTrailingTap: () => toggled++,
+                              trailingTooltip: '卡片末尾操作',
+                            ),
+                            AppTile(
                               key: const ValueKey('history'),
                               iconColor: theme.colorScheme.primary,
                               title: '完整的学习记录说明',
@@ -186,6 +194,7 @@ void main() {
               'settings',
               'flat',
               'branch',
+              'card-action',
               'history',
               'thumbnail',
               'delete',
@@ -206,17 +215,16 @@ void main() {
                   .width,
               greaterThanOrEqualTo(44),
             );
-            expect(
-              tester
-                  .getSize(
-                    find.ancestor(
-                      of: find.byTooltip('展开目录'),
-                      matching: find.byType(IconButton),
-                    ),
-                  )
-                  .width,
-              greaterThanOrEqualTo(44),
-            );
+            for (final tooltip in ['展开目录', '卡片末尾操作']) {
+              final buttonSize = tester.getSize(
+                find.ancestor(
+                  of: find.byTooltip(tooltip),
+                  matching: find.byType(IconButton),
+                ),
+              );
+              expect(buttonSize.width, greaterThanOrEqualTo(44));
+              expect(buttonSize.height, greaterThanOrEqualTo(44));
+            }
             final before = (opened, played, toggled, removed);
             await tester.ensureVisible(find.text('grandmother'));
             expect(
@@ -228,11 +236,13 @@ void main() {
             await tester.tapAt(arrowRect('word').center);
             await tester.ensureVisible(find.byTooltip('展开目录'));
             await tester.tap(find.byTooltip('展开目录'));
+            await tester.ensureVisible(find.byTooltip('卡片末尾操作'));
+            await tester.tap(find.byTooltip('卡片末尾操作'));
             await tester.ensureVisible(find.byTooltip('移除作答项'));
             await tester.tap(find.byTooltip('移除作答项'));
             expect(
               (opened, played, toggled, removed),
-              (before.$1 + 2, before.$2 + 1, before.$3 + 1, before.$4 + 1),
+              (before.$1 + 2, before.$2 + 1, before.$3 + 2, before.$4 + 1),
             );
             expect(tester.takeException(), isNull);
           }

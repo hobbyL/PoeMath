@@ -266,6 +266,9 @@ class AppTile extends StatelessWidget {
                 onPressed: onTrailingTap,
                 alignment: AlignmentDirectional.centerEnd,
                 padding: EdgeInsets.zero,
+                style: const ButtonStyle(
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
                 constraints: const BoxConstraints(
                   minWidth: SpacingTokens.minTapTarget,
                   minHeight: SpacingTokens.minTapTarget,
