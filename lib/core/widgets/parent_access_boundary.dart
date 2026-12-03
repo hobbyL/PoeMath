@@ -102,7 +102,7 @@ Future<_ParentAccessResult> _requestParentAccess(
   ParentAccessService access,
 ) async {
   access.observeLifecycle();
-  // 当前会话已经验证过 PIN，跨页复用这次授权；有效期与后台锁定仍由服务检查。
+  // 当前会话已经验证过 PIN，跨页复用这次授权；有效期与生命周期计时由服务检查。
   if (access.isUnlocked) return _ParentAccessResult.allowed;
   await access.initialize();
   if (!context.mounted || !_isCurrentPage(context)) {

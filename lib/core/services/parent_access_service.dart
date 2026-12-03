@@ -44,12 +44,11 @@ class ParentAccessService extends ChangeNotifier with WidgetsBindingObserver {
           true;
   bool get isUnlocked =>
       _storageError == null &&
-      _foreground &&
       enabled &&
       _until != null &&
       (_managementPages > 0 || _until!.isAfter(_clock()));
 
-  /// 管理页面存续期间暂停超时；不授予权限，也不绕过后台或主动锁定。
+  /// 管理页面存续期间暂停超时；页面本身不授予访问权限。
   void enterManagementPage() {
     if (_managementPages == 0 && _until != null && !_until!.isAfter(_clock())) {
       lock();
@@ -64,7 +63,7 @@ class ParentAccessService extends ChangeNotifier with WidgetsBindingObserver {
     if (_managementPages == 0 && _until != null) {
       _until = _clock().add(unlockDuration);
       // 恢复解锁时的调度环境；页面卸载不能接管会话计时和异常处理。
-      _expiry = _expiryZone.run(() => Timer(unlockDuration, lock));
+      _scheduleExpiry(unlockDuration);
     }
   }
 
@@ -168,7 +167,34 @@ class ParentAccessService extends ChangeNotifier with WidgetsBindingObserver {
     _observing = true;
     _foreground = WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-    if (!_foreground) lock();
+    if (_foreground) {
+      _refreshExpiry();
+    } else {
+      notifyListeners();
+    }
+  }
+
+  void _scheduleExpiry(Duration remaining) {
+    _expiry?.cancel();
+    if (_managementPages == 0 && remaining > Duration.zero) {
+      _expiry = _expiryZone.run(() => Timer(remaining, lock));
+    }
+  }
+
+  void _refreshExpiry() {
+    final until = _until;
+    if (_managementPages > 0 || until == null) {
+      notifyListeners();
+      return;
+    }
+    final remaining = until.difference(_clock());
+    if (remaining <= Duration.zero) {
+      lock();
+      return;
+    }
+    // 后台挂起时 Timer 可能无法准时回调；前台恢复后按原截止时间续调度。
+    _scheduleExpiry(remaining);
+    notifyListeners();
   }
 
   void lock() {
@@ -188,10 +214,7 @@ class ParentAccessService extends ChangeNotifier with WidgetsBindingObserver {
     }
     _until = _clock().add(unlockDuration);
     _expiryZone = Zone.current;
-    _expiry?.cancel();
-    if (_managementPages == 0) {
-      _expiry = Timer(unlockDuration, lock);
-    }
+    _scheduleExpiry(unlockDuration);
     notifyListeners();
   }
 
@@ -399,8 +422,8 @@ class ParentAccessService extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
-    if (!_foreground) {
-      lock();
+    if (_foreground) {
+      _refreshExpiry();
     } else {
       notifyListeners();
     }

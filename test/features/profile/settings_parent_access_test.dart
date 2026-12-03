@@ -763,7 +763,7 @@ void main() {
     expect(access.canSetPin, isTrue);
   });
 
-  testWidgets('修改密码弹窗取消或提交后立即转后台都保留原凭据', (tester) async {
+  testWidgets('取消修改保持原凭据，提交期间后台切换保留会话', (tester) async {
     await tester.runAsync(unlockParentForTesting);
     final store = SecureCredentialStore();
     final oldRecord = (await tester.runAsync(store.readParentProtection))!;
@@ -810,27 +810,14 @@ void main() {
     await _drainFrames(tester);
     expect(await tester.runAsync(store.readParentProtection), oldRecord);
     expect(access.enabled, isTrue);
-    expect(access.isUnlocked, isFalse);
+    expect(access.isUnlocked, isTrue);
     expect(find.byType(AlertDialog), findsNothing);
     expect(
       find.byType(ParentProtectionPage, skipOffstage: false),
-      findsNothing,
+      findsOneWidget,
     );
 
     await _foreground(tester);
-    await tester.runAsync(
-      () => tester.tap(find.widgetWithText(FilledButton, '家长解锁')),
-    );
-    await _pumpUntil(tester, () => _unlockButton.evaluate().isNotEmpty);
-    await tester.enterText(
-      find.widgetWithText(TextField, '6 位数字 PIN'),
-      testParentPin,
-    );
-    await tester.runAsync(() => tester.tap(_unlockButton));
-    await _pumpUntil(
-      tester,
-      () => find.byType(ParentProtectionPage).evaluate().isNotEmpty,
-    );
     expect(access.isUnlocked, isTrue);
     expect(find.byTooltip('修改家长密码'), findsOneWidget);
     expect(find.text('保存一次性恢复码'), findsNothing);
@@ -924,7 +911,7 @@ void main() {
     expect(access.needsResetNotice, isFalse);
   });
 
-  testWidgets('后台移除受保护分组和弹窗，设置首页仍可用，返回需重新验证', (tester) async {
+  testWidgets('切到后台保留受保护分组和弹窗，回到前台无需重新验证', (tester) async {
     await tester.runAsync(unlockParentForTesting);
     final router = createAppRouter(initialLocation: AppRoutes.settings);
     await _mount(tester, router);
@@ -947,19 +934,21 @@ void main() {
     expect(find.text('有待保存的设置'), findsOneWidget);
     await _background(tester);
     await _drainFrames(tester);
-    expect(find.text('学习背景', skipOffstage: false), findsNothing);
-    expect(find.byType(SettingsPage, skipOffstage: false), findsOneWidget);
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(access.isUnlocked, isTrue);
+    expect(find.text('学习背景', skipOffstage: false), findsOneWidget);
+    expect(
+      find.byType(SettingsPage, skipOffstage: false),
+      findsAtLeastNWidgets(1),
+    );
+    expect(find.text('有待保存的设置'), findsOneWidget);
     await _foreground(tester);
     await _drainFrames(tester);
-    await tester.runAsync(
-      () => tester.tap(find.widgetWithText(FilledButton, '家长解锁')),
-    );
-    await _pumpUntil(tester, () => _unlockButton.evaluate().isNotEmpty);
-    expect(find.text('学习背景', skipOffstage: false), findsNothing);
+    expect(access.isUnlocked, isTrue);
+    expect(find.text('学习背景', skipOffstage: false), findsOneWidget);
+    expect(find.text('有待保存的设置'), findsOneWidget);
   });
 
-  testWidgets('首次恢复码确认中后台锁定后，家长页可重新验证并返回原目标', (tester) async {
+  testWidgets('首次恢复码确认中切到后台保留会话，确认后返回原目标', (tester) async {
     final router = createAppRouter(initialLocation: AppRoutes.llmSettings);
     await _mount(tester, router);
     await _pumpUntil(
@@ -969,34 +958,24 @@ void main() {
     await _configurePin(tester);
     await _background(tester);
     await _drainFrames(tester);
-    expect(find.text('保存一次性恢复码'), findsNothing);
+    expect(access.isUnlocked, isTrue);
+    expect(find.text('保存一次性恢复码'), findsOneWidget);
     expect(
       find.byType(ParentProtectionPage, skipOffstage: false),
-      findsNothing,
+      findsOneWidget,
     );
     expect(
       find.byType(LlmProviderSettingsPage, skipOffstage: false),
       findsNothing,
     );
     await _foreground(tester);
-    await tester.runAsync(
-      () => tester.tap(find.widgetWithText(FilledButton, '家长解锁')),
-    );
-    await _pumpUntil(tester, () => _unlockButton.evaluate().isNotEmpty);
-    await tester.enterText(
-      find.widgetWithText(TextField, '6 位数字 PIN'),
-      testParentPin,
-    );
-    await tester.runAsync(() => tester.tap(_unlockButton));
-    await _pumpUntil(
-      tester,
-      () => find.byType(ParentProtectionPage).evaluate().isNotEmpty,
-    );
-    await tester.runAsync(() => tester.pageBack());
+    expect(find.text('保存一次性恢复码'), findsOneWidget);
+    await tester.runAsync(() => tester.tap(find.text('我已保存')));
     await _pumpUntil(
       tester,
       () => find.byType(LlmProviderSettingsPage).evaluate().isNotEmpty,
     );
+    expect(access.isUnlocked, isTrue);
     expect(router.routerDelegate.state.uri.path, AppRoutes.llmSettings);
   });
 

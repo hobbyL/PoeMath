@@ -161,7 +161,23 @@ void main() {
     }
   });
 
-  test('管理页面暂停计时仍不能绕过主动或后台锁定', () async {
+  test('切到后台保留原五分钟期限，恢复前台时超时则立即锁定', () async {
+    await access.configure('123456');
+    access.didChangeAppLifecycleState(AppLifecycleState.paused);
+    expect(access.isUnlocked, isTrue);
+
+    now = now.add(const Duration(minutes: 4, seconds: 59));
+    access.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    expect(access.isUnlocked, isTrue);
+
+    now = now.add(const Duration(seconds: 1));
+    access.didChangeAppLifecycleState(AppLifecycleState.paused);
+    access.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    expect(access.isUnlocked, isFalse);
+    expect(access.assertAllowed, throwsA(isA<ParentAccessDenied>()));
+  });
+
+  test('管理页面暂停计时；后台切换不立即锁定，显式锁定仍生效', () async {
     access.enterManagementPage();
     expect(access.isUnlocked, isFalse);
     await access.configure('123456');
@@ -169,9 +185,12 @@ void main() {
     expect(access.isUnlocked, isFalse);
     expect(await access.authenticate('123456'), isTrue);
     access.didChangeAppLifecycleState(AppLifecycleState.paused);
+    expect(access.isUnlocked, isTrue);
     access.didChangeAppLifecycleState(AppLifecycleState.resumed);
-    expect(access.isUnlocked, isFalse);
+    expect(access.isUnlocked, isTrue);
     access.leaveManagementPage();
+    expect(access.isUnlocked, isTrue);
+    access.lock();
     expect(access.isUnlocked, isFalse);
   });
 
@@ -222,7 +241,7 @@ void main() {
     expect(await access.authenticate('123456'), isFalse);
   });
 
-  test('保存新PIN期间进入后台会补偿原摘要，不提交失效授权', () async {
+  test('保存新PIN期间进入后台会补偿原摘要并保留已有授权', () async {
     await access.configure('123456');
     final old = store.record;
     final entered = Completer<void>();
@@ -237,7 +256,7 @@ void main() {
     await outcome;
     expect(store.record, old);
     expect(access.enabled, isTrue);
-    expect(access.isUnlocked, isFalse);
+    expect(access.isUnlocked, isTrue);
   });
 
   test('系统迁移摘要真实缺项时重设并提示，安全读取异常保持锁定', () async {
