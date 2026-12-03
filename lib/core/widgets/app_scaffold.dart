@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:poemath/core/widgets/pine_ink_surface.dart';
+import 'package:poemath/core/widgets/floating_companion_scope.dart';
 
 /// 子页面的统一底图，位于正文之后、滚动区域之外。
 ///
@@ -31,7 +32,9 @@ class AppScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: appBar,
-      bottomNavigationBar: bottomNavigationBar,
+      bottomNavigationBar: bottomNavigationBar == null
+          ? null
+          : FloatingCompanionObstacle(child: bottomNavigationBar!),
       floatingActionButton: floatingActionButton,
       resizeToAvoidBottomInset: resizeToAvoidBottomInset,
       endDrawer: endDrawer,

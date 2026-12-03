@@ -13,6 +13,7 @@ import 'package:poemath/features/math/providers/math_providers.dart';
 import 'package:poemath/features/math/adventure/math_adventure_providers.dart';
 import 'package:poemath/features/poem/providers/poem_providers.dart';
 import 'package:poemath/features/chinese/expression/providers/picture_story_providers.dart';
+import 'package:poemath/features/pet/pet_providers.dart';
 
 void invalidateLearningBackground(void Function(ProviderOrFamily) invalidate) {
   // 学习背景的年级/学期与练习类型都由 `settingsRepositoryProvider` 派生
@@ -32,6 +33,7 @@ void invalidateAllHiveProviders(void Function(ProviderOrFamily) invalidate) {
   // These repositories own a restore-generation guard. New work must use a
   // new instance; old pages keep their stale instance and remain invalid.
   invalidate(checkInRepositoryProvider);
+  invalidate(petRepositoryProvider);
   invalidate(learningActivityHistoryProvider);
   invalidate(poemDailyPracticeSpacingProvider);
   invalidate(pictureStoryDailyPracticeSpacingProvider);

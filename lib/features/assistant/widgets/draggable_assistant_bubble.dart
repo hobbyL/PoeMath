@@ -22,6 +22,7 @@ import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/utils/logger.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
+import 'package:poemath/core/widgets/floating_companion_scope.dart';
 
 /// 气泡定位边界（body 坐标系，已扣除安全区与边距）。
 typedef _Bounds = ({double minX, double maxX, double minY, double maxY});
@@ -185,7 +186,7 @@ class _DraggableAssistantBubbleState
                   onPanStart: _onPanStart,
                   onPanUpdate: _onPanUpdate,
                   onPanEnd: _onPanEnd,
-                  child: _buildBubble(theme),
+                  child: FloatingCompanionObstacle(child: _buildBubble(theme)),
                 ),
               ),
             ],

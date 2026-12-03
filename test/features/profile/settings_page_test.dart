@@ -90,6 +90,7 @@ void main() {
           .map((tile) => tile.title),
       ['外观与反馈', '学习与内容', 'AI 与语音', '家长与数据', '应用与提醒'],
     );
+    expect(find.text('我的伙伴'), findsNothing);
     expect(find.text('AI 设置'), findsNothing);
     expect(find.text('家长保护与云额度'), findsNothing);
     expect(find.text('通知提醒'), findsNothing);
@@ -175,12 +176,13 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    // 外观与反馈：主题、明暗、页面动画、音效与触觉。
+    // 外观与反馈：主题、明暗、伙伴、页面动画、音效与触觉。
     lockParentForTesting();
     await tester.tap(find.text('外观与反馈'));
     await tester.pumpAndSettle();
     expect(find.text('主题设置'), findsOneWidget);
     expect(find.text('外观模式'), findsOneWidget);
+    expect(find.text('我的伙伴'), findsOneWidget);
     expect(find.text('音效'), findsOneWidget);
     expect(find.text('触觉反馈'), findsOneWidget);
     expect(find.text('拼音显示'), findsNothing);

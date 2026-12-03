@@ -268,6 +268,9 @@ void main() {
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 500));
           _expectPrimaryTiles(tester, theme);
+          if (title == '外观与反馈') {
+            expectReadableText(tester, find.text('我的伙伴'));
+          }
           await tester.pageBack();
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 500));

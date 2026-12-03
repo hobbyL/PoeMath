@@ -3,6 +3,8 @@
 // MainShell 5-Tab 点击测试：点击 tab 后应正确切换页面；
 // 主题由用户在设置页手动切换，tab 切换不改变主题。
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -10,10 +12,15 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:poemath/app.dart';
 import 'package:poemath/core/services/parent_access_service.dart';
+import 'package:poemath/core/services/pet_asset_service.dart';
 import 'package:poemath/core/widgets/swipe_navigation_region.dart';
 import 'package:poemath/core/theme/app_theme.dart';
 import 'package:poemath/core/theme/theme_providers.dart';
+import 'package:poemath/data/repositories/pet_settings_repository.dart';
+import 'package:poemath/domain/pet/pet_collection_state.dart';
 import 'package:poemath/features/chinese/chinese_tab_page.dart';
+import 'package:poemath/features/pet/pet_character.dart';
+import 'package:poemath/features/pet/pet_providers.dart';
 import 'package:poemath/features/profile/parent_protection_page.dart';
 import 'package:poemath/features/profile/settings_page.dart';
 
@@ -115,6 +122,93 @@ void main() {
 
     // 排空 Hive 写链，否则 tearDown 的 Hive.close() 在 fake 时钟下永不返回。
     await drainHiveWritesForTesting(tester);
+  });
+
+  testWidgets('四主题伙伴可停在顶部导航和底部Tab，切页保留位置且其他Tab可点击', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 20);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    final settings = PetSettingsRepository();
+    await tester.runAsync(() async {
+      await settings.setMotion(PetMotionMode.still);
+      await settings.setPosition(width: .5, height: .5);
+    });
+    final container = ProviderContainer(
+      overrides: [
+        staticDayKeyOverride(),
+        petCollectionProvider.overrideWithValue(
+          PetCollectionState.empty().copyWith(
+            activePetId: 'tiger',
+            companions: {'tiger': const PetCompanionState(speciesId: 'tiger')},
+          ),
+        ),
+        installedPetPackProvider.overrideWith((ref, id) => null),
+        petAssetServiceProvider.overrideWith(
+          (ref) => Completer<PetAssetService>().future,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: container, child: const App()),
+    );
+    await _pumpPastSplashAndAnimations(tester);
+    final character = find.byType(PetCharacter);
+    Future<void> dragTo(Offset target) async {
+      final gesture = await tester.startGesture(tester.getCenter(character));
+      await gesture.moveBy(const Offset(24, 0));
+      await tester.pump();
+      await gesture.moveBy(target - tester.getTopLeft(character));
+      await tester.pump();
+      await tester.runAsync(gesture.up);
+      await drainHiveWritesForTesting(tester);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+    }
+
+    for (final subject in AppSubject.values) {
+      await tester.runAsync(() async {
+        container.read(activeSubjectProvider.notifier).setSubject(subject);
+      });
+      await drainHiveWritesForTesting(tester);
+      await tester.pump(const Duration(seconds: 2));
+      await dragTo(const Offset(155, -100));
+      await tester.runAsync(
+        () => tester.tap(find.byKey(const ValueKey('navigation-tab-数学'))),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      expect(_selectedTab(tester), 2);
+      expect(tester.getTopLeft(character), const Offset(155, 0));
+      expect(settings.get().heightFraction, 0);
+      expect(
+        tester
+            .getRect(find.byType(AppBar).first)
+            .overlaps(tester.getRect(character)),
+        true,
+        reason: '素材画布可到屏幕顶缘，不能再叠加状态栏高度而挡住上移',
+      );
+
+      await dragTo(const Offset(155, 1000));
+      final dock = tester.getRect(character);
+      expect(dock.topLeft, const Offset(155, 736));
+      expect(settings.get().heightFraction, 1);
+      expect(dock.overlaps(tester.getRect(find.byType(NavigationBar))), true);
+      await tester.runAsync(
+        () => tester.tap(find.byKey(const ValueKey('navigation-tab-我的'))),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      expect(_selectedTab(tester), 4);
+      expect(tester.getRect(character), dock, reason: '切换Tab不能把伙伴挪回内容区');
+      expect(tester.takeException(), isNull);
+    }
+    await drainHiveWritesForTesting(tester);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
   });
 
   testWidgets('Tab 和内层栏目拖动时都显示真实相邻页面', (tester) async {

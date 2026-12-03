@@ -6,6 +6,8 @@
 // 依赖：go_router / AppRoutes / MainShell / 各页面。
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:poemath/core/widgets/floating_companion_scope.dart';
+import 'package:poemath/features/pet/pet_pages.dart';
 import 'package:poemath/features/english/english_tab_page.dart';
 import 'package:poemath/features/english/english_course_page.dart';
 import 'package:poemath/features/english/english_target_editor.dart';
@@ -106,6 +108,7 @@ final appStartupLocationProvider = StateProvider<String>(
 final appRouterProvider = Provider<GoRouter>((ref) {
   final router = createAppRouter(
     initialLocation: ref.watch(appStartupLocationProvider),
+    companionCoordinator: ref.watch(floatingCompanionCoordinatorProvider),
   );
   ref.onDispose(router.dispose);
   return router;
@@ -134,10 +137,17 @@ Widget _buildTabSwipePreview(int index, {required bool forward}) =>
 /// 构造应用路由器。
 ///
 /// [initialLocation] 可用于首启分流或测试直达某条深层路由。
-GoRouter createAppRouter({String initialLocation = AppRoutes.home}) {
+GoRouter createAppRouter({
+  String initialLocation = AppRoutes.home,
+  FloatingCompanionCoordinator? companionCoordinator,
+}) {
   final textbookObserver = RouteObserver<ModalRoute<dynamic>>();
   return GoRouter(
-    observers: [textbookObserver],
+    observers: [
+      textbookObserver,
+      if (companionCoordinator != null)
+        FloatingCompanionObserver(companionCoordinator),
+    ],
     initialLocation: initialLocation,
     // 未匹配到任何路由时（旧版本链接、外部跳错）渲染兜底页；
     // 缺省行为是 go_router 自带的英文错误页，对小学生用户不可读。
@@ -145,10 +155,29 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.home}) {
         RouteFallbackPage.notFound(path: state.uri.path),
     routes: <RouteBase>[
       GoRoute(
+        path: AppRoutes.petHome,
+        name: 'pet-home',
+        builder: (_, _) => const PetHomePage(),
+      ),
+      GoRoute(
+        path: AppRoutes.petSelection,
+        name: 'pet-selection',
+        builder: (_, _) => const PetSelectionPage(),
+      ),
+      GoRoute(
+        path: AppRoutes.petWardrobe,
+        name: 'pet-wardrobe',
+        builder: (_, _) => const PetWardrobePage(),
+      ),
+      GoRoute(
         path: AppRoutes.onboarding,
         builder: (context, state) => const OnboardingPage(),
       ),
       ShellRoute(
+        observers: [
+          if (companionCoordinator != null)
+            FloatingCompanionObserver(companionCoordinator),
+        ],
         builder: (context, state, child) =>
             MainShell(swipePreviewBuilder: _buildTabSwipePreview, child: child),
         // 同级主栏目直接切换，避免每次点击叠加两张全屏页面的淡入淡出。
@@ -242,10 +271,12 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.home}) {
       ),
       GoRoute(
         path: AppRoutes.englishSpeaking,
-        builder: (_, s) => EnglishSpeakingPage(
-          key: ValueKey('${s.uri}:${ProfileScope.revision}'),
-          bookId: s.pathParameters['id']!,
-          lessonId: s.pathParameters['lesson']!,
+        builder: (_, s) => FloatingCompanionHidden(
+          child: EnglishSpeakingPage(
+            key: ValueKey('${s.uri}:${ProfileScope.revision}'),
+            bookId: s.pathParameters['id']!,
+            lessonId: s.pathParameters['lesson']!,
+          ),
         ),
       ),
       GoRoute(
@@ -483,12 +514,14 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.home}) {
         path: AppRoutes.textbookRecognitionPractice,
         pageBuilder: (context, state) => fadeSlideTransitionPage(
           state: state,
-          child: TextbookRecognitionPracticePage(
-            recognitionFirst: true,
-            targetId: state.uri.queryParameters['target'],
-            bookId: state.pathParameters['id']!,
-            lessonId: state.pathParameters['lesson']!,
-            routeObserver: textbookObserver,
+          child: FloatingCompanionHidden(
+            child: TextbookRecognitionPracticePage(
+              recognitionFirst: true,
+              targetId: state.uri.queryParameters['target'],
+              bookId: state.pathParameters['id']!,
+              lessonId: state.pathParameters['lesson']!,
+              routeObserver: textbookObserver,
+            ),
           ),
         ),
       ),
@@ -539,11 +572,13 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.home}) {
                     fallbackLocation: AppRoutes.textbookDetailOf(bookId),
                     fallbackLabel: '返回教材',
                   )
-                : WritingPracticePage(
-                    bookId: bookId,
-                    lessonId: state.pathParameters['lesson']!,
-                    targetId: targetId,
-                    routeObserver: textbookObserver,
+                : FloatingCompanionHidden(
+                    child: WritingPracticePage(
+                      bookId: bookId,
+                      lessonId: state.pathParameters['lesson']!,
+                      targetId: targetId,
+                      routeObserver: textbookObserver,
+                    ),
                   ),
           );
         },
@@ -552,10 +587,12 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.home}) {
         path: AppRoutes.textbookDictation,
         pageBuilder: (context, state) => fadeSlideTransitionPage(
           state: state,
-          child: TextbookDictationPage(
-            bookId: state.pathParameters['id']!,
-            lessonId: state.pathParameters['lesson']!,
-            routeObserver: textbookObserver,
+          child: FloatingCompanionHidden(
+            child: TextbookDictationPage(
+              bookId: state.pathParameters['id']!,
+              lessonId: state.pathParameters['lesson']!,
+              routeObserver: textbookObserver,
+            ),
           ),
         ),
       ),
@@ -564,9 +601,11 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.home}) {
         path: AppRoutes.pictureStoryPractice,
         pageBuilder: (context, state) => fadeSlideTransitionPage(
           state: state,
-          child: PictureStoryPracticePage(
-            promptId: state.pathParameters['id']!,
-            recordId: state.uri.queryParameters['record'],
+          child: FloatingCompanionHidden(
+            child: PictureStoryPracticePage(
+              promptId: state.pathParameters['id']!,
+              recordId: state.uri.queryParameters['record'],
+            ),
           ),
         ),
       ),
@@ -611,7 +650,9 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.home}) {
         path: AppRoutes.poemRecite,
         pageBuilder: (context, state) => fadeSlideTransitionPage(
           state: state,
-          child: PoemRecitePage(poemId: state.pathParameters['id']!),
+          child: FloatingCompanionHidden(
+            child: PoemRecitePage(poemId: state.pathParameters['id']!),
+          ),
         ),
       ),
       GoRoute(
@@ -664,7 +705,9 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.home}) {
         path: AppRoutes.poemReadAlong,
         pageBuilder: (context, state) => fadeSlideTransitionPage(
           state: state,
-          child: PoemReadAlongPage(poemId: state.pathParameters['id']!),
+          child: FloatingCompanionHidden(
+            child: PoemReadAlongPage(poemId: state.pathParameters['id']!),
+          ),
         ),
       ),
       GoRoute(

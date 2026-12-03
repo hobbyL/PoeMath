@@ -14,6 +14,7 @@ import 'package:poemath/core/routing/page_transitions.dart';
 import 'package:poemath/core/theme/theme_providers.dart';
 import 'package:poemath/core/widgets/page_animation_scope.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
+import 'package:poemath/features/pet/pet_overlay_host.dart';
 
 class App extends ConsumerWidget {
   const App({super.key});
@@ -48,7 +49,7 @@ class App extends ConsumerWidget {
         // 在主题颜色插值之外切换转场，保存开关后立即使用对应平台动画。
         builder: (context, child) => Theme(
           data: Theme.of(context).copyWith(pageTransitionsTheme: transitions),
-          child: child ?? const SizedBox.shrink(),
+          child: PetOverlayHost(child: child ?? const SizedBox.shrink()),
         ),
         debugShowCheckedModeBanner: false,
       ),

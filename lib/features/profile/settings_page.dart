@@ -106,7 +106,7 @@ class SettingsPage extends ConsumerWidget {
                 icon: Icons.palette_outlined,
                 iconColor: theme.colorScheme.primary,
                 title: '外观与反馈',
-                subtitle: '主题、明暗模式、音效与触觉',
+                subtitle: '主题、明暗模式、伙伴、音效与触觉',
                 onTap: () => _openSection(context, _SettingsSection.appearance),
               ),
               const SizedBox(height: SpacingTokens.sm),
@@ -241,8 +241,7 @@ class SettingsPage extends ConsumerWidget {
             ],
 
             // ==================== 外观与反馈 ====================
-            // 主题/明暗 + 操作反馈（音效、触觉）。共同点是"即时生效的观感
-            // 与反馈"，轻量选项使用底部面板。
+            // 主题/明暗、伙伴和操作反馈（音效、触觉）；轻量选项使用底部面板。
             if (_section == _SettingsSection.appearance) ...[
               AppTile(
                 icon: Icons.palette_outlined,
@@ -260,6 +259,14 @@ class SettingsPage extends ConsumerWidget {
                 title: '外观模式',
                 subtitle: modeLabel,
                 onTap: () => _showThemeModePicker(context, ref, mode),
+              ),
+              const SizedBox(height: SpacingTokens.sm),
+              AppTile(
+                icon: Icons.pets_outlined,
+                iconColor: theme.colorScheme.primary,
+                title: '我的伙伴',
+                subtitle: '选择伙伴、成长与换装',
+                onTap: () => context.push(AppRoutes.petHome),
               ),
               const SizedBox(height: SpacingTokens.sm),
               AppTile(

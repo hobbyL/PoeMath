@@ -7,6 +7,10 @@
 class AppRoutes {
   const AppRoutes._();
 
+  static const petHome = '/profile/pet';
+  static const petSelection = '/profile/pet/choose';
+  static const petWardrobe = '/profile/pet/wardrobe';
+
   // ============ Shell 顶层 tab 路由 ============
   static const String home = '/';
   static const String chineseTab = '/chinese';

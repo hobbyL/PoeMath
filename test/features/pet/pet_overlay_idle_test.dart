@@ -1,0 +1,326 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:poemath/core/routing/app_router.dart';
+import 'package:poemath/core/services/pet_asset_service.dart';
+import 'package:poemath/core/widgets/floating_companion_scope.dart';
+import 'package:poemath/data/repositories/pet_settings_repository.dart';
+import 'package:poemath/domain/pet/pet_collection_state.dart';
+import 'package:poemath/features/pet/pet_animation_controller.dart';
+import 'package:poemath/features/pet/pet_character.dart';
+import 'package:poemath/features/pet/pet_overlay_host.dart';
+import 'package:poemath/features/pet/pet_performance.dart';
+import 'package:poemath/features/pet/pet_providers.dart';
+
+import '../../helpers/pet_asset_fixture.dart';
+
+final _preferences = StateProvider(
+  (ref) => const PetPreferences(widthFraction: .55, heightFraction: .35),
+);
+final _reduceMotion = StateProvider((ref) => false);
+final _tickerEnabled = StateProvider((ref) => true);
+final _keyboard = StateProvider((ref) => false);
+final _hasPack = StateProvider((ref) => true);
+
+class _Choices implements Random {
+  _Choices(this.choice);
+  final int choice;
+  var calls = 0;
+  @override
+  int nextInt(int max) => calls++ % 2 == 0 ? 0 : choice % max;
+  @override
+  bool nextBool() => false;
+  @override
+  double nextDouble() => 0;
+}
+
+class _Monitor extends PetPerformanceMonitor {
+  void restore() {
+    quality = PetRuntimeQuality.normal;
+    notifyListeners();
+  }
+}
+
+class _Settings extends PetSettingsRepository {
+  _Settings(this.save);
+  final void Function(double width, double height) save;
+  var writes = 0;
+  @override
+  Future<void> setPosition({
+    required double width,
+    required double height,
+  }) async {
+    writes++;
+    save(width, height);
+  }
+}
+
+class _Harness {
+  _Harness(this.installed, {this.choice = 0});
+  final InstalledPetPack installed;
+  final int choice;
+  final coordinator = FloatingCompanionCoordinator();
+  final monitor = _Monitor();
+  late ProviderContainer container;
+  late GoRouter router;
+  late _Settings settings;
+  late PetAnimationController controller;
+  final started = <String>[];
+  String? _previousAction;
+  Finder get character => find.byType(PetCharacter);
+
+  Future<void> mount(WidgetTester tester) async {
+    router = GoRouter(
+      observers: [FloatingCompanionObserver(coordinator)],
+      routes: [GoRoute(path: '/', builder: (_, _) => const Scaffold())],
+    );
+    settings = _Settings((width, height) {
+      container.read(_preferences.notifier).state = PetPreferences(
+        widthFraction: width,
+        heightFraction: height,
+      );
+    });
+    container = ProviderContainer(
+      overrides: [
+        appRouterProvider.overrideWithValue(router),
+        floatingCompanionCoordinatorProvider.overrideWithValue(coordinator),
+        petPerformanceProvider.overrideWith((ref) => monitor),
+        petCollectionProvider.overrideWithValue(
+          PetCollectionState.empty().copyWith(
+            activePetId: 'tiger',
+            companions: {
+              'tiger': const PetCompanionState(
+                speciesId: 'tiger',
+                experience: 20,
+              ),
+            },
+          ),
+        ),
+        petSettingsRepositoryProvider.overrideWithValue(settings),
+        petPreferencesProvider.overrideWith((ref) => ref.watch(_preferences)),
+        installedPetPackProvider.overrideWith(
+          (ref, id) => ref.watch(_hasPack) ? installed : null,
+        ),
+        petAssetServiceProvider.overrideWith(
+          (ref) => Completer<PetAssetService>().future,
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          routerConfig: router,
+          builder: (context, child) => Consumer(
+            builder: (context, ref, _) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                disableAnimations: ref.watch(_reduceMotion),
+                viewInsets: ref.watch(_keyboard)
+                    ? const EdgeInsets.only(bottom: 200)
+                    : EdgeInsets.zero,
+              ),
+              child: TickerMode(
+                enabled: ref.watch(_tickerEnabled),
+                child: PetOverlayHost(
+                  idleRandom: _Choices(choice),
+                  child: child!,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    controller = tester.widget<PetCharacter>(character).controller!;
+    controller.addListener(() {
+      final action = controller.activeAction;
+      if (action != null && action != _previousAction) started.add(action);
+      _previousAction = action;
+    });
+    await waitFor(tester, () => controller.image != null);
+  }
+
+  Future<void> waitFor(
+    WidgetTester tester,
+    bool Function() ready, {
+    String? reason,
+  }) async {
+    for (var i = 0; i < 60 && !ready(); i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump();
+    }
+    expect(ready(), isTrue, reason: reason ?? '等待真实图片解码/动作状态完成');
+  }
+
+  Future<void> finish(WidgetTester tester) async {
+    await waitFor(tester, () => controller.isAnimating);
+    await tester.pump(const Duration(milliseconds: 300));
+    await waitFor(tester, () => controller.activeAction == null);
+  }
+
+  Future<void> close(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    router.dispose();
+    container.dispose();
+    coordinator.dispose();
+  }
+}
+
+void main() {
+  late Directory directory;
+  late InstalledPetPack installed;
+  setUp(() async {
+    directory = await Directory.systemTemp.createTemp('pet-idle-test-');
+    final fixture = PetAssetFixture(
+      directionalMovement: true,
+      idleActions: true,
+    );
+    for (final chunk in fixture.pack.chunks) {
+      final file = File('${directory.path}/${chunk.path}');
+      await file.parent.create(recursive: true);
+      await File('assets/pets/previews/tiger-juvenile-adventure.webp')
+          .copy(file.path);
+    }
+    installed = InstalledPetPack(directory.path, fixture.pack);
+  });
+  tearDown(() => directory.delete(recursive: true));
+
+  testWidgets('无需点击会睡觉再自动醒来，轻点立即接管自动睡眠', (tester) async {
+    final h = _Harness(installed, choice: 9);
+    await h.mount(tester);
+    final dock = tester.getCenter(h.character);
+    try {
+      await tester.pump(const Duration(seconds: 5));
+      expect(h.controller.activeAction, isNull);
+      await tester.pump(const Duration(seconds: 1));
+      await h.waitFor(tester, () => h.controller.isAnimating);
+      expect(h.controller.activeAction, 'sleep');
+      await h.finish(tester);
+      expect(h.controller.state, 'sleeping');
+      await tester.pump(const Duration(seconds: 19));
+      expect(h.controller.activeAction, isNull);
+      await tester.pump(const Duration(seconds: 1));
+      expect(h.controller.activeAction, 'wake');
+      await h.finish(tester);
+      expect(h.controller.state, 'idle');
+      await tester.pump(const Duration(seconds: 6));
+      await h.waitFor(tester, () => h.controller.isAnimating);
+      expect(h.controller.activeAction, 'sleep');
+      await tester.tap(h.character);
+      await tester.pump();
+      expect(h.controller.activeAction, 'wake');
+      await h.finish(tester);
+      expect(tester.getCenter(h.character), dock);
+      expect(h.settings.writes, 0);
+      expect(h.started, ['sleep', 'wake', 'sleep', 'wake']);
+    } finally {
+      await h.close(tester);
+    }
+  });
+
+  testWidgets('模态、隐藏、键盘、省电、减少动态、停表和内存压力期间不自动动作，恢复重新等待', (tester) async {
+    final h = _Harness(installed);
+    await h.mount(tester);
+    final owner = Object();
+    try {
+      final gates = <void Function(bool)>[
+        (blocked) => h.coordinator.setHidden(owner, blocked),
+        (blocked) => h.coordinator.setModal(owner, blocked),
+        (blocked) => h.container.read(_keyboard.notifier).state = blocked,
+        (blocked) => h.container.read(_reduceMotion.notifier).state = blocked,
+        (blocked) => h.container.read(_tickerEnabled.notifier).state = !blocked,
+        (blocked) => h.container.read(_hasPack.notifier).state = !blocked,
+        (blocked) =>
+            h.container.read(_preferences.notifier).state = PetPreferences(
+              motion: blocked ? PetMotionMode.saving : PetMotionMode.automatic,
+            ),
+        (blocked) =>
+            h.container.read(_preferences.notifier).state = PetPreferences(
+              motion: blocked ? PetMotionMode.still : PetMotionMode.automatic,
+            ),
+        (blocked) =>
+            blocked ? h.monitor.didHaveMemoryPressure() : h.monitor.restore(),
+      ];
+      for (final gate in gates) {
+        await tester.pump(const Duration(seconds: 5));
+        gate(true);
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(minutes: 2));
+        expect(h.controller.activeAction, isNull);
+        expect(h.started, isEmpty);
+        gate(false);
+        await tester.pump();
+        await tester.pump();
+        await h.waitFor(
+          tester,
+          () => h.controller.image != null,
+          reason: '恢复条件 ${gates.indexOf(gate)} 后应恢复图片',
+        );
+      }
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      await tester.pump(const Duration(minutes: 2));
+      expect(h.started, isEmpty);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      await h.waitFor(tester, () => h.controller.image != null);
+      await tester.pump(const Duration(seconds: 5));
+      expect(h.started, isEmpty);
+      await tester.pump(const Duration(seconds: 1));
+      await h.waitFor(tester, () => h.started.isNotEmpty);
+      expect(h.started, ['greet']);
+    } finally {
+      await h.close(tester);
+    }
+  });
+
+  testWidgets('自动走动沿原轨迹返回且不保存位置，拖动可以接管，菜单打开时不抢播', (tester) async {
+    final h = _Harness(installed, choice: 3);
+    await h.mount(tester);
+    final dock = tester.getCenter(h.character);
+    try {
+      await tester.pump(const Duration(seconds: 6));
+      await h.waitFor(tester, () => h.controller.isAnimating);
+      expect(h.controller.activeAction, 'move');
+      await tester.pump(const Duration(seconds: 1));
+      await h.waitFor(tester, () => h.controller.travelOffset.distance > 1);
+      expect(tester.getCenter(h.character), isNot(dock));
+      await tester.pump(const Duration(seconds: 20));
+      await h.waitFor(tester, () => h.controller.activeAction == null);
+      expect(tester.getCenter(h.character), dock);
+      expect(h.settings.writes, 0);
+      await tester.longPress(h.character);
+      await tester.pumpAndSettle();
+      final count = h.started.length;
+      await tester.pump(const Duration(minutes: 2));
+      expect(h.started.length, count);
+      await tester.tap(find.text('走一走'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 300));
+      await h.waitFor(tester, () => h.controller.isAnimating);
+      await tester.pump(const Duration(seconds: 1));
+      final position = tester.getCenter(h.character);
+      final gesture = await tester.startGesture(position);
+      await gesture.moveBy(const Offset(-30, 20));
+      await tester.pump();
+      expect(h.controller.activeAction, isNull);
+      expect((tester.getCenter(h.character) - position).distance, lessThan(40));
+      await gesture.moveBy(const Offset(-20, 10));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(h.settings.writes, 1);
+    } finally {
+      await h.close(tester);
+    }
+  });
+}
