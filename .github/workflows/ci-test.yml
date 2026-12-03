@@ -17,6 +17,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Check Android compatibility declarations
         run: python3 tools/check_android_compatibility.py
 
@@ -44,6 +48,9 @@ jobs:
 
       - name: Run Rust ASR unit tests
         run: cargo test --locked --manifest-path rust/offline_asr/Cargo.toml
+
+      - name: Install pet artwork test dependency
+        run: python3 -m pip install -r tools/pet_assets_requirements.txt
 
       - name: Check project and release contracts
         run: |
