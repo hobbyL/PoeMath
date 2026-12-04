@@ -15,6 +15,7 @@ import 'package:poemath/core/widgets/tts_voice_list.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/features/english/english_providers.dart';
+import 'package:poemath/features/profile/widgets/fish_tts_voice_sheet.dart';
 
 /// 英文音色设置行；目录与选择操作在独立弹层中展示。
 AppTile buildEnglishVoiceTile(
@@ -37,10 +38,14 @@ AppTile buildEnglishVoiceTile(
         : '${selected.localName} · ${selected.locale}',
     flat: flat,
     onTap: () {
-      final backend =
-          ref.read(settingsRepositoryProvider).ttsBackend == TtsBackend.mimo
-          ? TtsBackend.mimo
-          : TtsBackend.worker;
+      final selectedBackend = ref.read(settingsRepositoryProvider).ttsBackend;
+      final backend = selectedBackend == TtsBackend.none
+          ? TtsBackend.worker
+          : selectedBackend;
+      if (backend == TtsBackend.fish) {
+        showFishTtsVoiceSheet(context, english: true);
+        return;
+      }
       if (voices.hasError) {
         ref.invalidate(englishVoiceCatalogProvider(backend));
         ref.invalidate(englishVoicesProvider);
@@ -80,6 +85,10 @@ Widget buildEnglishVoiceAction(
       key: const ValueKey('tts-english-voice-action'),
       onPressed: enabled
           ? () {
+              if (backend == TtsBackend.fish) {
+                showFishTtsVoiceSheet(context, english: true);
+                return;
+              }
               if (voices.hasError) {
                 ref.invalidate(englishVoiceCatalogProvider(backend));
               }

@@ -14,6 +14,7 @@ class TtsVoiceList extends StatelessWidget {
     required this.onSelected,
     required this.onPreview,
     this.subtitleBuilder,
+    this.groupByQuality = true,
   });
 
   final List<WorkerTtsVoice> voices;
@@ -22,10 +23,16 @@ class TtsVoiceList extends StatelessWidget {
   final ValueChanged<WorkerTtsVoice> onSelected;
   final ValueChanged<WorkerTtsVoice> onPreview;
   final String Function(WorkerTtsVoice)? subtitleBuilder;
+  final bool groupByQuality;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    if (!groupByQuality) {
+      return AppTileGroup(
+        children: [for (final voice in voices) _tile(theme, voice)],
+      );
+    }
     final standard = voices.where((voice) => !voice.isDragonHd).toList();
     final dragonHd = voices.where((voice) => voice.isDragonHd).toList();
     int compare(WorkerTtsVoice a, WorkerTtsVoice b) {

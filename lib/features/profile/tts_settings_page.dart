@@ -19,7 +19,10 @@ import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/core/widgets/tts_voice_list.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/features/english/english_providers.dart';
-import 'package:poemath/features/english/widgets/english_voice_selector.dart';
+import 'package:poemath/features/profile/widgets/fish_tts_settings_card.dart';
+import 'package:poemath/features/profile/widgets/tts_service_actions.dart';
+import 'package:poemath/features/profile/widgets/tts_model_picker.dart';
+import 'package:poemath/features/profile/widgets/mimo_tts_model_sheet.dart';
 
 class TtsSettingsPage extends ConsumerStatefulWidget {
   const TtsSettingsPage({super.key});
@@ -79,6 +82,7 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
   late final TextEditingController _apiKeyController;
   late final TextEditingController _mimoBaseUrlController;
   late final TextEditingController _mimoApiKeyController;
+  late final TextEditingController _mimoModelController;
   bool _obscureApiKey = true;
   bool _obscureMimoApiKey = true;
 
@@ -114,6 +118,7 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
       text: settingsRepo.mimoTtsBaseUrl,
     );
     _mimoApiKeyController = TextEditingController();
+    _mimoModelController = TextEditingController(text: kDefaultMimoTtsModel);
     _loadVerification();
   }
 
@@ -138,6 +143,7 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
       if (verified) _loadCloudVoices();
       _mimoBaseUrlController.text = settingsRepo.mimoTtsBaseUrl;
       _mimoApiKeyController.text = mimoConfig?.apiKey ?? '';
+      _mimoModelController.text = mimoConfig?.model ?? kDefaultMimoTtsModel;
     } on Object catch (error, stackTrace) {
       // `on Object` 而非 `on Exception`：`settingsRepo` 的读取链最终落到
       // `HiveBoxes`，Hive 抛的 `HiveError extends Error`，`on Exception` 捕不到。
@@ -358,12 +364,28 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
     }
   }
 
+  Future<void> _selectMimoModel() async {
+    try {
+      final model = await showMimoTtsModelSheet(
+        context,
+        base: MimoTtsClient.normalizeBaseUrl(_mimoBaseUrlController.text),
+        apiKey: _mimoApiKeyController.text.trim(),
+        selected: _mimoModelController.text.trim(),
+      );
+      if (!mounted || model == null) return;
+      _updateState(() => _mimoModelController.text = model.id);
+    } on FormatException catch (error) {
+      if (mounted) _updateState(() => _mimoVerifyError = error.message);
+    }
+  }
+
   Future<void> _onSaveAndVerifyMimo() async {
     final settings = ref.read(settingsRepositoryProvider);
     final baseUrl = _mimoBaseUrlController.text.trim();
     final apiKey = _mimoApiKeyController.text.trim();
-    if (baseUrl.isEmpty || apiKey.isEmpty) {
-      _updateState(() => _mimoVerifyError = '服务地址与 API Key 均需填写');
+    final model = _mimoModelController.text.trim();
+    if (baseUrl.isEmpty || apiKey.isEmpty || model.isEmpty) {
+      _updateState(() => _mimoVerifyError = '服务地址、API Key 与模型均需填写');
       return;
     }
     _updateState(() {
@@ -375,17 +397,24 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
       final config = MimoTtsConfig(
         base: MimoTtsClient.normalizeBaseUrl(baseUrl),
         apiKey: apiKey,
+        model: model,
       );
       await _tts.verifyMimo(config);
       if (!mounted) return;
       authorize();
-      await settings.saveMimoTtsConfig(baseUrl: baseUrl, apiKey: apiKey);
+      await settings.saveMimoTtsConfig(
+        baseUrl: baseUrl,
+        apiKey: apiKey,
+        model: model,
+      );
       authorize();
       await settings.markMimoTtsVerified(expectedConfig: config);
       if (!mounted) return;
       _updateState(() {
         _mimoVerified = true;
         _editingMimoConfig = false;
+        _mimoModelController.text = model;
+        _obscureMimoApiKey = true;
       });
       AppLogger.d('MiMo 语音服务验证成功', tag: 'TtsSettings');
     } on FormatException catch (error) {
@@ -414,6 +443,7 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
         _editingMimoConfig = false;
         _mimoBaseUrlController.text = settings.mimoTtsBaseUrl;
         _mimoApiKeyController.text = config?.apiKey ?? '';
+        _mimoModelController.text = config?.model ?? kDefaultMimoTtsModel;
         _obscureMimoApiKey = true;
         _mimoVerifyError = null;
       });
@@ -433,7 +463,7 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('删除 MiMo 配置？'),
-        content: const Text('将删除 MiMo 服务地址与安全存储中的 API Key。'),
+        content: const Text('将删除 MiMo 服务地址、模型配置与安全存储中的 API Key。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -465,6 +495,7 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
         }
         _mimoApiKeyController.clear();
         _mimoBaseUrlController.text = MimoTtsClient.defaultBaseUrl;
+        _mimoModelController.text = kDefaultMimoTtsModel;
         _mimoVoice = settings.mimoTtsChineseVoice;
       });
       ref.invalidate(englishVoicesProvider);
@@ -630,6 +661,7 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
     _apiKeyController.dispose();
     _mimoBaseUrlController.dispose();
     _mimoApiKeyController.dispose();
+    _mimoModelController.dispose();
     super.dispose();
   }
 
@@ -706,7 +738,27 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
 
             ResponsiveCardGrid(
               preferredTileWidth: 400,
-              children: [_buildCloudCard(theme), _buildMimoCard(theme)],
+              children: [
+                _buildCloudCard(theme),
+                _buildMimoCard(theme),
+                FishTtsSettingsCard(
+                  active: _backend == TtsBackend.fish && _cloudEnabled,
+                  busy: _cloudBusy,
+                  onBusyChanged: (busy) =>
+                      _updateState(() => _cloudBusy = busy),
+                  onEnabledChanged: (enabled) => enabled
+                      ? _selectBackend(TtsBackend.fish)
+                      : _clearBackend(TtsBackend.fish),
+                  onConfigurationChanged: () {
+                    final settings = ref.read(settingsRepositoryProvider);
+                    _updateState(() {
+                      _backend = settings.ttsBackend;
+                      _cloudEnabled = settings.ttsCloudEnabled;
+                    });
+                    ref.invalidate(englishVoicesProvider);
+                  },
+                ),
+              ],
             ),
           ],
         ),
@@ -725,102 +777,21 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
     return selected?.localName ?? saved;
   }
 
-  Widget _buildVoiceSettings(
-    ThemeData theme, {
+  Widget _buildVoiceSettings({
     required TtsBackend backend,
     required bool showManagementActions,
     required bool actionsEnabled,
     VoidCallback? onEdit,
     VoidCallback? onDelete,
-  }) {
-    final chineseVoiceName = _chineseVoiceSummary(backend);
-    final actionStyle = TextButton.styleFrom(
-      minimumSize: const Size(0, SpacingTokens.minTapTarget),
-      padding: const EdgeInsets.symmetric(horizontal: SpacingTokens.xs),
-      textStyle: theme.textTheme.labelSmall,
-    );
-    return Padding(
-      padding: const EdgeInsets.only(top: SpacingTokens.sm),
-      child: Column(
-        children: [
-          const Divider(),
-          Row(
-            key: const ValueKey('tts-service-action-row'),
-            children: [
-              Expanded(
-                flex: 3,
-                child: Tooltip(
-                  message: '中文音色：$chineseVoiceName',
-                  child: TextButton.icon(
-                    key: const ValueKey('tts-chinese-voice-action'),
-                    onPressed: actionsEnabled
-                        ? () => _showChineseVoices(backend)
-                        : null,
-                    style: actionStyle,
-                    icon: const Icon(
-                      Icons.record_voice_over_outlined,
-                      size: 18,
-                    ),
-                    label: Text(
-                      '中 $chineseVoiceName',
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: SpacingTokens.xs),
-              Expanded(
-                flex: 3,
-                child: buildEnglishVoiceAction(
-                  context,
-                  ref,
-                  backend: backend,
-                  style: actionStyle,
-                  enabled: actionsEnabled,
-                ),
-              ),
-              if (showManagementActions) ...[
-                const SizedBox(width: SpacingTokens.xs),
-                Expanded(
-                  flex: 2,
-                  child: TextButton.icon(
-                    key: const ValueKey('tts-edit-action'),
-                    onPressed: onEdit,
-                    style: actionStyle,
-                    icon: const Icon(Icons.edit_outlined, size: 18),
-                    label: const Text(
-                      '修改',
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: SpacingTokens.xs),
-                Expanded(
-                  flex: 2,
-                  child: TextButton.icon(
-                    key: const ValueKey('tts-delete-action'),
-                    onPressed: onDelete,
-                    style: actionStyle,
-                    icon: const Icon(Icons.delete_outline, size: 18),
-                    label: const Text(
-                      '删除',
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+  }) => TtsServiceActions(
+    backend: backend,
+    chineseVoiceName: _chineseVoiceSummary(backend),
+    onChineseVoice: () => _showChineseVoices(backend),
+    showManagementActions: showManagementActions,
+    actionsEnabled: actionsEnabled,
+    onEdit: onEdit,
+    onDelete: onDelete,
+  );
 
   void _showChineseVoices(TtsBackend backend) {
     if (backend == TtsBackend.worker && _cloudVoices == null) {
@@ -987,7 +958,6 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
             ),
           ],
           _buildVoiceSettings(
-            theme,
             backend: TtsBackend.worker,
             showManagementActions: _verificationLoaded && !showForm,
             actionsEnabled: _verificationLoaded && !_cloudBusy,
@@ -1053,8 +1023,8 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
           ] else if (showForm) ...[
             Text(
               _mimoVerified
-                  ? '修改服务地址或 API Key 后需重新验证'
-                  : '填写 MiMo API 地址与 API Key',
+                  ? '修改服务地址、API Key 或模型后需重新验证'
+                  : '填写 MiMo API 地址、API Key 与模型',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -1095,6 +1065,15 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
                 ),
               ),
             ),
+            const SizedBox(height: SpacingTokens.sm),
+            TtsModelField(
+              inputKey: const ValueKey('mimo-model-input'),
+              selectorKey: const ValueKey('mimo-model-selector'),
+              controller: _mimoModelController,
+              enabled: !_cloudBusy,
+              onChanged: (_) => _updateState(() {}),
+              onSelect: _selectMimoModel,
+            ),
             if (_mimoVerifyError != null) ...[
               const SizedBox(height: SpacingTokens.sm),
               Text(
@@ -1110,7 +1089,10 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
               runSpacing: SpacingTokens.xs,
               children: [
                 FilledButton.icon(
-                  onPressed: _cloudBusy ? null : _onSaveAndVerifyMimo,
+                  onPressed:
+                      _cloudBusy || _mimoModelController.text.trim().isEmpty
+                      ? null
+                      : _onSaveAndVerifyMimo,
                   icon: _cloudBusy
                       ? const SizedBox(
                           width: 16,
@@ -1135,8 +1117,9 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
               ),
             ),
           ],
+          if (_verificationLoaded && !showForm)
+            Text(_mimoModelController.text, style: theme.textTheme.bodySmall),
           _buildVoiceSettings(
-            theme,
             backend: TtsBackend.mimo,
             showManagementActions: _verificationLoaded && !showForm,
             actionsEnabled: _verificationLoaded && !_cloudBusy,

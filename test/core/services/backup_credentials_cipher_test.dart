@@ -55,10 +55,7 @@ void main() {
   });
 
   test('空载荷抛 ArgumentError', () async {
-    await expectLater(
-      encryptCredentials(const {}, 'p'),
-      throwsArgumentError,
-    );
+    await expectLater(encryptCredentials(const {}, 'p'), throwsArgumentError);
   });
 
   test('错口令抛 FormatException 且消息含口令提示（AC2）', () async {
@@ -166,25 +163,18 @@ void main() {
     //
     // 未知键不可能来自篡改：走到白名单校验时 AES-GCM 认证已经通过，
     // 能产出合法密文的人必须知道口令。
-    final node = await encryptCredentials(
-      {
-        kCredKeyTencentSecretId: 'id-1',
-        kCredKeyTencentSecretKey: 'key-1',
-        'future_vendor_api_key': 'from-newer-version',
-      },
-      '正确口令-123',
-    );
+    final node = await encryptCredentials({
+      kCredKeyTencentSecretId: 'id-1',
+      kCredKeyTencentSecretKey: 'key-1',
+      'future_vendor_api_key': 'from-newer-version',
+    }, '正确口令-123');
 
     final restored = await decryptCredentials(node, '正确口令-123');
 
-    expect(
-      restored,
-      <String, String>{
-        kCredKeyTencentSecretId: 'id-1',
-        kCredKeyTencentSecretKey: 'key-1',
-      },
-      reason: '已知键必须照常恢复，未知键静默跳过',
-    );
+    expect(restored, <String, String>{
+      kCredKeyTencentSecretId: 'id-1',
+      kCredKeyTencentSecretKey: 'key-1',
+    }, reason: '已知键必须照常恢复，未知键静默跳过');
     expect(
       restored.containsKey('future_vendor_api_key'),
       isFalse,
@@ -212,6 +202,7 @@ void main() {
       kCredKeyTencentAppId,
       kCredKeyWorkerTtsApiKey,
       kCredKeyMimoTtsApiKey,
+      kCredKeyFishTtsApiKey,
       kCredKeyLlmApiKey,
       kCredKeyLlmApiKeyHint,
       kCredKeyLlmProviderKeys,
@@ -227,6 +218,7 @@ void main() {
       'tencent_asr_app_id',
       'worker_tts_api_key',
       'mimo_tts_api_key',
+      'fish_tts_api_key',
       'llm_api_key',
       'llm_api_key_hint',
       'llm_provider_keys',

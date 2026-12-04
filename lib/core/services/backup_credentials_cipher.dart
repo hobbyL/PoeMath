@@ -27,6 +27,7 @@ const String kCredKeyTencentSecretKey = 'tencent_asr_secret_key';
 const String kCredKeyTencentAppId = 'tencent_asr_app_id';
 const String kCredKeyWorkerTtsApiKey = 'worker_tts_api_key';
 const String kCredKeyMimoTtsApiKey = 'mimo_tts_api_key';
+const String kCredKeyFishTtsApiKey = 'fish_tts_api_key';
 const String kCredKeyLlmApiKey = 'llm_api_key';
 const String kCredKeyLlmApiKeyHint = 'llm_api_key_hint';
 const String kCredKeyLlmProviderKeys = 'llm_provider_keys';
@@ -48,6 +49,7 @@ const List<String> kBackupCredentialKeys = [
   kCredKeyTencentAppId,
   kCredKeyWorkerTtsApiKey,
   kCredKeyMimoTtsApiKey,
+  kCredKeyFishTtsApiKey,
   kCredKeyLlmApiKey,
   kCredKeyLlmApiKeyHint,
   kCredKeyLlmProviderKeys,

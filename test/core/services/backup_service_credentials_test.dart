@@ -25,6 +25,26 @@ final class _MemoryCredentialStore extends SecureCredentialStore {
   String tencentAppId = '';
   String? workerApiKey;
   String? mimoApiKey;
+  String? fishApiKey;
+  bool failNextFishWrite = false;
+
+  @override
+  Future<String?> readFishTtsApiKey() async => fishApiKey;
+
+  @override
+  Future<void> saveFishTtsApiKey(String key) async {
+    fishApiKey = key;
+    if (failNextFishWrite) {
+      failNextFishWrite = false;
+      throw StateError('partial fish credential write');
+    }
+  }
+
+  @override
+  Future<void> deleteFishTtsApiKey() async {
+    fishApiKey = null;
+  }
+
   bool failNextWorkerWrite = false;
 
   /// 模拟安全存储不可用（系统密钥库被重置 / 桌面无插件）。
@@ -204,6 +224,26 @@ void main() {
       (jsonDecode(plain) as Map<String, dynamic>).containsKey('credentials'),
       isFalse,
     );
+  });
+
+  test('Fish Key 加密往返、明文不泄露、恢复失败补偿', () async {
+    await credentialStore.saveFishTtsApiKey('fish-private-api-key');
+    final encrypted = await backupService.exportToJson(passphrase: '同步口令');
+    expect(encrypted, isNot(contains('fish-private-api-key')));
+    expect(
+      await backupService.exportToJson(),
+      isNot(contains('fish-private-api-key')),
+    );
+    await credentialStore.deleteFishTtsApiKey();
+    await backupService.restoreFromJson(encrypted, passphrase: '同步口令');
+    expect(credentialStore.fishApiKey, 'fish-private-api-key');
+    await credentialStore.saveFishTtsApiKey('original-key');
+    credentialStore.failNextFishWrite = true;
+    await expectLater(
+      backupService.restoreFromJson(encrypted, passphrase: '同步口令'),
+      throwsStateError,
+    );
+    expect(credentialStore.fishApiKey, 'original-key');
   });
 
   test('旧备份缺 APPID 且两项密钥相同，保留本机实时配置', () async {

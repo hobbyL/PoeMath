@@ -21,6 +21,9 @@ import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/core/services/speech/speech_recognition_models.dart';
 import 'package:poemath/core/services/tts/tts_models.dart';
 import 'package:poemath/core/services/tts/mimo_tts_client.dart';
+import 'package:poemath/core/services/tts/mimo_tts_catalog.dart';
+import 'package:poemath/core/services/tts/fish_tts_client.dart';
+import 'package:poemath/core/services/tts/fish_tts_catalog.dart';
 import 'package:poemath/core/services/tts/worker_tts_client.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/settings_constraints.dart';
@@ -706,7 +709,14 @@ class SettingsRepository {
   static const String _keyTtsCloudVoice = 'tts_cloud_voice';
   static const String _keyTtsCloudStyle = 'tts_cloud_style';
   static const String _keyTtsBackend = 'tts_backend';
+  static const String _keyFishTtsBaseUrl = 'fish_tts_base_url';
+  static const String _keyFishTtsModel = 'fish_tts_model';
+  static const String _keyFishTtsChineseVoice = 'fish_tts_chinese_voice';
+  static const String _keyFishTtsEnglishVoice = 'fish_tts_english_voice_v1';
+  static const String _keyFishTtsVerifiedFingerprint =
+      'fish_tts_verified_fingerprint';
   static const String _keyMimoTtsBaseUrl = 'mimo_tts_base_url';
+  static const String _keyMimoTtsModel = 'mimo_tts_model';
   static const String _keyMimoTtsChineseVoice = 'mimo_tts_chinese_voice';
   static const String _keyMimoTtsEnglishVoice = 'mimo_tts_english_voice_v1';
   static const String _keyWorkerTtsVerifiedFingerprint =
@@ -948,6 +958,7 @@ class SettingsRepository {
   TtsBackend get ttsBackend =>
       switch (HiveBoxes.settings.get(_keyTtsBackend, defaultValue: 'worker')) {
         'mimo' => TtsBackend.mimo,
+        'fish' => TtsBackend.fish,
         'none' => TtsBackend.none,
         _ => TtsBackend.worker,
       };
@@ -957,6 +968,9 @@ class SettingsRepository {
     authorize();
     if (backend == TtsBackend.mimo && !await isMimoTtsVerified()) {
       throw StateError('请先保存并验证 MiMo 服务');
+    }
+    if (backend == TtsBackend.fish && !await isFishTtsVerified()) {
+      throw StateError('请先保存并验证 Fish Audio 服务');
     }
     authorize();
     await HiveBoxes.settings.put(_keyTtsBackend, backend.name);
@@ -994,9 +1008,199 @@ class SettingsRepository {
     await HiveBoxes.settings.put(_keyTtsCloudStyle, style);
   }
 
+  String get fishTtsBaseUrl => HiveBoxes.settings.get(
+    _keyFishTtsBaseUrl,
+    defaultValue: FishTtsClient.defaultBaseUrl,
+  ) as String;
+
+  String get fishTtsModel => HiveBoxes.settings.get(
+    _keyFishTtsModel,
+    defaultValue: kDefaultFishTtsModel,
+  ) as String;
+
+  String get fishTtsChineseVoice =>
+      HiveBoxes.settings.get(_keyFishTtsChineseVoice, defaultValue: '')
+          as String;
+
+  String get fishTtsEnglishVoice => HiveBoxes.settings.get(
+    ProfileScope.key(_keyFishTtsEnglishVoice),
+    defaultValue: '',
+  ) as String;
+
+  String? get fishTtsChineseVoiceName =>
+      _fishVoiceName(_keyFishTtsChineseVoice, fishTtsChineseVoice);
+
+  String? get fishTtsEnglishVoiceName => _fishVoiceName(
+    ProfileScope.key(_keyFishTtsEnglishVoice),
+    fishTtsEnglishVoice,
+  );
+
+  String? _fishVoiceName(String key, String id) {
+    final value = HiveBoxes.settings.get('${key}_details');
+    return value is Map && value['id'] == id && value['name'] is String
+        ? value['name'] as String
+        : null;
+  }
+
+  Future<void> setFishTtsVoice(
+    String referenceId, {
+    bool english = false,
+    String? name,
+  }) async {
+    ParentAccessService.instance.assertAllowed();
+    final key = english
+        ? ProfileScope.key(_keyFishTtsEnglishVoice)
+        : _keyFishTtsChineseVoice;
+    await HiveBoxes.settings.putAll({
+      key: referenceId.trim(),
+      '${key}_details': {'id': referenceId.trim(), 'name': name?.trim()},
+    });
+  }
+
+  Future<FishTtsConfig?> readFishTtsConfig() =>
+      CredentialConfigurationAccess.exclusive(() async {
+        _assertCredentialConsistent('fish_tts', 'default');
+        final key = await _credentialStore.readFishTtsApiKey();
+        if (key == null || key.isEmpty) return null;
+        return FishTtsConfig(
+          base: FishTtsClient.normalizeBaseUrl(fishTtsBaseUrl),
+          apiKey: key,
+          model: fishTtsModel,
+        );
+      });
+
+  Future<void> _changeFishTtsKey(
+    String? key,
+    List<Future<void> Function()> undo,
+    void Function() authorize,
+  ) async {
+    final previous = await _credentialStore.readFishTtsApiKey();
+    authorize();
+    undo.add(
+      () => previous == null
+          ? _credentialStore.deleteFishTtsApiKey()
+          : _credentialStore.saveFishTtsApiKey(previous),
+    );
+    if (key == null) {
+      await _credentialStore.deleteFishTtsApiKey();
+    } else {
+      await _credentialStore.saveFishTtsApiKey(key);
+    }
+    authorize();
+  }
+
+  Future<void> saveFishTtsConfig({
+    required String baseUrl,
+    required String apiKey,
+    required String model,
+  }) async {
+    final base = FishTtsClient.normalizeBaseUrl(baseUrl);
+    final key = apiKey.trim();
+    if (key.isEmpty) throw const FormatException('API Key 不能为空');
+    if (!isFishTtsModelId(model)) {
+      throw const FormatException('请选择有效的语音模型');
+    }
+    await _changeCredentialConfiguration(
+      kind: 'fish_tts',
+      id: 'default',
+      settingsKeys: [
+        _keyFishTtsBaseUrl,
+        _keyFishTtsModel,
+        _keyFishTtsVerifiedFingerprint,
+      ],
+      work: (undo, authorize) async {
+        await _changeFishTtsKey(key, undo, authorize);
+        await HiveBoxes.settings.put(_keyFishTtsBaseUrl, base.toString());
+        authorize();
+        await HiveBoxes.settings.put(_keyFishTtsModel, model);
+        authorize();
+        await HiveBoxes.settings.delete(_keyFishTtsVerifiedFingerprint);
+      },
+    );
+  }
+
+  Future<bool> isFishTtsVerified() =>
+      CredentialConfigurationAccess.exclusive(() async {
+        final config = await readFishTtsConfig();
+        return config != null &&
+            isFishTtsModelId(config.model) &&
+            HiveBoxes.settings.get(_keyFishTtsVerifiedFingerprint) ==
+                _fishTtsConfigFingerprint(config);
+      });
+
+  Future<void> markFishTtsVerified({required FishTtsConfig expectedConfig}) =>
+      _changeCredentialConfiguration(
+        kind: 'fish_tts',
+        id: 'default',
+        replacesCredentials: false,
+        settingsKeys: [_keyFishTtsVerifiedFingerprint],
+        work: (_, authorize) async {
+          final key = await _credentialStore.readFishTtsApiKey();
+          final config = key == null
+              ? null
+              : FishTtsConfig(
+                  base: FishTtsClient.normalizeBaseUrl(fishTtsBaseUrl),
+                  apiKey: key,
+                  model: fishTtsModel,
+                );
+          authorize();
+          if (config == null ||
+              _fishTtsConfigFingerprint(config) !=
+                  _fishTtsConfigFingerprint(expectedConfig)) {
+            throw const FormatException('Fish Audio 配置已改变，请重新验证');
+          }
+          await HiveBoxes.settings.put(
+            _keyFishTtsVerifiedFingerprint,
+            _fishTtsConfigFingerprint(config),
+          );
+        },
+      );
+
+  Future<void> deleteFishTtsConfig() => _changeCredentialConfiguration(
+    kind: 'fish_tts',
+    id: 'default',
+    settingsKeys: [
+      _keyFishTtsBaseUrl,
+      _keyFishTtsModel,
+      _keyFishTtsVerifiedFingerprint,
+      _keyTtsBackend,
+      _keyTtsCloudEnabled,
+    ],
+    work: (undo, authorize) async {
+      await _changeFishTtsKey(null, undo, authorize);
+      for (final key in [
+        _keyFishTtsBaseUrl,
+        _keyFishTtsModel,
+        _keyFishTtsVerifiedFingerprint,
+      ]) {
+        authorize();
+        await HiveBoxes.settings.delete(key);
+      }
+      if (ttsBackend == TtsBackend.fish) {
+        authorize();
+        await HiveBoxes.settings.put(_keyTtsBackend, 'none');
+        authorize();
+        await HiveBoxes.settings.put(_keyTtsCloudEnabled, false);
+      }
+    },
+  );
+
+  static String _fishTtsConfigFingerprint(FishTtsConfig config) => sha256
+      .convert(
+        utf8.encode(
+          jsonEncode([config.base.toString(), config.apiKey, config.model]),
+        ),
+      )
+      .toString();
+
   String get mimoTtsBaseUrl => HiveBoxes.settings.get(
     _keyMimoTtsBaseUrl,
     defaultValue: MimoTtsClient.defaultBaseUrl,
+  ) as String;
+
+  String get mimoTtsModel => HiveBoxes.settings.get(
+    _keyMimoTtsModel,
+    defaultValue: kDefaultMimoTtsModel,
   ) as String;
 
   String get mimoTtsChineseVoice => HiveBoxes.settings.get(
@@ -1034,7 +1238,7 @@ class SettingsRepository {
         final apiKey = await _credentialStore.readMimoTtsApiKey();
         if (apiKey == null || apiKey.isEmpty) return null;
         final base = MimoTtsClient.normalizeBaseUrl(mimoTtsBaseUrl);
-        return MimoTtsConfig(base: base, apiKey: apiKey);
+        return MimoTtsConfig(base: base, apiKey: apiKey, model: mimoTtsModel);
       });
 
   Future<void> _changeMimoTtsKey(
@@ -1060,17 +1264,27 @@ class SettingsRepository {
   Future<void> saveMimoTtsConfig({
     required String baseUrl,
     required String apiKey,
+    String model = kDefaultMimoTtsModel,
   }) async {
     final normalized = MimoTtsClient.normalizeBaseUrl(baseUrl);
     final key = apiKey.trim();
     if (key.isEmpty) throw ArgumentError('API Key 不能为空');
+    if (!isMimoTtsModelId(model)) {
+      throw const FormatException('请选择或输入有效的 MiMo 语音模型 ID');
+    }
     await _changeCredentialConfiguration(
       kind: 'mimo_tts',
       id: 'default',
-      settingsKeys: [_keyMimoTtsBaseUrl, _keyMimoTtsVerifiedFingerprint],
+      settingsKeys: [
+        _keyMimoTtsBaseUrl,
+        _keyMimoTtsModel,
+        _keyMimoTtsVerifiedFingerprint,
+      ],
       work: (undo, authorize) async {
         await _changeMimoTtsKey(key, undo, authorize);
         await HiveBoxes.settings.put(_keyMimoTtsBaseUrl, normalized.toString());
+        authorize();
+        await HiveBoxes.settings.put(_keyMimoTtsModel, model);
         authorize();
         await HiveBoxes.settings.delete(_keyMimoTtsVerifiedFingerprint);
       },
@@ -1083,7 +1297,12 @@ class SettingsRepository {
         if (config == null) return false;
         final stored =
             HiveBoxes.settings.get(_keyMimoTtsVerifiedFingerprint) as String?;
-        return stored == _mimoTtsConfigFingerprint(config);
+        if (stored == _mimoTtsConfigFingerprint(config)) return true;
+        // Old verification only covered base/key because the model was fixed.
+        // Accept it solely when no explicit model has ever been saved.
+        return !HiveBoxes.settings.containsKey(_keyMimoTtsModel) &&
+            config.model == kDefaultMimoTtsModel &&
+            stored == _mimoTtsConfigFingerprint(config, legacy: true);
       });
 
   Future<void> markMimoTtsVerified({MimoTtsConfig? expectedConfig}) {
@@ -1099,6 +1318,7 @@ class SettingsRepository {
         final config = MimoTtsConfig(
           base: MimoTtsClient.normalizeBaseUrl(mimoTtsBaseUrl),
           apiKey: key,
+          model: mimoTtsModel,
         );
         final fingerprint = _mimoTtsConfigFingerprint(config);
         if (expectedConfig != null &&
@@ -1119,6 +1339,7 @@ class SettingsRepository {
     settingsKeys: [
       _keyMimoTtsVerifiedFingerprint,
       _keyMimoTtsBaseUrl,
+      _keyMimoTtsModel,
       _keyMimoTtsChineseVoice,
     ],
     work: (undo, authorize) async {
@@ -1126,6 +1347,7 @@ class SettingsRepository {
       for (final key in [
         _keyMimoTtsVerifiedFingerprint,
         _keyMimoTtsBaseUrl,
+        _keyMimoTtsModel,
         _keyMimoTtsChineseVoice,
       ]) {
         authorize();
@@ -1263,10 +1485,14 @@ class SettingsRepository {
     return sha256.convert(utf8.encode(canonical)).toString();
   }
 
-  static String _mimoTtsConfigFingerprint(MimoTtsConfig config) {
+  static String _mimoTtsConfigFingerprint(
+    MimoTtsConfig config, {
+    bool legacy = false,
+  }) {
     final canonical = jsonEncode(<String>[
       config.base.toString(),
       config.apiKey,
+      if (!legacy) config.model,
     ]);
     return sha256.convert(utf8.encode(canonical)).toString();
   }

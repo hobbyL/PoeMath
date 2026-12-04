@@ -456,6 +456,10 @@ class BackupService {
       if (mimoApiKey != null && mimoApiKey.isNotEmpty) {
         payload[kCredKeyMimoTtsApiKey] = mimoApiKey;
       }
+      final fishApiKey = await _secureStore.readFishTtsApiKey();
+      if (fishApiKey != null && fishApiKey.isNotEmpty) {
+        payload[kCredKeyFishTtsApiKey] = fishApiKey;
+      }
       final llmApiKey = await _readActiveLlmApiKey();
       if (llmApiKey != null && llmApiKey.isNotEmpty) {
         payload[kCredKeyLlmApiKey] = llmApiKey;
@@ -988,6 +992,16 @@ class BackupService {
             : _secureStore.saveMimoTtsApiKey(old),
       );
       await _secureStore.saveMimoTtsApiKey(mimoApiKey);
+    }
+    final fishApiKey = credentials[kCredKeyFishTtsApiKey];
+    if (fishApiKey != null && fishApiKey.isNotEmpty) {
+      final old = await _secureStore.readFishTtsApiKey();
+      undo.add(
+        () => old == null
+            ? _secureStore.deleteFishTtsApiKey()
+            : _secureStore.saveFishTtsApiKey(old),
+      );
+      await _secureStore.saveFishTtsApiKey(fishApiKey);
     }
     final providerPayload = credentials[kCredKeyLlmProviderKeys];
     if (providerPayload != null) {

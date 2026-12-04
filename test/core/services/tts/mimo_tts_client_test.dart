@@ -100,12 +100,21 @@ void main() {
     );
 
     final chunks = await client
-        .streamPcm16(config: _config, text: 'Hello', voice: 'Mia')
+        .streamPcm16(
+          config: MimoTtsConfig(
+            base: _config.base,
+            apiKey: _config.apiKey,
+            model: 'mimo-future-tts',
+          ),
+          text: 'Hello',
+          voice: 'Mia',
+        )
         .toList();
 
     expect(captured.url.path, '/v1/chat/completions');
     expect(captured.headers['accept'], 'text/event-stream');
     final body = jsonDecode(captured.body) as Map<String, dynamic>;
+    expect(body['model'], 'mimo-future-tts');
     expect(body['stream'], isTrue);
     expect(body['audio'], {'format': 'pcm16', 'voice': 'Mia'});
     expect(body['messages'], [
@@ -113,6 +122,39 @@ void main() {
     ]);
     expect(chunks, [first, second]);
     client.close();
+  });
+
+  test('验证使用手动模型，空白或特殊模式模型不发送合成请求', () async {
+    final requests = <http.Request>[];
+    final client = MimoTtsClient(
+      httpClient: MockClient((request) async {
+        requests.add(request);
+        return _wavResponse();
+      }),
+    );
+    addTearDown(client.close);
+    MimoTtsConfig config(String model) =>
+        MimoTtsConfig(base: _config.base, apiKey: _config.apiKey, model: model);
+    await client.verify(config('proxy/custom-speech'));
+    expect(jsonDecode(requests.single.body)['model'], 'proxy/custom-speech');
+    for (final invalid in [
+      '',
+      'bad model\n',
+      'mimo-v2.5-tts-voiceclone',
+      'mimo-v2.5-tts-voicedesign',
+    ]) {
+      await expectLater(
+        client.verify(config(invalid)),
+        throwsA(
+          isA<MimoTtsException>().having(
+            (e) => e.kind,
+            'kind',
+            MimoTtsErrorKind.request,
+          ),
+        ),
+      );
+    }
+    expect(requests, hasLength(1));
   });
 
   test('WAV 响应结构无效和鉴权错误均映射为安全错误', () async {

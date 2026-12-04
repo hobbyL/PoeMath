@@ -32,6 +32,7 @@ class _Settings extends Fake implements SettingsRepository {
   final TtsBackend backend;
   final bool enabled;
   final bool verified;
+  String model = 'mimo-v2.5-tts';
 
   @override
   TtsBackend get ttsBackend => backend;
@@ -44,7 +45,8 @@ class _Settings extends Fake implements SettingsRepository {
   @override
   Future<bool> isMimoTtsVerified() async => verified;
   @override
-  Future<MimoTtsConfig?> readMimoTtsConfig() async => _config;
+  Future<MimoTtsConfig?> readMimoTtsConfig() async =>
+      MimoTtsConfig(base: _config.base, apiKey: _config.apiKey, model: model);
 }
 
 class _PcmPlayer implements PcmStreamPlayer {
@@ -171,7 +173,7 @@ void main() {
     );
     final player = _PcmPlayer();
     final service = TtsService(
-      _Settings(),
+      _Settings()..model = 'mimo-future-tts',
       mimoClient: client,
       pcmPlayer: player,
     );
@@ -180,7 +182,7 @@ void main() {
 
     final body = jsonDecode(captured.body) as Map<String, dynamic>;
     expect(captured.url.path, '/v1/chat/completions');
-    expect(body['model'], 'mimo-v2.5-tts');
+    expect(body['model'], 'mimo-future-tts');
     expect(body['stream'], isTrue);
     expect(body['audio'], {'format': 'pcm16', 'voice': '茉莉'});
     expect(player.chunks, [pcm]);
@@ -212,8 +214,9 @@ void main() {
     );
     final player = RecordingNarrationPlayer()..automatic = true;
     final cache = MemoryNarrationCache();
+    final settings = _Settings();
     final service = TtsService(
-      _Settings(),
+      settings,
       mimoClient: client,
       narrationPlayerFactory: () => player,
     );
@@ -239,6 +242,13 @@ void main() {
     expect(player.audio, hasLength(2));
     expect(player.audio.map((clip) => clip.format), everyElement('wav'));
     expect(cache.entries.keys.single, contains('|wav'));
+    settings.model = 'mimo-future-tts';
+    await narrate();
+    await narrate();
+    expect(requests, hasLength(2));
+    expect(jsonDecode(requests.last.body)['model'], 'mimo-future-tts');
+    expect(cache.entries, hasLength(2));
+    expect(player.audio, hasLength(4));
     service.dispose();
     client.close();
   });

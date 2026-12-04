@@ -11,6 +11,7 @@ import 'package:poemath/core/services/cache_file_storage.dart';
 import 'package:poemath/core/services/cloud_usage_service.dart';
 import 'package:poemath/core/services/tts/tts_models.dart';
 import 'package:poemath/core/services/tts/mimo_tts_client.dart';
+import 'package:poemath/core/services/tts/fish_tts_client.dart';
 import 'package:poemath/core/services/tts/pcm_stream_player.dart';
 import 'package:poemath/core/services/tts/worker_tts_client.dart';
 import 'package:poemath/core/services/tts/narration_audio_cache.dart';
@@ -46,6 +47,7 @@ class TtsService {
   final SettingsRepository _settings;
   final WorkerTtsClient? _cloudClient;
   final MimoTtsClient? _mimoClient;
+  final FishTtsClient? _fishClient;
   final PcmStreamPlayer Function()? _pcmPlayerFactory;
 
   /// 旧系统引擎的兼容接口，仅显式启用时可用；应用使用默认服务模式。
@@ -61,6 +63,7 @@ class TtsService {
 
   WorkerTtsConfig? _cloudConfig;
   MimoTtsConfig? _mimoConfig;
+  FishTtsConfig? _fishConfig;
   TtsBackend? _activeBackend;
 
   /// 鉴权类错误（401）后置位：本次朗读整段降级系统音色，
@@ -90,6 +93,7 @@ class TtsService {
     FlutterTts? flutterTts,
     this._cloudClient,
     this._mimoClient,
+    this._fishClient,
     this._pcmPlayer,
     this._pcmPlayerFactory,
     this._cloudPlayer,
@@ -132,8 +136,8 @@ class TtsService {
 
   TtsBackend? _snapshotBackend() {
     // Existing test and compatibility constructions inject only the Worker
-    // client. Production always injects both clients through Riverpod.
-    if (_mimoClient == null) return TtsBackend.worker;
+    // client. Production injects all clients through Riverpod.
+    if (_mimoClient == null && _fishClient == null) return TtsBackend.worker;
     try {
       return _settings.ttsBackend;
     } on Object {
@@ -192,10 +196,12 @@ class TtsService {
 
   /// 朗读会话入口：刷新云端可用状态（开关 + 自建服务验证）。
   Future<void> _refreshCloudState({bool forProviderPreview = false}) async {
+    final generation = _sessionGeneration;
     _cloudSessionDisabled = false;
     _cloudConfig = null;
     _mimoConfig = null;
-    if (_cloudClient == null && _mimoClient == null) {
+    _fishConfig = null;
+    if (_cloudClient == null && _mimoClient == null && _fishClient == null) {
       return;
     }
     if (!forProviderPreview && !_settings.ttsCloudEnabled) {
@@ -207,21 +213,34 @@ class TtsService {
           if (_cloudClient == null || !await _settings.isWorkerTtsVerified()) {
             return;
           }
-          _cloudConfig = await _settings.readWorkerTtsConfig();
+          final config = await _settings.readWorkerTtsConfig();
+          if (generation != _sessionGeneration) return;
+          _cloudConfig = config;
         case TtsBackend.mimo:
           if (_mimoClient == null || !await _settings.isMimoTtsVerified()) {
             return;
           }
-          _mimoConfig = await _settings.readMimoTtsConfig();
+          final config = await _settings.readMimoTtsConfig();
+          if (generation != _sessionGeneration) return;
+          _mimoConfig = config;
+        case TtsBackend.fish:
+          if (_fishClient == null || !await _settings.isFishTtsVerified()) {
+            return;
+          }
+          final config = await _settings.readFishTtsConfig();
+          if (generation != _sessionGeneration) return;
+          _fishConfig = config;
         case TtsBackend.none:
           return;
         case null:
           return;
       }
     } on Object catch (error) {
+      if (generation != _sessionGeneration) return;
       AppLogger.w('读取朗读服务配置失败：$error', tag: _logTag);
       _cloudConfig = null;
       _mimoConfig = null;
+      _fishConfig = null;
     }
   }
 
@@ -231,6 +250,8 @@ class TtsService {
       _cloudClient != null && _cloudConfig != null && !_cloudSessionDisabled,
     TtsBackend.mimo =>
       _mimoClient != null && _mimoConfig != null && !_cloudSessionDisabled,
+    TtsBackend.fish =>
+      _fishClient != null && _fishConfig != null && !_cloudSessionDisabled,
     TtsBackend.none => false,
     null => false,
   };
@@ -240,6 +261,9 @@ class TtsService {
     String text, {
     WorkerTtsVoice? voice,
   }) async {
+    if (_activeBackend == TtsBackend.fish) {
+      return _synthesizeFishStrict(text, voice: voice);
+    }
     final voiceName = voice?.shortName ?? _settings.ttsCloudVoice;
     final style = voice == null ? _settings.ttsCloudStyle : 'general';
     final rate = workerRateFor(_settings.ttsSpeed);
@@ -267,6 +291,43 @@ class TtsService {
     return bytes;
   }
 
+  Future<Uint8List> _synthesizeFishStrict(
+    String text, {
+    WorkerTtsVoice? voice,
+  }) async {
+    final config = _fishConfig!;
+    final referenceId = voice?.shortName ?? _settings.fishTtsChineseVoice;
+    final speed = _settings.ttsSpeed;
+    final key = NarrationAudioCache.key([
+      1,
+      'fish',
+      config.base.toString(),
+      config.model,
+      referenceId,
+      fishSpeedFor(speed),
+      'mp3',
+      text,
+    ]);
+    final cached = _cloudCache.remove(key);
+    if (cached != null) {
+      _cloudCache[key] = cached;
+      return cached;
+    }
+    final generation = _sessionGeneration;
+    final cacheGeneration = _cloudCacheGeneration;
+    final bytes = await _fishClient!.synthesize(
+      config: config,
+      text: text,
+      referenceId: referenceId,
+      speed: speed,
+    );
+    if (_sessionCompleted(generation) &&
+        cacheGeneration == _cloudCacheGeneration) {
+      _storeCache(key, bytes);
+    }
+    return bytes;
+  }
+
   /// 默认直接报告合成错误；仅旧引擎兼容模式允许返回 null 并回退。
   ///
   /// 鉴权类错误（401，key 被换/撤销）将本次朗读整段降级。
@@ -275,6 +336,10 @@ class TtsService {
     try {
       return await _synthesizeStrict(text);
     } on CloudQuotaExceededException catch (error) {
+      if (!allowSystemFallback) throw TtsException(error.message);
+      _cloudSessionDisabled = true;
+      return null;
+    } on FishTtsException catch (error) {
       if (!allowSystemFallback) throw TtsException(error.message);
       _cloudSessionDisabled = true;
       return null;
@@ -392,8 +457,17 @@ class TtsService {
         AppLogger.w('MiMo 音频播放失败，回退系统音色：$error', tag: _logTag);
       }
     }
-    if (!systemOnly && _cloudMode && _activeBackend == TtsBackend.worker) {
-      final bytes = await _synthesizeCloud(text);
+    if (!systemOnly &&
+        _cloudMode &&
+        (_activeBackend == TtsBackend.worker ||
+            _activeBackend == TtsBackend.fish)) {
+      final Uint8List? bytes;
+      try {
+        bytes = await _synthesizeCloud(text);
+      } on Object {
+        if (!_sessionCompleted(generation)) return;
+        rethrow;
+      }
       if (bytes != null) {
         // 合成 await 是长窗口：返回后再次校验代际，stop 抢跑或新会话
         // 接管均不再发起播放（孤儿音频根治点）。
@@ -594,23 +668,29 @@ class TtsService {
       }
       return;
     }
-    if (_cloudClient == null || _cloudConfig == null) {
+    if (_activeBackend == TtsBackend.fish &&
+        (_fishClient == null || _fishConfig == null)) {
+      _isSpeaking = false;
+      throw const FishTtsException(
+        '请先保存并验证 Fish Audio 服务',
+        kind: FishTtsErrorKind.authentication,
+      );
+    }
+    if (_activeBackend != TtsBackend.fish &&
+        (_cloudClient == null || _cloudConfig == null)) {
       _isSpeaking = false;
       throw const WorkerTtsException(
         '请先保存并验证 TTS 服务',
         kind: WorkerTtsErrorKind.authentication,
       );
     }
-    final Uint8List bytes;
     try {
-      bytes = await _synthesizeStrict(text, voice: voice);
+      final bytes = await _synthesizeStrict(text, voice: voice);
+      if (generation != _sessionGeneration) return;
+      await _cloudPlayerResolved.play(bytes);
     } on Object {
       if (generation != _sessionGeneration) return;
       rethrow;
-    }
-    if (generation != _sessionGeneration) return;
-    try {
-      await _cloudPlayerResolved.play(bytes);
     } finally {
       if (generation == _sessionGeneration) _isSpeaking = false;
     }
@@ -642,6 +722,17 @@ class TtsService {
     await client.verify(config);
   }
 
+  Future<void> verifyFish(FishTtsConfig config) async {
+    final client = _fishClient;
+    if (client == null) {
+      throw const FishTtsException(
+        'Fish Audio 客户端不可用',
+        kind: FishTtsErrorKind.response,
+      );
+    }
+    await client.verify(config);
+  }
+
   /// 拉取云端音色目录（voices 端点无需认证）。
   ///
   /// 地址取自已保存的设置；失败上抛，调用方回退内置精选。
@@ -650,6 +741,21 @@ class TtsService {
     TtsBackend? backend,
   }) async {
     final selectedBackend = backend ?? _snapshotBackend();
+    if (selectedBackend == TtsBackend.fish) {
+      final english = locale.split(RegExp('[-_]')).first.toLowerCase() == 'en';
+      final config = await _settings.readFishTtsConfig();
+      final client = _fishClient;
+      if (client == null || config == null) {
+        throw const FishTtsException(
+          '请先配置 Fish Audio 服务',
+          kind: FishTtsErrorKind.authentication,
+        );
+      }
+      return (await client.listVoices(
+        config: config,
+        language: english ? 'en' : 'zh',
+      )).voices;
+    }
     if (selectedBackend == TtsBackend.mimo) {
       return locale.split(RegExp('[-_]')).first.toLowerCase() == 'en'
           ? kMimoEnglishVoices
@@ -698,6 +804,7 @@ class TtsService {
     _isSpeaking = true;
     _activeBackend = _snapshotBackend();
     _mimoClient?.cancelPending();
+    _fishClient?.cancelPending();
     _warmMimoPlayer();
 
     try {
@@ -749,6 +856,7 @@ class TtsService {
     _stopRequested = false;
     _activeBackend = _snapshotBackend();
     _mimoClient?.cancelPending();
+    _fishClient?.cancelPending();
     _warmMimoPlayer();
 
     // 分割句子（按中文标点和换行）。
@@ -801,6 +909,7 @@ class TtsService {
     _stopRequested = false;
     _activeBackend = _snapshotBackend();
     _mimoClient?.cancelPending();
+    _fishClient?.cancelPending();
     _warmMimoPlayer();
 
     await _runSegments(
@@ -864,6 +973,7 @@ class TtsService {
     final cancelling = _retireNarration();
     _cloudClient?.cancelPending();
     _mimoClient?.cancelPending();
+    _fishClient?.cancelPending();
     // 会话令牌递增：所有在途会话（含引擎 stop 失败后仍挂起的旧循环）
     // 在下一次迭代 / 段发起前按代际退出——即使后续新入口复位
     // `_stopRequested`，旧会话也不会复活（缺陷 1 根治点）。
@@ -912,6 +1022,7 @@ class TtsService {
     }
     _cloudClient?.cancelPending();
     _mimoClient?.cancelPending();
+    _fishClient?.cancelPending();
     clearCloudCache();
     _sessionGeneration++; // 使所有在途会话失效。
     _isSpeaking = false;
@@ -984,6 +1095,7 @@ class TtsService {
     _finishSystemSpeech();
     _cloudClient?.cancelPending();
     _mimoClient?.cancelPending();
+    _fishClient?.cancelPending();
     final generation = ++_sessionGeneration;
     _stopRequested = false;
     _isSpeaking = true;
@@ -1018,9 +1130,11 @@ class TtsService {
           : Map<String, String>.unmodifiable(_settings.ttsVoice!);
       cloudVoiceName =
           cloudVoice?.shortName ??
-          (backend == TtsBackend.mimo
-              ? _settings.mimoTtsChineseVoice
-              : _settings.ttsCloudVoice);
+          switch (backend) {
+            TtsBackend.fish => _settings.fishTtsChineseVoice,
+            TtsBackend.mimo => _settings.mimoTtsChineseVoice,
+            _ => _settings.ttsCloudVoice,
+          };
       style = backend == TtsBackend.worker && cloudVoice == null
           ? _settings.ttsCloudStyle
           : 'general';
@@ -1032,6 +1146,7 @@ class TtsService {
     final rate = workerRateFor(speed);
     Future<WorkerTtsConfig?>? configuration;
     Future<MimoTtsConfig?>? mimoConfiguration;
+    Future<FishTtsConfig?>? fishConfiguration;
     Future<String>? systemIdentity;
     var allowCloudRequest = true;
     Future<WorkerTtsConfig?> config() => configuration ??= (() async {
@@ -1058,11 +1173,62 @@ class TtsService {
         return null;
       }
     })();
+    Future<FishTtsConfig?> fishConfig() => fishConfiguration ??= (() async {
+      if (backend != TtsBackend.fish || _fishClient == null || !cloudEnabled) {
+        return null;
+      }
+      try {
+        if (!await _settings.isFishTtsVerified()) return null;
+        return await _settings.readFishTtsConfig();
+      } on Object {
+        return null;
+      }
+    })();
     Future<NarrationAudio> prepare(int index) async {
       if (!current()) throw const NarrationException('已停止朗读');
       await (quieting ??= quietLegacy());
       if (!current()) throw const NarrationException('已停止朗读');
       final text = texts[index];
+      if (backend == TtsBackend.fish) {
+        final fish = await fishConfig();
+        if (!current()) throw const NarrationException('已停止朗读');
+        if (fish == null) {
+          throw const NarrationException('请在“音频设置”中配置、验证并开启 Fish Audio 服务');
+        }
+        final key = NarrationAudioCache.key([
+          1,
+          'fish',
+          fish.base.toString(),
+          fish.model,
+          cloudVoiceName,
+          fishSpeedFor(speed),
+          'mp3',
+          text,
+        ]);
+        try {
+          return await cache.obtain(
+            bookId,
+            key,
+            'mp3',
+            backend: NarrationBackend.cloud,
+            revision: bookRevision,
+            isCurrent: current,
+            generate: () {
+              if (!current()) throw const NarrationException('云端请求已停止');
+              return _fishClient!.synthesize(
+                config: fish,
+                text: text,
+                referenceId: cloudVoiceName,
+                speed: speed,
+              );
+            },
+          );
+        } on FishTtsException catch (error) {
+          throw NarrationException(error.message);
+        } on CloudQuotaExceededException catch (error) {
+          throw NarrationException(error.message);
+        }
+      }
       if (backend == TtsBackend.mimo) {
         final mimo = await mimoConfig();
         if (!current()) throw const NarrationException('已停止朗读');
@@ -1075,7 +1241,7 @@ class TtsService {
             2,
             'mimo',
             mimo.base.toString(),
-            kMimoTtsModel,
+            mimo.model,
             cloudVoiceName,
             pace,
             'wav',
@@ -1243,6 +1409,7 @@ class TtsService {
         if (generation == _sessionGeneration) {
           _cloudClient?.cancelPending();
           _mimoClient?.cancelPending();
+          _fishClient?.cancelPending();
         }
         return _fileSynthesizer?.cancelSession(generation) ??
             Future<void>.value();

@@ -105,6 +105,13 @@ class SecureCredentialStore {
     await _storage.delete(key: _workerTtsApiKeyKey);
   }
 
+  Future<void> saveFishTtsApiKey(String apiKey) =>
+      _storage.write(key: _fishTtsApiKeyKey, value: apiKey);
+
+  Future<String?> readFishTtsApiKey() => _storage.read(key: _fishTtsApiKeyKey);
+
+  Future<void> deleteFishTtsApiKey() => _storage.delete(key: _fishTtsApiKeyKey);
+
   /// 保存 MiMo TTS API Key。
   Future<void> saveMimoTtsApiKey(String apiKey) async {
     await _storage.write(key: _mimoTtsApiKeyKey, value: apiKey);
@@ -241,6 +248,7 @@ class SecureCredentialStore {
   static const String _tencentAppIdKey = 'tencent_asr_app_id';
   static const String _workerTtsApiKeyKey = 'worker_tts_api_key';
   static const String _mimoTtsApiKeyKey = 'mimo_tts_api_key';
+  static const String _fishTtsApiKeyKey = 'fish_tts_api_key';
   static const String _llmApiKeyKey = 'llm_api_key';
   static const String _backupPassphraseKey = 'backup_passphrase';
 }

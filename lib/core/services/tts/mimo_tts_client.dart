@@ -6,14 +6,20 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:poemath/core/services/bounded_http_client.dart';
 import 'package:poemath/core/services/cloud_usage_service.dart';
+import 'package:poemath/core/services/tts/mimo_tts_catalog.dart';
 import 'package:poemath/core/services/tts/tts_models.dart';
 import 'package:poemath/core/services/tts/worker_tts_client.dart';
 
 final class MimoTtsConfig {
-  const MimoTtsConfig({required this.base, required this.apiKey});
+  const MimoTtsConfig({
+    required this.base,
+    required this.apiKey,
+    this.model = kDefaultMimoTtsModel,
+  });
 
   final Uri base;
   final String apiKey;
+  final String model;
 
   bool get isComplete => base.host.isNotEmpty && apiKey.isNotEmpty;
 }
@@ -54,6 +60,11 @@ final class MimoTtsClient {
   static const String _jsonContentType = 'application/json; charset=utf-8';
 
   final BoundedHttpClient _httpClient;
+  late final _catalogHttp = BoundedHttpClient(
+    _httpClient.inner,
+    timeout: const Duration(seconds: 20),
+    maxResponseBytes: 2 * 1024 * 1024,
+  );
   final CloudUsageService _usage;
   final bool _ownsHttpClient;
   final Duration requestTimeout;
@@ -72,6 +83,60 @@ final class MimoTtsClient {
     final path = base.path.replaceFirst(RegExp(r'/+$'), '');
     final joined = '$path/$_completionPath';
     return base.replace(path: joined, query: null, fragment: null);
+  }
+
+  Future<List<MimoTtsModel>> listModels({
+    required Uri base,
+    required String apiKey,
+    Future<void>? abortTrigger,
+  }) async {
+    final normalized = normalizeBaseUrl(base.toString());
+    if (apiKey.trim().isEmpty) {
+      throw const MimoTtsException(
+        '请先填写 MiMo API Key，再获取模型',
+        kind: MimoTtsErrorKind.authentication,
+      );
+    }
+    try {
+      final path = normalized.path.replaceFirst(RegExp(r'/+$'), '');
+      final request =
+          http.AbortableRequest(
+              'GET',
+              normalized.replace(path: '$path/models'),
+              abortTrigger: abortTrigger,
+            )
+            ..followRedirects = false
+            ..headers.addAll(_headers(apiKey.trim()));
+      final response = await http.Response.fromStream(
+        await _catalogHttp.send(request),
+      );
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw _statusError(response.statusCode);
+      }
+      final json = jsonDecode(utf8.decode(response.bodyBytes));
+      if (json is! Map<String, dynamic>) throw const FormatException('目录无效');
+      return MimoTtsModel.parseCatalog(json);
+    } on TimeoutException {
+      throw const MimoTtsException(
+        'MiMo 模型目录请求超时，请重试',
+        kind: MimoTtsErrorKind.network,
+      );
+    } on SocketException {
+      throw const MimoTtsException(
+        '网络不可用，请检查网络后重试',
+        kind: MimoTtsErrorKind.network,
+      );
+    } on http.ClientException {
+      throw const MimoTtsException(
+        'MiMo 模型目录请求已中断，请重试',
+        kind: MimoTtsErrorKind.network,
+      );
+    } on FormatException {
+      throw const MimoTtsException(
+        'MiMo 模型目录响应无效或超过大小限制',
+        kind: MimoTtsErrorKind.response,
+      );
+    }
   }
 
   Future<Uint8List> synthesizeWav({
@@ -211,6 +276,7 @@ final class MimoTtsClient {
 
   void close() {
     cancelPending();
+    _catalogHttp.close();
     _httpClient.close();
     if (_ownsHttpClient) _httpClient.inner.close();
   }
@@ -240,6 +306,7 @@ final class MimoTtsClient {
         headers: _headers(config.apiKey),
         body: jsonEncode(
           _body(
+            model: config.model,
             text: text,
             voice: voice,
             format: format,
@@ -284,6 +351,7 @@ final class MimoTtsClient {
     ..headers.addAll(_headers(config.apiKey))
     ..body = jsonEncode(
       _body(
+        model: config.model,
         text: text,
         voice: voice,
         format: format,
@@ -299,13 +367,14 @@ final class MimoTtsClient {
   };
 
   Map<String, Object> _body({
+    required String model,
     required String text,
     required String voice,
     required String format,
     required String? paceInstruction,
     required bool stream,
   }) => <String, Object>{
-    'model': kMimoTtsModel,
+    'model': model,
     'messages': <Map<String, String>>[
       if (paceInstruction != null && paceInstruction.trim().isNotEmpty)
         <String, String>{'role': 'user', 'content': paceInstruction.trim()},
@@ -321,6 +390,16 @@ final class MimoTtsClient {
         'MiMo 服务地址或 API Key 未填写完整',
         kind: MimoTtsErrorKind.authentication,
       );
+    }
+    if (!isMimoTtsModelId(config.model)) {
+      throw const MimoTtsException(
+        '请选择或输入有效的 MiMo 语音模型 ID',
+        kind: MimoTtsErrorKind.request,
+      );
+    }
+    final unavailable = mimoTtsModelUnavailableReason(config.model);
+    if (unavailable != null) {
+      throw MimoTtsException(unavailable, kind: MimoTtsErrorKind.request);
     }
     if (text.trim().isEmpty) {
       throw const MimoTtsException('合成文本不能为空', kind: MimoTtsErrorKind.request);
@@ -416,7 +495,7 @@ final class MimoTtsClient {
       statusCode: statusCode,
     ),
     400 => MimoTtsException(
-      'MiMo 请求参数无效，请检查音色或服务地址',
+      'MiMo 请求参数无效，请检查模型、音色或服务地址',
       kind: MimoTtsErrorKind.request,
       statusCode: statusCode,
     ),

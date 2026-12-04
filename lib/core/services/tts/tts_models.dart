@@ -8,9 +8,10 @@ import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:poemath/core/services/tts/speech_audio_context.dart';
 
-enum TtsBackend { worker, mimo, none }
+enum TtsBackend { worker, mimo, fish, none }
 
-const String kMimoTtsModel = 'mimo-v2.5-tts';
+/// Default for installations created before model selection was supported.
+const String kDefaultMimoTtsModel = 'mimo-v2.5-tts';
 
 const List<WorkerTtsVoice> kMimoChineseVoices = <WorkerTtsVoice>[
   WorkerTtsVoice(

@@ -1,4 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import '../../helpers/fish_tts_catalog_fixtures.dart';
+import '../../helpers/mimo_tts_catalog_fixtures.dart';
 
 import 'package:flutter/material.dart';
 
@@ -12,6 +19,7 @@ import 'package:mocktail/mocktail.dart';
 
 import 'package:poemath/core/services/tts/tts_models.dart';
 import 'package:poemath/core/services/tts/mimo_tts_client.dart';
+import 'package:poemath/core/services/tts/fish_tts_client.dart';
 import 'package:poemath/core/services/tts_service.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/core/theme/app_theme.dart';
@@ -75,6 +83,11 @@ void _stubBaseSettings(
   when(() => settings.readWorkerTtsConfig()).thenAnswer((_) async => null);
   when(() => settings.isMimoTtsVerified()).thenAnswer((_) async => false);
   when(() => settings.readMimoTtsConfig()).thenAnswer((_) async => null);
+  when(() => settings.readFishTtsConfig()).thenAnswer((_) async => null);
+  when(() => settings.isFishTtsVerified()).thenAnswer((_) async => false);
+  when(() => settings.fishTtsBaseUrl).thenReturn(FishTtsClient.defaultBaseUrl);
+  when(() => settings.fishTtsChineseVoice).thenReturn('');
+  when(() => settings.fishTtsEnglishVoice).thenReturn('');
 }
 
 void _stubTtsIdle(_MockTtsService tts, {List<WorkerTtsVoice>? cloudVoices}) {
@@ -100,12 +113,45 @@ Future<void> _pumpPage(
   List<WorkerTtsVoice> englishVoices = const [],
   ThemeData? theme,
   double textScale = 1,
+  http.Client? mimoTransport,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         settingsRepositoryProvider.overrideWithValue(settings),
         ttsServiceProvider.overrideWithValue(tts),
+        mimoTtsClientProvider.overrideWith((ref) {
+          final client = MimoTtsClient(
+            httpClient:
+                mimoTransport ??
+                MockClient(
+                  (_) async =>
+                      http.Response(jsonEncode(mimoModelsFixture()), 200),
+                ),
+          );
+          ref.onDispose(client.close);
+          return client;
+        }),
+        fishTtsClientProvider.overrideWith((ref) {
+          final client = FishTtsClient(
+            httpClient: MockClient(
+              (request) async => http.Response(
+                jsonEncode(
+                  request.url.path.endsWith('/models')
+                      ? fishModelsFixture()
+                      : fishVoicesFixture(
+                          english:
+                              request.url.queryParameters['language'] == 'en',
+                        ),
+                ),
+                200,
+                headers: {'content-type': 'application/json'},
+              ),
+            ),
+          );
+          ref.onDispose(client.close);
+          return client;
+        }),
         englishVoiceCatalogProvider(TtsBackend.worker)
             .overrideWith((ref) async => englishVoices),
       ],
@@ -125,7 +171,11 @@ Future<void> _pumpPage(
 }
 
 Finder _serviceCard(TtsBackend backend) => find.ancestor(
-  of: find.text(backend == TtsBackend.mimo ? 'MiMo TTS' : '自建 Worker TTS'),
+  of: find.text(switch (backend) {
+    TtsBackend.fish => 'Fish Audio',
+    TtsBackend.mimo => 'MiMo TTS',
+    _ => '自建 Worker TTS',
+  }),
   matching: find.byType(ColoredCard),
 );
 
@@ -217,6 +267,9 @@ void main() {
   });
   setUpAll(() {
     registerFallbackValue(TtsBackend.none);
+    registerFallbackValue(
+      FishTtsConfig(base: Uri.parse('https://example.test/v1'), apiKey: ''),
+    );
     registerFallbackValue(englishTestVoice);
     registerFallbackValue(
       MimoTtsConfig(base: Uri.parse('https://fallback.example/v1'), apiKey: ''),
@@ -523,6 +576,367 @@ void main() {
     }
   }
 
+  testWidgets('Fish 官方模型按免费付费展示，先验证再保存且不自动启用', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final tts = _MockTtsService(), settings = _MockSettingsRepository();
+    _stubBaseSettings(settings);
+    _stubTtsIdle(tts);
+    final steps = <String>[];
+    when(() => tts.verifyFish(any())).thenAnswer((_) async {
+      steps.add('verify');
+    });
+    when(
+      () => settings.saveFishTtsConfig(
+        baseUrl: any(named: 'baseUrl'),
+        apiKey: any(named: 'apiKey'),
+        model: any(named: 'model'),
+      ),
+    ).thenAnswer((_) async {
+      steps.add('save');
+    });
+    when(
+      () => settings.markFishTtsVerified(
+        expectedConfig: any(named: 'expectedConfig'),
+      ),
+    ).thenAnswer((_) async {
+      steps.add('mark');
+    });
+    when(() => settings.setTtsBackend(any())).thenAnswer((_) async {});
+    when(() => settings.setTtsCloudEnabled(any())).thenAnswer((_) async {});
+    await _pumpPage(tester, tts: tts, settings: settings);
+    final card = _serviceCard(TtsBackend.fish);
+    final toggle = find.descendant(of: card, matching: find.byType(Switch));
+    expect(tester.widget<Switch>(toggle).onChanged, isNull);
+    final selector = find.descendant(
+      of: card,
+      matching: find.byKey(const ValueKey('fish-model-selector')),
+    );
+    await Scrollable.ensureVisible(tester.element(selector));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: card, matching: find.text('输入模型 ID 或从列表选择')),
+      findsOneWidget,
+    );
+    await tester.tap(selector);
+    await tester.pumpAndSettle();
+    expect(find.text('s2.1-pro-free · 免费'), findsOneWidget);
+    expect(find.text('s3-pro · 付费'), findsOneWidget);
+    expect(find.text('future-tts · 价格未提供'), findsOneWidget);
+    await tester.tap(find.text('s3-pro · 付费'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('fish-model-input')))
+          .controller!
+          .text,
+      's3-pro',
+    );
+    final keyField = find
+        .descendant(of: card, matching: find.byType(TextField))
+        .at(1);
+    await tester.enterText(keyField, 'fish-widget-key');
+    expect(tester.widget<TextField>(keyField).obscureText, isTrue);
+    final save = find.descendant(of: card, matching: find.text('保存并验证'));
+    await Scrollable.ensureVisible(tester.element(save));
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(steps, ['verify', 'save', 'mark']);
+    final config =
+        verify(() => tts.verifyFish(captureAny())).captured.single
+            as FishTtsConfig;
+    expect(config.model, 's3-pro');
+    expect(config.apiKey, 'fish-widget-key');
+    expect(tester.widget<Switch>(toggle).value, isFalse);
+    verifyNever(() => settings.setTtsBackend(any()));
+    await Scrollable.ensureVisible(tester.element(toggle));
+    await tester.pumpAndSettle();
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    verify(() => settings.setTtsBackend(TtsBackend.fish)).called(1);
+    expect(tester.widget<Switch>(toggle).value, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Fish 可输入目录外模型，修改可取消，删除需确认', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final tts = _MockTtsService(), settings = _MockSettingsRepository();
+    _stubBaseSettings(settings);
+    _stubTtsIdle(tts);
+    FishTtsConfig? saved;
+    when(() => settings.readFishTtsConfig()).thenAnswer((_) async => saved);
+    when(() => settings.isFishTtsVerified())
+        .thenAnswer((_) async => saved != null);
+    when(() => tts.verifyFish(any())).thenAnswer((_) async {});
+    when(
+      () => settings.saveFishTtsConfig(
+        baseUrl: any(named: 'baseUrl'),
+        apiKey: any(named: 'apiKey'),
+        model: any(named: 'model'),
+      ),
+    ).thenAnswer((invocation) async {
+      saved = FishTtsConfig(
+        base: Uri.parse(invocation.namedArguments[#baseUrl] as String),
+        apiKey: invocation.namedArguments[#apiKey] as String,
+        model: invocation.namedArguments[#model] as String,
+      );
+    });
+    when(
+      () => settings.markFishTtsVerified(
+        expectedConfig: any(named: 'expectedConfig'),
+      ),
+    ).thenAnswer((_) async {});
+    when(() => settings.deleteFishTtsConfig()).thenAnswer((_) async {
+      saved = null;
+    });
+    await _pumpPage(tester, tts: tts, settings: settings);
+    final card = _serviceCard(TtsBackend.fish);
+    final input = find.byKey(const ValueKey('fish-model-input'));
+    final save = find.descendant(of: card, matching: find.byType(FilledButton));
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+    await tester.enterText(
+      find.descendant(of: card, matching: find.byType(TextField)).at(1),
+      'manual-model-key',
+    );
+    await tester.enterText(input, '   ');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+    await tester.enterText(input, ' s3-pro-free ');
+    await Scrollable.ensureVisible(tester.element(save));
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    final config =
+        verify(() => tts.verifyFish(captureAny())).captured.single
+            as FishTtsConfig;
+    expect(config.model, 's3-pro-free');
+    expect(saved!.model, 's3-pro-free');
+    verifyNever(() => settings.setTtsBackend(any()));
+
+    final edit = _serviceAction(TtsBackend.fish, 'tts-edit-action');
+    await Scrollable.ensureVisible(tester.element(edit));
+    await tester.pumpAndSettle();
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(input).controller!.text, 's3-pro-free');
+    await tester.enterText(input, 's2.1-pro-free');
+    final cancel = find.descendant(of: card, matching: find.text('取消'));
+    await Scrollable.ensureVisible(tester.element(cancel));
+    await tester.pumpAndSettle();
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    expect(saved!.model, 's3-pro-free');
+    expect(
+      find.descendant(of: card, matching: find.text('s3-pro-free')),
+      findsOneWidget,
+    );
+
+    final remove = _serviceAction(TtsBackend.fish, 'tts-delete-action');
+    await Scrollable.ensureVisible(tester.element(remove));
+    await tester.pumpAndSettle();
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    verifyNever(() => settings.deleteFishTtsConfig());
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('删除')),
+    );
+    await tester.pumpAndSettle();
+    verify(() => settings.deleteFishTtsConfig()).called(1);
+    expect(saved, isNull);
+    expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Fish 验证失败不保存，显示可重试原因', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final tts = _MockTtsService(), settings = _MockSettingsRepository();
+    _stubBaseSettings(settings);
+    _stubTtsIdle(tts);
+    when(() => tts.verifyFish(any())).thenThrow(
+      const FishTtsException(
+        'Fish Audio API Key 无效',
+        kind: FishTtsErrorKind.authentication,
+      ),
+    );
+    await _pumpPage(tester, tts: tts, settings: settings);
+    final card = _serviceCard(TtsBackend.fish);
+    final fields = find.descendant(of: card, matching: find.byType(TextField));
+    await tester.enterText(fields.at(1), 'wrong-key');
+    final model = find.byKey(const ValueKey('fish-model-selector'));
+    await Scrollable.ensureVisible(tester.element(model));
+    await tester.pumpAndSettle();
+    await tester.tap(model);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('s2.1-pro-free · 免费'));
+    await tester.pumpAndSettle();
+    final save = find.descendant(of: card, matching: find.text('保存并验证'));
+    await Scrollable.ensureVisible(tester.element(save));
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('Fish Audio API Key 无效'), findsOneWidget);
+    verifyNever(
+      () => settings.saveFishTtsConfig(
+        baseUrl: any(named: 'baseUrl'),
+        apiKey: any(named: 'apiKey'),
+        model: any(named: 'model'),
+      ),
+    );
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.ancestor(of: save, matching: find.byType(FilledButton)),
+          )
+          .onPressed,
+      isNotNull,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  for (final subject in AppSubject.values) {
+    for (final brightness in Brightness.values) {
+      testWidgets('Fish 音色编辑与试听：$subject / $brightness / 窄屏与横屏大字号', (
+        tester,
+      ) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 900);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final tts = _MockTtsService(), settings = _MockSettingsRepository();
+        _stubBaseSettings(settings, verified: true);
+        _stubTtsIdle(tts);
+        when(() => settings.isFishTtsVerified()).thenAnswer((_) async => true);
+        when(() => settings.readFishTtsConfig()).thenAnswer(
+          (_) async => FishTtsConfig(
+            base: Uri.parse(FishTtsClient.defaultBaseUrl),
+            apiKey: 'widget-key',
+          ),
+        );
+        when(
+          () => settings.setFishTtsVoice(
+            any(),
+            english: any(named: 'english'),
+            name: any(named: 'name'),
+          ),
+        ).thenAnswer((_) async {});
+        await _pumpPage(
+          tester,
+          tts: tts,
+          settings: settings,
+          textScale: 2,
+          theme: AppTheme.resolve(subject: subject, brightness: brightness),
+        );
+        for (final english in [false, true]) {
+          await _openVoiceSheet(
+            tester,
+            english ? '英文音色' : '中文音色',
+            backend: TtsBackend.fish,
+          );
+          expect(_sheetText('使用音色 ID'), findsNothing);
+          final voiceName = english ? 'English Reader' : '中文朗读';
+          final voiceTile = find.ancestor(
+            of: _sheetText(voiceName),
+            matching: find.byType(AppTile),
+          );
+          final play = find.descendant(
+            of: voiceTile,
+            matching: find.byTooltip('试听'),
+          );
+          await Scrollable.ensureVisible(tester.element(play));
+          await tester.pumpAndSettle();
+          await tester.tap(play);
+          await tester.pumpAndSettle();
+          verify(
+            () => settings.setFishTtsVoice(
+              english ? 'en-reference' : 'zh-reference',
+              english: english,
+              name: voiceName,
+            ),
+          ).called(1);
+          final calls = verify(
+            () => tts.previewCloud(
+              any(),
+              voice: captureAny(named: 'voice'),
+              backend: TtsBackend.fish,
+            ),
+          ).captured;
+          expect(
+            (calls.single as WorkerTtsVoice).shortName,
+            english ? 'en-reference' : 'zh-reference',
+          );
+          expect(tester.takeException(), isNull);
+          Navigator.of(tester.element(voiceTile)).pop();
+          await tester.pumpAndSettle();
+          tester.view.physicalSize = const Size(1000, 500);
+          await tester.pumpAndSettle();
+        }
+        final edit = find.descendant(
+          of: _serviceCard(TtsBackend.fish),
+          matching: find.text('修改'),
+        );
+        await Scrollable.ensureVisible(tester.element(edit));
+        await tester.pumpAndSettle();
+        await tester.tap(edit);
+        await tester.pumpAndSettle();
+        final model = find.descendant(
+          of: _serviceCard(TtsBackend.fish),
+          matching: find.byKey(const ValueKey('fish-model-selector')),
+        );
+        await Scrollable.ensureVisible(tester.element(model));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        tester.view.physicalSize = const Size(320, 900);
+        await tester.pumpAndSettle();
+        await Scrollable.ensureVisible(tester.element(model));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final mimoCard = _serviceCard(TtsBackend.mimo);
+        final mimoKey = find.descendant(
+          of: mimoCard,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is TextField &&
+                widget.decoration?.labelText == 'MiMo API Key',
+          ),
+        );
+        await tester.enterText(mimoKey, 'theme-key');
+        final mimoSelector = find.byKey(const ValueKey('mimo-model-selector'));
+        await Scrollable.ensureVisible(tester.element(mimoSelector));
+        await tester.pumpAndSettle();
+        await tester.tap(mimoSelector);
+        await tester.pumpAndSettle();
+        await tester.tap(_sheetText('mimo-future-tts'));
+        await tester.pumpAndSettle();
+        final mimoInput = find.byKey(const ValueKey('mimo-model-input'));
+        expect(
+          tester.widget<TextField>(mimoInput).controller!.text,
+          'mimo-future-tts',
+        );
+        await tester.enterText(mimoInput, 'proxy/custom-speech');
+        tester.view.physicalSize = const Size(1000, 500);
+        await tester.pumpAndSettle();
+        await Scrollable.ensureVisible(tester.element(mimoInput));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    }
+  }
+
   testWidgets('AC1 未配置服务时开关禁用并展示配置表单', (tester) async {
     final tts = _MockTtsService();
     final settings = _MockSettingsRepository();
@@ -532,9 +946,15 @@ void main() {
     await _pumpPage(tester, tts: tts, settings: settings);
 
     expect(find.text('自建 Worker TTS'), findsOneWidget);
-    expect(find.text('服务地址'), findsOneWidget);
-    expect(find.text('API Key'), findsOneWidget);
-    expect(find.text('保存并验证'), findsOneWidget);
+    for (final label in ['服务地址', 'API Key', '保存并验证']) {
+      expect(
+        find.descendant(
+          of: _serviceCard(TtsBackend.worker),
+          matching: find.text(label),
+        ),
+        findsOneWidget,
+      );
+    }
     expect(find.text('已验证 · tts.cloudm.cc'), findsNothing);
     final cloudSwitch = tester.widget<Switch>(find.byType(Switch).first);
     expect(cloudSwitch.onChanged, isNull);
@@ -543,6 +963,126 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('MiMo 模型支持接口选择与输入，目录可重试，修改模型先验证再保存', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final tts = _MockTtsService(), settings = _MockSettingsRepository();
+    _stubBaseSettings(settings);
+    _stubTtsIdle(tts);
+    MimoTtsConfig? saved;
+    final steps = <String>[];
+    when(() => settings.readMimoTtsConfig()).thenAnswer((_) async => saved);
+    when(() => settings.isMimoTtsVerified())
+        .thenAnswer((_) async => saved != null);
+    when(() => tts.verifyMimo(any())).thenAnswer((invocation) async {
+      final config = invocation.positionalArguments.single as MimoTtsConfig;
+      steps.add('verify:${config.model}');
+    });
+    when(
+      () => settings.saveMimoTtsConfig(
+        baseUrl: any(named: 'baseUrl'),
+        apiKey: any(named: 'apiKey'),
+        model: any(named: 'model'),
+      ),
+    ).thenAnswer((invocation) async {
+      saved = MimoTtsConfig(
+        base: Uri.parse(invocation.namedArguments[#baseUrl] as String),
+        apiKey: invocation.namedArguments[#apiKey] as String,
+        model: invocation.namedArguments[#model] as String,
+      );
+      steps.add('save:${saved!.model}');
+    });
+    when(
+      () => settings.markMimoTtsVerified(
+        expectedConfig: any(named: 'expectedConfig'),
+      ),
+    ).thenAnswer((invocation) async {
+      final expected =
+          invocation.namedArguments[#expectedConfig] as MimoTtsConfig;
+      expect(expected.model, saved!.model);
+      steps.add('mark:${expected.model}');
+    });
+    final requests = <http.Request>[];
+    await _pumpPage(
+      tester,
+      tts: tts,
+      settings: settings,
+      mimoTransport: MockClient((request) async {
+        requests.add(request);
+        return requests.length == 1
+            ? http.Response('private-key', 401)
+            : http.Response(jsonEncode(mimoModelsFixture()), 200);
+      }),
+    );
+    Future<void> tap(Finder target) async {
+      await Scrollable.ensureVisible(tester.element(target));
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    final card = _serviceCard(TtsBackend.mimo);
+    final fields = find.descendant(of: card, matching: find.byType(TextField));
+    await tester.enterText(fields.at(0), 'https://proxy.example/mimo/v1');
+    await tester.enterText(fields.at(1), 'private-key');
+    await tap(find.byKey(const ValueKey('mimo-model-selector')));
+    expect(_sheetText('模型暂时无法读取'), findsOneWidget);
+    await tap(_sheetText('重试'));
+    expect(requests, hasLength(2));
+    expect(
+      requests.last.url.toString(),
+      'https://proxy.example/mimo/v1/models',
+    );
+    expect(requests.last.headers['api-key'], 'private-key');
+    expect(_sheetText('mimo-future-asr'), findsNothing);
+    final clone = tester.widget<AppTile>(
+      find.ancestor(
+        of: _sheetText('mimo-v2.5-tts-voiceclone'),
+        matching: find.byType(AppTile),
+      ),
+    );
+    expect(clone.onTap, isNull);
+    expect(clone.subtitle, contains('参考音频'));
+    await tap(_sheetText('mimo-future-tts'));
+    final input = find.byKey(const ValueKey('mimo-model-input'));
+    expect(tester.widget<TextField>(input).controller!.text, 'mimo-future-tts');
+    expect(steps, isEmpty);
+    for (final model in ['mimo-future-tts', 'proxy/custom-speech']) {
+      if (saved != null) {
+        await tap(_serviceAction(TtsBackend.mimo, 'tts-edit-action'));
+        await tester.enterText(input, ' $model ');
+      }
+      await tap(find.descendant(of: card, matching: find.text('保存并验证 MiMo')));
+      expect(saved!.model, model);
+      expect(steps.sublist(steps.length - 3), [
+        'verify:$model',
+        'save:$model',
+        'mark:$model',
+      ]);
+      verifyNever(() => settings.setTtsBackend(any()));
+    }
+    await tap(_serviceAction(TtsBackend.mimo, 'tts-edit-action'));
+    await tester.enterText(input, 'mimo-unsaved-tts');
+    await tap(find.descendant(of: card, matching: find.text('取消')));
+    await tap(_serviceAction(TtsBackend.mimo, 'tts-edit-action'));
+    expect(
+      tester.widget<TextField>(input).controller!.text,
+      'proxy/custom-speech',
+    );
+    when(() => tts.verifyMimo(any())).thenThrow(
+      const MimoTtsException('该模型不可用', kind: MimoTtsErrorKind.request),
+    );
+    await tester.enterText(input, 'mimo-invalid-tts');
+    await tap(find.descendant(of: card, matching: find.text('保存并验证 MiMo')));
+    expect(find.text('该模型不可用'), findsOneWidget);
+    expect(saved!.model, 'proxy/custom-speech');
+    expect(steps, hasLength(6));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('MiMo 配置需验证后才能开启，修改时密钥默认遮罩且可查看', (tester) async {
@@ -559,6 +1099,7 @@ void main() {
       () => settings.saveMimoTtsConfig(
         baseUrl: any(named: 'baseUrl'),
         apiKey: any(named: 'apiKey'),
+        model: any(named: 'model'),
       ),
     ).thenAnswer((_) async {});
     when(
@@ -592,6 +1133,7 @@ void main() {
       () => settings.saveMimoTtsConfig(
         baseUrl: 'https://api.xiaomimimo.com/v1',
         apiKey: 'mimo-widget-private-key',
+        model: 'mimo-v2.5-tts',
       ),
     ).called(1);
 
@@ -669,9 +1211,18 @@ void main() {
     expect(mimoRect.top, closeTo(workerRect.top, 1));
     expect(workerRect.left, lessThan(mimoRect.left));
     expect(find.text('已验证 · api.xiaomimimo.com'), findsOneWidget);
-    expect(find.textContaining('模型'), findsNothing);
+    expect(
+      find.descendant(of: workerCard, matching: find.textContaining('模型')),
+      findsNothing,
+    );
     expect(find.textContaining('开启右上角开关'), findsNothing);
-    expect(find.byType(DropdownButton<String>), findsNothing);
+    expect(
+      find.descendant(
+        of: workerCard,
+        matching: find.byType(DropdownButton<String>),
+      ),
+      findsNothing,
+    );
     final actionRow = find.descendant(
       of: workerCard,
       matching: find.byKey(const ValueKey('tts-service-action-row')),
@@ -699,18 +1250,25 @@ void main() {
     final settings = _MockSettingsRepository();
     final workerVerified = Completer<bool>();
     final mimoVerified = Completer<bool>();
+    final fishVerified = Completer<bool>();
     _stubBaseSettings(settings);
     _stubTtsIdle(tts);
     when(() => settings.isWorkerTtsVerified())
         .thenAnswer((_) => workerVerified.future);
     when(() => settings.isMimoTtsVerified())
         .thenAnswer((_) => mimoVerified.future);
+    when(() => settings.isFishTtsVerified())
+        .thenAnswer((_) => fishVerified.future);
 
     await _pumpPage(tester, tts: tts, settings: settings);
 
-    expect(find.text('正在读取服务配置…'), findsNWidgets(2));
+    expect(find.text('正在读取服务配置…'), findsNWidgets(3));
     expect(find.byType(TextField), findsNothing);
-    for (final backend in [TtsBackend.worker, TtsBackend.mimo]) {
+    for (final backend in [
+      TtsBackend.worker,
+      TtsBackend.mimo,
+      TtsBackend.fish,
+    ]) {
       final card = _serviceCard(backend);
       expect(
         tester
@@ -740,6 +1298,7 @@ void main() {
 
     workerVerified.complete(true);
     mimoVerified.complete(true);
+    fishVerified.complete(true);
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
 
@@ -763,11 +1322,16 @@ void main() {
     _stubBaseSettings(settings, verified: true, cloudEnabled: true);
     _stubTtsIdle(tts);
     when(() => settings.isMimoTtsVerified()).thenAnswer((_) async => true);
+    when(() => settings.isFishTtsVerified()).thenAnswer((_) async => true);
     when(() => settings.ttsBackend).thenReturn(TtsBackend.none);
     when(() => settings.ttsCloudEnabled).thenReturn(false);
 
     await _pumpPage(tester, tts: tts, settings: settings);
-    for (final backend in [TtsBackend.worker, TtsBackend.mimo]) {
+    for (final backend in [
+      TtsBackend.worker,
+      TtsBackend.mimo,
+      TtsBackend.fish,
+    ]) {
       final chineseVoice = _serviceAction(backend, 'tts-chinese-voice-action');
       await Scrollable.ensureVisible(
         tester.element(chineseVoice),
@@ -947,7 +1511,10 @@ void main() {
     );
     await tester.enterText(find.byType(TextField).at(1), 'test-key');
 
-    final saveButton = find.text('保存并验证');
+    final saveButton = find.descendant(
+      of: _serviceCard(TtsBackend.worker),
+      matching: find.text('保存并验证'),
+    );
     await Scrollable.ensureVisible(tester.element(saveButton), alignment: 0.5);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(saveButton);
@@ -1003,7 +1570,10 @@ void main() {
     );
     await tester.enterText(find.byType(TextField).at(1), 'wrong-key');
 
-    final saveButton = find.text('保存并验证');
+    final saveButton = find.descendant(
+      of: _serviceCard(TtsBackend.worker),
+      matching: find.text('保存并验证'),
+    );
     await Scrollable.ensureVisible(tester.element(saveButton), alignment: 0.5);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(saveButton);

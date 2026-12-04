@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:poemath/core/services/english_course_generation_service.dart';
 import 'package:poemath/core/services/textbook_pdf_source.dart';
 import 'package:poemath/core/services/tts/tts_models.dart';
+import 'package:poemath/core/services/tts/fish_tts_client.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/english_course.dart';
@@ -153,14 +154,16 @@ final _englishTtsEndpointProvider =
     Provider.family<(TtsBackend, String), TtsBackend>((ref, requestedBackend) {
       ref.watch(_englishSettingsChanges);
       final settings = ref.watch(settingsRepositoryProvider);
-      final backend = requestedBackend == TtsBackend.mimo
-          ? TtsBackend.mimo
-          : TtsBackend.worker;
+      final backend = requestedBackend == TtsBackend.none
+          ? TtsBackend.worker
+          : requestedBackend;
       return (
         backend,
-        backend == TtsBackend.mimo
-            ? settings.mimoTtsBaseUrl
-            : settings.ttsCloudBaseUrl,
+        switch (backend) {
+          TtsBackend.fish => settings.fishTtsBaseUrl,
+          TtsBackend.mimo => settings.mimoTtsBaseUrl,
+          _ => settings.ttsCloudBaseUrl,
+        },
       );
     });
 
@@ -170,6 +173,16 @@ final englishVoiceCatalogProvider = FutureProvider.autoDispose
         _englishTtsEndpointProvider(requestedBackend),
       );
       if (backend == TtsBackend.mimo) return kMimoEnglishVoices;
+      if (backend == TtsBackend.fish) {
+        final saved = ref.watch(englishSavedVoiceProvider(backend)) ?? '';
+        return [
+          fishTtsVoice(
+            saved,
+            english: true,
+            name: ref.watch(settingsRepositoryProvider).fishTtsEnglishVoiceName,
+          ),
+        ];
+      }
       final voices = await ref
           .watch(ttsServiceProvider)
           .listCloudVoices(locale: 'en', backend: backend);
@@ -186,9 +199,9 @@ final englishVoicesProvider = FutureProvider.autoDispose<List<WorkerTtsVoice>>((
 ) {
   ref.watch(_englishSettingsChanges);
   final settings = ref.watch(settingsRepositoryProvider);
-  final backend = settings.ttsBackend == TtsBackend.mimo
-      ? TtsBackend.mimo
-      : TtsBackend.worker;
+  final backend = settings.ttsBackend == TtsBackend.none
+      ? TtsBackend.worker
+      : settings.ttsBackend;
   return ref.watch(englishVoiceCatalogProvider(backend).future);
 });
 
@@ -199,6 +212,7 @@ final englishSavedVoiceProvider = Provider.family<String?, TtsBackend>((
   ref.watch(_englishSettingsChanges);
   ref.watch(_englishProfiles);
   final settings = ref.watch(settingsRepositoryProvider);
+  if (backend == TtsBackend.fish) return settings.fishTtsEnglishVoice;
   return backend == TtsBackend.mimo
       ? settings.mimoTtsEnglishVoice
       : HiveBoxes.settings.get(englishVoiceSettingKey) as String?;
@@ -214,6 +228,13 @@ WorkerTtsVoice? _selectedEnglishVoice(
 
 final englishVoiceForBackendProvider =
     Provider.family<WorkerTtsVoice?, TtsBackend>((ref, backend) {
+      if (backend == TtsBackend.fish) {
+        return fishTtsVoice(
+          ref.watch(englishSavedVoiceProvider(backend)) ?? '',
+          english: true,
+          name: ref.watch(settingsRepositoryProvider).fishTtsEnglishVoiceName,
+        );
+      }
       final voices =
           ref.watch(englishVoiceCatalogProvider(backend)).valueOrNull ?? [];
       final saved = ref.watch(englishSavedVoiceProvider(backend));
@@ -223,9 +244,12 @@ final englishVoiceForBackendProvider =
 final englishVoiceProvider = Provider<WorkerTtsVoice?>((ref) {
   ref.watch(_englishSettingsChanges);
   final settings = ref.watch(settingsRepositoryProvider);
-  final backend = settings.ttsBackend == TtsBackend.mimo
-      ? TtsBackend.mimo
-      : TtsBackend.worker;
+  final backend = settings.ttsBackend == TtsBackend.none
+      ? TtsBackend.worker
+      : settings.ttsBackend;
+  if (backend == TtsBackend.fish) {
+    return ref.watch(englishVoiceForBackendProvider(backend));
+  }
   return _selectedEnglishVoice(
     ref.watch(englishVoicesProvider).valueOrNull ?? [],
     ref.watch(englishSavedVoiceProvider(backend)),
