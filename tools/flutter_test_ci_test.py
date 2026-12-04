@@ -1,7 +1,10 @@
 """CI must cover every test and expose failures or interrupted reports."""
 
 import json
+import itertools
+import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -16,6 +19,28 @@ else:
     import run_flutter_test_shard as runner
     from run_flutter_test_shard import ROOT, select_files
     from summarize_flutter_tests import read_report, render
+
+
+class RequiredGateTest(unittest.TestCase):
+    def test_required_check_cannot_pass_with_any_missing_or_failed_job(self):
+        workflow = (ROOT / '.github/workflows/ci-test.yml').read_text()
+        gate = re.search(r'^  test:\n((?:\n|    .*\n)*)', workflow, re.M).group(1)
+        self.assertIn('if: always()', gate)
+        needs = re.search(r'needs: \[([^\]]+)\]', gate).group(1)
+        self.assertEqual({job.strip() for job in needs.split(',')},
+                         {'checks', 'unit-tests', 'android-integration'})
+        bindings = re.findall(r'(\w+): \$\{\{ needs\.([\w-]+)\.result \}\}', gate)
+        self.assertEqual({job for _, job in bindings},
+                         {'checks', 'unit-tests', 'android-integration'})
+        script = gate.split('run: |\n', 1)[1]
+        states = ('success', 'failure', 'cancelled', 'skipped', '')
+        for results in itertools.product(states, repeat=len(bindings)):
+            with self.subTest(results=dict(zip((job for _, job in bindings), results))):
+                env = dict(os.environ, **dict(zip((name for name, _ in bindings), results)))
+                completed = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script],
+                                           env=env, capture_output=True, text=True, timeout=5)
+                self.assertEqual(completed.returncode == 0,
+                                 all(result == 'success' for result in results))
 
 
 class ShardTest(unittest.TestCase):

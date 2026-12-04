@@ -133,10 +133,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Preserve the existing required check name; every shard must succeed.
+  # Preserve the required check name; all checks, shards and Android must pass.
   test:
     if: always()
-    needs: [checks, unit-tests]
+    needs: [checks, unit-tests, android-integration]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -144,6 +144,8 @@ jobs:
         env:
           CHECKS_RESULT: ${{ needs.checks.result }}
           TESTS_RESULT: ${{ needs.unit-tests.result }}
+          ANDROID_RESULT: ${{ needs.android-integration.result }}
         run: |
           test "$CHECKS_RESULT" = success
           test "$TESTS_RESULT" = success
+          test "$ANDROID_RESULT" = success
