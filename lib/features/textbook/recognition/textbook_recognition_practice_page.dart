@@ -10,6 +10,7 @@ import 'package:poemath/core/services/speech/speech_recognition_models.dart';
 import 'package:poemath/core/services/speech/tencent_speech_recognition_service.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/core/theme/spacing_tokens.dart';
+import 'package:poemath/core/widgets/speech_recognition_consent.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/data/models/textbook_recognition_progress.dart';
 import 'package:poemath/domain/textbook_recognition_content.dart';
@@ -293,6 +294,17 @@ class _PracticeState
           !await ref.read(offlineAsrModelManagerProvider).isReady()) {
         throw const SpeechRecognitionException('请先在语音识别设置中下载离线模型');
       }
+      if (!mounted || !current || generation != _oralGeneration) return;
+      if (!await ensureSpeechRecognitionConsent(
+        context,
+        ref.read(settingsRepositoryProvider),
+      )) {
+        if (current && generation == _oralGeneration) {
+          setState(() => _starting = false);
+        }
+        return;
+      }
+      if (!current || generation != _oralGeneration) return;
       _oral ??= ref.read(speechRecognitionServiceFactoryProvider)();
       await _oral!.initialize();
       if (!current || generation != _oralGeneration) return;

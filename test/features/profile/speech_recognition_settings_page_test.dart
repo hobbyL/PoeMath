@@ -17,6 +17,9 @@ import 'package:poemath/features/profile/speech_recognition_settings_page.dart';
 import '../../helpers/streaming_speech_fake.dart';
 
 final class _FakeSettingsRepository extends SettingsRepository {
+  @override
+  bool hasSpeechRecognitionConsent(SpeechRecognitionMode mode) => true;
+
   TencentAsrCredentials? _credentials;
   bool _verified = false;
   bool _preferRealtime = false;

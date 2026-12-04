@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -21,6 +22,7 @@ import 'package:poemath/core/utils/logger.dart';
 import 'package:poemath/core/utils/picture_story_answer_validation.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/core/utils/responsive_layout.dart';
+import 'package:poemath/core/widgets/speech_recognition_consent.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/data/models/picture_story_practice_record.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
@@ -309,6 +311,13 @@ class _PictureStoryPracticePageState
     var started = false;
     try {
       await _stopPlayback();
+      if (!mounted || !_current(generation)) return;
+      if (!await ensureSpeechRecognitionConsent(
+        context,
+        ref.read(settingsRepositoryProvider),
+      )) {
+        return;
+      }
       if (!_current(generation)) return;
       final factory = ref.read(speechRecognitionServiceFactoryProvider);
       // Each attempt owns its recorder; a late old start cannot cancel a new one.

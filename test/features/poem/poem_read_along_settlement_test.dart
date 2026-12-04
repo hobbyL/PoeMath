@@ -183,6 +183,9 @@ void main() {
     sound = RecordingSoundService();
     tts = _MockTtsService();
     settings = _MockSettingsRepository();
+    for (final mode in SpeechRecognitionMode.values) {
+      when(() => settings.hasSpeechRecognitionConsent(mode)).thenReturn(true);
+    }
     when(() => tts.stop()).thenAnswer((_) async {});
     when(() => settings.hapticEnabled).thenReturn(false);
     when(() => settings.soundEnabled).thenReturn(false);

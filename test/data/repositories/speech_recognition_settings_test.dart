@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:poemath/core/services/backup_service.dart';
+import 'package:poemath/core/services/parent_access_service.dart';
 import 'package:poemath/core/services/secure_credential_store.dart';
 import 'package:poemath/core/services/speech/speech_recognition_models.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
@@ -73,6 +74,61 @@ void main() {
     lockParentForTesting();
     await tearDownHiveForTesting();
   });
+
+  test(
+    'online speech consent is per vendor, versioned and device local',
+    () async {
+      expect(
+        repository.hasSpeechRecognitionConsent(SpeechRecognitionMode.doubao),
+        isFalse,
+      );
+      expect(
+        repository.hasSpeechRecognitionConsent(SpeechRecognitionMode.offline),
+        isTrue,
+      );
+      await repository.approveSpeechRecognition(SpeechRecognitionMode.doubao);
+      expect(
+        repository.hasSpeechRecognitionConsent(SpeechRecognitionMode.doubao),
+        isTrue,
+      );
+      expect(
+        repository.hasSpeechRecognitionConsent(SpeechRecognitionMode.wetype),
+        isFalse,
+      );
+      await repository.setSpeechRecognitionMode(SpeechRecognitionMode.wetype);
+      expect(
+        repository.hasSpeechRecognitionConsent(
+          repository.speechRecognitionMode,
+        ),
+        isFalse,
+      );
+      final backup = await BackupService().exportToJson();
+      expect(
+        backup,
+        isNot(contains(SettingsRepository.speechRecognitionConsentPrefix)),
+      );
+      for (final malformed in <Object>['1', 1.0, true, -1, 2]) {
+        await HiveBoxes.settings.put(
+          '${SettingsRepository.speechRecognitionConsentPrefix}doubao',
+          malformed,
+        );
+        expect(
+          repository.hasSpeechRecognitionConsent(SpeechRecognitionMode.doubao),
+          isFalse,
+          reason: 'Invalid consent: $malformed (${malformed.runtimeType})',
+        );
+      }
+      lockParentForTesting();
+      await expectLater(
+        repository.approveSpeechRecognition(SpeechRecognitionMode.wetype),
+        throwsA(isA<ParentAccessDenied>()),
+      );
+      expect(
+        repository.hasSpeechRecognitionConsent(SpeechRecognitionMode.wetype),
+        isFalse,
+      );
+    },
+  );
 
   test('AK/SK 只进安全存储，Hive 只保存非敏感门禁状态', () async {
     await repository.saveTencentAsrCredentials(

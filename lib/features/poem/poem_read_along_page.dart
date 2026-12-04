@@ -19,6 +19,7 @@ import 'package:poemath/core/services/sound_service.dart';
 import 'package:poemath/core/services/tts_service.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/utils/logger.dart';
+import 'package:poemath/core/widgets/speech_recognition_consent.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
@@ -363,6 +364,16 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
     if (!mounted || _phase != _ReadAlongPhase.preparing) return;
 
     try {
+      if (!await ensureSpeechRecognitionConsent(
+        context,
+        ref.read(settingsRepositoryProvider),
+      )) {
+        if (mounted && _phase == _ReadAlongPhase.preparing) {
+          setState(() => _phase = _ReadAlongPhase.idle);
+        }
+        return;
+      }
+      if (!mounted || _phase != _ReadAlongPhase.preparing) return;
       _stopTranscriptUpdates();
       final speech = _speech;
       if (speech is StreamingSpeechRecognitionService) {

@@ -56,6 +56,9 @@ class MemoryBox extends Fake implements Box<dynamic> {
 }
 
 class OralSettings extends SettingsRepository {
+  @override
+  bool hasSpeechRecognitionConsent(SpeechRecognitionMode mode) => true;
+
   bool enabled = true;
   bool hasCredentials = true;
   SpeechRecognitionMode mode = SpeechRecognitionMode.tencent;

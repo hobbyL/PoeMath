@@ -25,6 +25,9 @@ final class _Backend
   String mode;
   bool fallback;
   Object? startError;
+  final initializationGates = <Completer<void>>[];
+  Completer<SpeechRecognitionResult>? stopping;
+  Completer<void>? cancelling;
 
   _Backend(this.mode, {this.fallback = false});
 
@@ -51,7 +54,11 @@ final class _Backend
   }
 
   @override
-  Future<void> initialize() async {}
+  Future<void> initialize() async {
+    if (initializationGates.isNotEmpty) {
+      await initializationGates.removeAt(0).future;
+    }
+  }
 
   @override
   Future<void> start() async {
@@ -63,6 +70,7 @@ final class _Backend
   @override
   Future<SpeechRecognitionResult> stop() async {
     recording = false;
+    if (stopping case final gate?) return gate.future;
     finals.add('最终文本');
     return SpeechRecognitionResult(text: '最终文本', mode: mode);
   }
@@ -70,6 +78,7 @@ final class _Backend
   @override
   Future<void> cancel() async {
     recording = false;
+    await cancelling?.future;
   }
 
   @override
@@ -95,6 +104,9 @@ void main() {
 
   setUp(() {
     settings = _Settings();
+    for (final mode in SpeechRecognitionMode.values) {
+      when(() => settings.hasSpeechRecognitionConsent(mode)).thenReturn(true);
+    }
     mode = SpeechRecognitionMode.offline;
     when(() => settings.speechRecognitionMode).thenAnswer((_) => mode);
     offline = _Backend('offline');
@@ -129,6 +141,112 @@ void main() {
   tearDown(() async {
     await service.dispose();
   });
+
+  for (final waitingForStart in [true, false]) {
+    test(
+      'late ${waitingForStart ? 'start' : 'stop'} cleanup preserves new partial/final subscriptions',
+      () async {
+        final initialization = Completer<void>();
+        final result = Completer<SpeechRecognitionResult>();
+        if (waitingForStart) offline.initializationGates.add(initialization);
+        if (!waitingForStart) {
+          await service.start();
+          offline.stopping = result;
+        }
+        final old = waitingForStart ? service.start() : service.stop();
+        final oldOutcome = expectLater(
+          old,
+          throwsA(isA<SpeechRecognitionCancelled>()),
+        );
+        await Future<void>.delayed(Duration.zero);
+        await service.cancel();
+        offline.stopping = null;
+        await service.start();
+        if (waitingForStart) {
+          initialization.complete();
+        } else {
+          result.complete(const SpeechRecognitionResult(text: '过期结果'));
+        }
+        await oldOutcome;
+        final partial = service.transcriptStream.first;
+        final finalText = service.finalizedTranscriptStream.first;
+        offline.partials.add('新会话中间文字');
+        offline.finals.add('新会话最终文字');
+        expect(await partial, '新会话中间文字');
+        expect(await finalText, '新会话最终文字');
+        expect(service.isRecording, isTrue);
+      },
+    );
+  }
+
+  test(
+    'cancel while switching backend prevents obsolete backend creation',
+    () async {
+      await service.start();
+      await service.stop();
+      final cancellation = Completer<void>();
+      offline.cancelling = cancellation;
+      mode = SpeechRecognitionMode.tencent;
+      final old = expectLater(
+        service.start(),
+        throwsA(isA<SpeechRecognitionCancelled>()),
+      );
+      await Future<void>.delayed(Duration.zero);
+      await service.cancel();
+      mode = SpeechRecognitionMode.doubao;
+      await service.start();
+      cancellation.complete();
+      await old;
+      expect(tencentCreations, 0);
+      expect(doubaoCreations, 1);
+      expect(service.recognitionMode, 'doubao');
+      final partial = service.transcriptStream.first;
+      doubao.partials.add('仍然有效');
+      expect(await partial, '仍然有效');
+    },
+  );
+
+  test(
+    'dispose rejects a new start while backend cancellation is pending',
+    () async {
+      await service.start();
+      final cancellation = Completer<void>();
+      offline.cancelling = cancellation;
+      final disposing = service.dispose();
+      await expectLater(
+        service.start(),
+        throwsA(isA<SpeechRecognitionException>()),
+      );
+      cancellation.complete();
+      await disposing;
+      expect(offline.disposed, isTrue);
+    },
+  );
+
+  for (final onlineMode in [
+    SpeechRecognitionMode.tencent,
+    SpeechRecognitionMode.doubao,
+    SpeechRecognitionMode.wetype,
+  ]) {
+    test('unapproved $onlineMode cannot create or start any backend', () async {
+      mode = onlineMode;
+      when(() => settings.hasSpeechRecognitionConsent(onlineMode))
+          .thenReturn(false);
+      await expectLater(
+        service.start(),
+        throwsA(isA<SpeechRecognitionConsentRequired>()),
+      );
+      expect(
+        [tencentCreations, doubaoCreations, wetypeCreations, offlineCreations],
+        [0, 0, 0, 0],
+      );
+      expect(service.isRecording, isFalse);
+      when(() => settings.hasSpeechRecognitionConsent(onlineMode))
+          .thenReturn(true);
+      await service.start();
+      expect(service.isRecording, isTrue);
+    });
+  }
 
   test(
     'offline mode creates only the offline backend and forwards transcripts',
@@ -188,23 +306,25 @@ void main() {
     expect(service.isRecording, isFalse);
   });
 
-  test('Doubao and WeType routes do not construct Tencent or offline backends',
-      () async {
-    mode = SpeechRecognitionMode.doubao;
-    await service.start();
-    expect(service.recognitionMode, 'doubao');
-    expect((await service.stop()).mode, 'doubao');
-    expect(doubaoCreations, 1);
-    expect(tencentCreations, 0);
-    expect(wetypeCreations, 0);
-    expect(offlineCreations, 0);
+  test(
+    'Doubao and WeType routes do not construct Tencent or offline backends',
+    () async {
+      mode = SpeechRecognitionMode.doubao;
+      await service.start();
+      expect(service.recognitionMode, 'doubao');
+      expect((await service.stop()).mode, 'doubao');
+      expect(doubaoCreations, 1);
+      expect(tencentCreations, 0);
+      expect(wetypeCreations, 0);
+      expect(offlineCreations, 0);
 
-    mode = SpeechRecognitionMode.wetype;
-    await service.start();
-    expect(service.recognitionMode, 'wetype');
-    expect((await service.stop()).mode, 'wetype');
-    expect(wetypeCreations, 1);
-    expect(tencentCreations, 0);
-    expect(offlineCreations, 0);
-  });
+      mode = SpeechRecognitionMode.wetype;
+      await service.start();
+      expect(service.recognitionMode, 'wetype');
+      expect((await service.stop()).mode, 'wetype');
+      expect(wetypeCreations, 1);
+      expect(tencentCreations, 0);
+      expect(offlineCreations, 0);
+    },
+  );
 }

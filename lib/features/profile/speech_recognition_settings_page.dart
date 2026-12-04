@@ -12,6 +12,7 @@ import 'package:poemath/core/services/speech/tencent_asr_client.dart';
 import 'package:poemath/core/services/speech/tencent_speech_recognition_service.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/utils/logger.dart';
+import 'package:poemath/core/widgets/speech_recognition_consent.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 
@@ -198,6 +199,14 @@ class _SpeechRecognitionSettingsPageState
     });
     try {
       _testMode = _selectedMode;
+      if (!await ensureSpeechRecognitionConsent(
+        context,
+        ref.read(settingsRepositoryProvider),
+      )) {
+        if (mounted) setState(() => _busy = false);
+        return;
+      }
+      if (!mounted || generation != _testGeneration) return;
       if (_testMode == SpeechRecognitionMode.tencent) {
         final credentials = await _saveFormCredentials();
         if (credentials == null || !mounted) {

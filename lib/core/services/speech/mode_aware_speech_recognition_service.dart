@@ -38,6 +38,7 @@ final class ModeAwareSpeechRecognitionService
   SpeechRecognitionMode? _sessionMode;
   StreamSubscription<String>? _transcriptSubscription;
   StreamSubscription<String>? _finalizedSubscription;
+  int? _forwarderGeneration;
   int _generation = 0;
   bool _starting = false;
   bool _isRecording = false;
@@ -87,9 +88,13 @@ final class ModeAwareSpeechRecognitionService
     if (_isRecording || _starting) {
       throw const SpeechRecognitionException('语音识别正在录音');
     }
+    final mode = _settingsRepository.speechRecognitionMode;
+    if (mode != SpeechRecognitionMode.offline &&
+        !_settingsRepository.hasSpeechRecognitionConsent(mode)) {
+      throw const SpeechRecognitionConsentRequired();
+    }
     _starting = true;
     final generation = ++_generation;
-    final mode = _settingsRepository.speechRecognitionMode;
     _sessionMode = mode;
     try {
       await _detachForwarders();
@@ -103,6 +108,9 @@ final class ModeAwareSpeechRecognitionService
         if (previous != null) {
           await previous.cancel();
           await previous.dispose();
+        }
+        if (generation != _generation) {
+          throw const SpeechRecognitionCancelled();
         }
       }
       final backend = _backend ??= switch (mode) {
@@ -123,7 +131,7 @@ final class ModeAwareSpeechRecognitionService
       }
       _isRecording = true;
     } on Object {
-      await _detachForwarders();
+      await _detachForwarders(generation: generation);
       rethrow;
     } finally {
       if (generation == _generation) _starting = false;
@@ -131,6 +139,7 @@ final class ModeAwareSpeechRecognitionService
   }
 
   void _attachForwarders(SpeechRecognitionService backend, int generation) {
+    _forwarderGeneration = generation;
     if (backend is StreamingSpeechRecognitionService) {
       _transcriptSubscription = (backend as StreamingSpeechRecognitionService)
           .transcriptStream
@@ -150,11 +159,13 @@ final class ModeAwareSpeechRecognitionService
     }
   }
 
-  Future<void> _detachForwarders() async {
+  Future<void> _detachForwarders({int? generation}) async {
+    if (generation != null && generation != _forwarderGeneration) return;
     final transcript = _transcriptSubscription;
     final finalized = _finalizedSubscription;
     _transcriptSubscription = null;
     _finalizedSubscription = null;
+    _forwarderGeneration = null;
     await transcript?.cancel();
     await finalized?.cancel();
   }
@@ -166,27 +177,35 @@ final class ModeAwareSpeechRecognitionService
       throw const SpeechRecognitionException('当前没有正在进行的录音');
     }
     _isRecording = false;
+    final generation = _generation;
     try {
-      return await backend.stop();
+      final result = await backend.stop();
+      if (generation != _generation) {
+        throw const SpeechRecognitionCancelled();
+      }
+      return result;
     } finally {
-      await _detachForwarders();
+      await _detachForwarders(generation: generation);
     }
   }
 
   @override
   Future<void> cancel() async {
+    final backend = _backend;
     ++_generation;
     _isRecording = false;
     _starting = false;
-    await _detachForwarders();
-    await _backend?.cancel();
+    await Future.wait([
+      _detachForwarders(),
+      if (backend != null) backend.cancel(),
+    ]);
   }
 
   @override
   Future<void> dispose() async {
     if (_disposed) return;
-    await cancel();
     _disposed = true;
+    await cancel();
     final backend = _backend;
     _backend = null;
     _backendMode = null;

@@ -282,6 +282,11 @@ void main() {
     prepareAudio = null;
     changeLifecycle(AppLifecycleState.resumed);
     await setUpHiveForTesting();
+    await HiveBoxes.settings.putAll({
+      for (final mode in SpeechRecognitionMode.values)
+        '${SettingsRepository.speechRecognitionConsentPrefix}${mode.name}':
+            SettingsRepository.speechRecognitionConsentVersion,
+    });
     await unlockParentForTesting();
     await SettingsRepository().migratePictureStoryFeedbackSelection();
     repository = _Repository(Zone.current);

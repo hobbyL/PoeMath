@@ -680,6 +680,10 @@ class SettingsRepository {
   static const String _keyHapticEnabled = 'haptic_enabled';
   static const String pageAnimationsEnabledKey = 'page_animations_enabled';
   static const String speechRecognitionModeKey = 'speech_recognition_mode';
+  // 家长对各在线后端的确认仅保留在本机，不进入设置备份白名单。
+  static const String speechRecognitionConsentPrefix =
+      'speech_recognition_consent_';
+  static const int speechRecognitionConsentVersion = 1;
   static const String _keySelectedGrade = 'selected_grade';
   static const String _keySelectedSemester = 'selected_semester';
   static const String _keyTtsSpeed = 'tts_speed';
@@ -2382,6 +2386,23 @@ class SettingsRepository {
   Future<void> setSpeechRecognitionMode(SpeechRecognitionMode mode) async {
     ParentAccessService.instance.assertAllowed();
     await HiveBoxes.settings.put(speechRecognitionModeKey, mode.name);
+  }
+
+  bool hasSpeechRecognitionConsent(SpeechRecognitionMode mode) {
+    if (mode == SpeechRecognitionMode.offline) return true;
+    final value = HiveBoxes.settings.get(
+      '$speechRecognitionConsentPrefix${mode.name}',
+    );
+    return value is int && value == speechRecognitionConsentVersion;
+  }
+
+  Future<void> approveSpeechRecognition(SpeechRecognitionMode mode) async {
+    ParentAccessService.instance.assertAllowed();
+    if (mode == SpeechRecognitionMode.offline) return;
+    await HiveBoxes.settings.put(
+      '$speechRecognitionConsentPrefix${mode.name}',
+      speechRecognitionConsentVersion,
+    );
   }
 
   DateTime? get tencentAsrVerifiedAt {

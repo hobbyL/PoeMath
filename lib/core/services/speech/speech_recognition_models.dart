@@ -96,6 +96,11 @@ final class SpeechRecognitionCancelled extends SpeechRecognitionException {
   const SpeechRecognitionCancelled() : super('录音已取消');
 }
 
+final class SpeechRecognitionConsentRequired
+    extends SpeechRecognitionException {
+  const SpeechRecognitionConsentRequired() : super('请家长确认在线语音识别后再录音');
+}
+
 /// 一次录音的取消状态，同时用于等待中断和单请求 HTTP abort。
 final class SpeechRecognitionCancelToken {
   final _aborted = Completer<void>();
