@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:poemath/domain/learning_reward_calculator.dart';
 import 'package:poemath/domain/pet/pet_catalog.dart';
 import 'package:poemath/domain/pet/pet_progress.dart';
+import 'package:poemath/domain/pet/pet_reward_archive.dart';
 import 'package:poemath/domain/pet/pet_reward_policy.dart';
 
 /// A completion-time snapshot of the facts needed to settle pet rewards.
@@ -470,9 +471,11 @@ class PetCollectionState {
        purchases = List.unmodifiable(purchases),
        rewards = List.unmodifiable(rewards);
 
-  static const int currentVersion = 2;
+  static const int currentVersion = 3;
   static const int maxJsonBytes = 16 * 1024 * 1024;
-  static const int maxRewardReceipts = 100000;
+  // Recover legacy payloads already written past the former reader limit.
+  static const int maxLegacyJsonBytes = 64 * 1024 * 1024;
+  static const int maxRewardReceipts = PetRewardArchive.maxRecords;
   static const int maxCompanions = 4096;
   static const int maxPurchaseReceipts = 100000;
 
@@ -496,16 +499,26 @@ class PetCollectionState {
 
   factory PetCollectionState.fromJsonString(String json) {
     if (json.isEmpty) return PetCollectionState.empty();
-    if (utf8.encode(json).length > maxJsonBytes) {
+    if (json.length > maxLegacyJsonBytes) {
       throw const FormatException('宠物数据超出允许大小');
     }
-    return PetCollectionState.fromJson(jsonDecode(json));
+    final byteLength = utf8.encode(json).length;
+    if (byteLength > maxLegacyJsonBytes) {
+      throw const FormatException('宠物数据超出允许大小');
+    }
+    final decoded = _objectMap(jsonDecode(json), 'petCollection');
+    if (decoded['version'] != 1 &&
+        decoded['version'] != 2 &&
+        byteLength > maxJsonBytes) {
+      throw const FormatException('宠物数据超出允许大小');
+    }
+    return PetCollectionState.fromJson(decoded);
   }
 
   factory PetCollectionState.fromJson(Object? json) {
     final map = _objectMap(json, 'petCollection');
     final version = _nonNegativeInt(map['version'], 'petCollection.version');
-    if (version != 1 && version != currentVersion) {
+    if (version != 1 && version != 2 && version != currentVersion) {
       throw FormatException('不支持的宠物数据版本：$version');
     }
     _requireExactKeys(
@@ -518,7 +531,7 @@ class PetCollectionState {
               'purchases',
               'rewards',
             }
-          : const {
+          : {
               'version',
               'activePetId',
               'freeClaimedSpeciesId',
@@ -527,6 +540,7 @@ class PetCollectionState {
               'speciesPurchases',
               'purchases',
               'rewards',
+              if (version == 3) 'rewardChunks',
             },
       'petCollection',
     );
@@ -551,20 +565,23 @@ class PetCollectionState {
         ? null
         : map['legacyOwnedSpeciesIds'];
     final rawPurchases = map['purchases'];
-    final rawRewards = map['rewards'];
+    final rawTail = map['rewards'];
     if (rawCompanions is! List ||
         rawSpeciesPurchases is! List ||
-        version == currentVersion && rawLegacyOwnedSpeciesIds is! List ||
+        version >= 2 && rawLegacyOwnedSpeciesIds is! List ||
         rawPurchases is! List ||
-        rawRewards is! List) {
+        rawTail is! List) {
       throw const FormatException('petCollection 的集合字段必须是数组');
     }
     if (rawCompanions.length > maxCompanions ||
         rawSpeciesPurchases.length > maxPurchaseReceipts ||
         rawPurchases.length > maxPurchaseReceipts ||
-        rawRewards.length > maxRewardReceipts) {
+        rawTail.length > maxRewardReceipts) {
       throw const FormatException('petCollection 的记录数量超出允许范围');
     }
+    final rawRewards = version == 3
+        ? PetRewardArchive.decode(map['rewardChunks'], rawTail)
+        : rawTail;
 
     final companions = <String, PetCompanionState>{};
     for (final raw in rawCompanions) {
@@ -830,6 +847,22 @@ class PetCollectionState {
   }
 
   Map<String, Object?> toJson() {
+    if (companions.length > maxCompanions ||
+        speciesPurchases.length > maxPurchaseReceipts ||
+        purchases.length > maxPurchaseReceipts ||
+        rewards.length > maxRewardReceipts) {
+      throw const FormatException('petCollection 的记录数量超出允许范围');
+    }
+    final archived = rewards.length > PetRewardArchive.recordsPerChunk;
+    final archiveCount = archived
+        ? rewards.length - PetRewardArchive.recordsPerChunk
+        : 0;
+    final tail = rewards
+        .skip(archiveCount)
+        .map((receipt) => receipt.toJson())
+        .toList();
+    final tailBytes = utf8.encode(jsonEncode(tail)).length;
+    if (archived) PetRewardArchive.validateTail(tail.length, tailBytes);
     final orderedSpecies = <PetCompanionState>[
       for (final species in PetCatalog.species)
         if (companions[species.id] case final companion?) companion,
@@ -844,7 +877,7 @@ class PetCollectionState {
             : a.operationId.compareTo(b.operationId);
       });
     return {
-      'version': currentVersion,
+      'version': archived ? currentVersion : 2,
       'activePetId': activePetId,
       'freeClaimedSpeciesId': freeClaimedSpeciesId,
       'legacyOwnedSpeciesIds': legacyOwnedSpeciesIds.toList()..sort(),
@@ -857,11 +890,22 @@ class PetCollectionState {
       'purchases': sortedPurchases.map((receipt) => receipt.toJson()).toList(),
       // Receipt order is settlement order. It is needed to validate each
       // reward against the pet's experience and daily quota at that moment.
-      'rewards': rewards.map((receipt) => receipt.toJson()).toList(),
+      'rewards': tail,
+      if (archived)
+        'rewardChunks': PetRewardArchive.encode(
+          rewards.take(archiveCount).map((receipt) => receipt.toJson()),
+          tailBytes: tailBytes,
+        ),
     };
   }
 
-  String toJsonString() => jsonEncode(toJson());
+  String toJsonString() {
+    final json = jsonEncode(toJson());
+    if (utf8.encode(json).length > maxJsonBytes) {
+      throw const FormatException('宠物数据超出允许大小，原数据已保留');
+    }
+    return json;
+  }
 }
 
 const Object _notProvided = Object();

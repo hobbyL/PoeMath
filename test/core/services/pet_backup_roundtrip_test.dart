@@ -122,6 +122,47 @@ void main() {
     expect(pets.availableStars, 1);
   });
 
+  test('归档奖励可随备份恢复，损坏归档在任何覆盖前拒绝', () async {
+    await createPurchasedPet();
+    for (var index = 0; index < 513; index++) {
+      await pets.settleReward(
+        pets.captureCompletion(
+          activityId: 'archived-$index',
+          activityType: LearningActivityType.poemQuiz,
+          completedAt: DateTime(2026, 11, 29, 10),
+          evidence: const PetRewardEvidence(
+            activityCompletedAndSaved: true,
+            hasRealParticipation: true,
+          ),
+        ),
+      );
+    }
+    final raw = await backup.exportToJson();
+    final original = pets.getState();
+    final decoded = jsonDecode(raw) as Map<String, dynamic>;
+    final stats = (decoded['userStats'] as List).single as Map;
+    final collection = jsonDecode(stats['petCollectionJson'] as String) as Map;
+    expect(collection['version'], 3);
+    await HiveBoxes.userStats.clear();
+    await backup.restoreFromJson(raw);
+    final restored = PetCollectionRepository().getState();
+    expect(
+      restored.rewards.map((r) => r.toJson()),
+      original.rewards.map((r) => r.toJson()),
+    );
+    expect(restored.companions['tiger']!.experience, 60);
+    expect(restored.ownsSkin('tiger', 'playful'), isTrue);
+    final before = UserStatsRepository().get().petCollectionJson;
+    collection['rewardChunks'] = ['broken'];
+    stats['petCollectionJson'] = jsonEncode(collection);
+    await expectLater(
+      backup.restoreFromJson(jsonEncode(decoded)),
+      throwsFormatException,
+    );
+    expect(UserStatsRepository().get().petCollectionJson, before);
+    expect(UserStatsRepository().get().totalStars, 100);
+  });
+
   test('旧备份缺宠物字段时保留本机宠物并按恢复星星重算余额', () async {
     await createPurchasedPet();
     final decoded =
