@@ -20,6 +20,17 @@ class PictureStoryFeedback extends StatelessWidget {
   /// 独立详情中的点评分区；练习完成页继续使用原有内嵌布局。
   final bool separated;
 
+  static final _missingResponseReason = RegExp(
+    r'^(?:未|没有)(?:回应|回答)(?:(?:该|这(?:一|个)?|本)?(?:问题|题目|题))?$',
+  );
+
+  bool _hasDistinctReason(PictureStoryFeedbackItem value) {
+    if (value.coverage != PictureStoryQuestionCoverage.missing) return true;
+    final reason = value.reason.replaceFirst(RegExp(r'[。.!！?？]+$'), '').trim();
+    // 仅去除整句重复状态；含具体观察或建议的理由仍完整显示。
+    return !_missingResponseReason.hasMatch(reason);
+  }
+
   Widget _heading(BuildContext context, String title) {
     final theme = Theme.of(context);
     return Column(
@@ -80,20 +91,17 @@ class PictureStoryFeedback extends StatelessWidget {
                     color: theme.colorScheme.primary,
                   ),
                 ),
-                const SizedBox(height: SpacingTokens.xs),
               ],
-              Text(
-                '表达质量：${value.status.label}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: SpacingTokens.xs),
               if (value.evidence.isNotEmpty) ...[
+                if (value.coverage != null)
+                  const SizedBox(height: SpacingTokens.xs),
                 Text('你的原话：“${value.evidence}”', style: quoteStyle),
-                const SizedBox(height: SpacingTokens.xs),
               ],
-              Text(value.reason, style: contentStyle),
+              if (_hasDistinctReason(value)) ...[
+                if (value.coverage != null || value.evidence.isNotEmpty)
+                  const SizedBox(height: SpacingTokens.xs),
+                Text(value.reason, style: contentStyle),
+              ],
             ],
           ),
         );

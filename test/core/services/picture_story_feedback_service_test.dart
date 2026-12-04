@@ -97,6 +97,7 @@ void main() {
     expect(hosts, ['a.example.com', 'b.example.com']);
     expect(result['source'], 'vision');
     expect(result['answer'], '小猫在窗前。');
+    expect(result['achievementStatus'], 'notMet');
     expect(
       settings.providerIdForScenario(LlmScenario.pictureStoryFeedback),
       'b',
@@ -135,10 +136,148 @@ void main() {
         ),
       );
       expect(result['source'], 'unavailable');
+      expect(result['achievementStatus'], 'pending');
       expect(result['text'], '本次未获得 AI 点评');
     }
     expect(requests, 0);
     expect(CloudUsageService.instance.used(CloudUsageKind.llm), 0);
+  });
+
+  for (final model in [
+    'claude-sonnet-4-6',
+    'gpt-6.1-terra',
+    'gpt-6.2-sol',
+    'grok-4.6',
+  ]) {
+    test('格式错误和 502/503 后继续轮转到已配置的视觉模型 $model', () async {
+      await CloudUsageService.instance.setLimit(CloudUsageKind.llm, 1);
+      await settings.saveLlmProviderConfig(
+        id: 'a',
+        name: 'a',
+        baseUrl: 'https://a.example.com/v1',
+        model: 'gpt-4o',
+        models: ['gpt-4o', 'gpt-6-astra'],
+        apiKey: 'synthetic-a',
+      );
+      await settings.saveLlmProviderConfig(
+        id: 'b',
+        name: 'b',
+        baseUrl: 'https://b.example.com/v1',
+        model: 'grok-4.7',
+        apiKey: 'synthetic-b',
+      );
+      await settings.saveLlmProviderConfig(
+        id: 'c',
+        name: 'c',
+        baseUrl: 'https://c.example.com/v1',
+        model: model,
+        apiKey: 'synthetic-c',
+      );
+      final attempts = <(String, String)>[];
+      final client = MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        final host = request.url.host;
+        attempts.add((host, body['model'] as String));
+        expect(request.headers['authorization'], 'Bearer synthetic-${host[0]}');
+        final parts = (body['messages'] as List).last['content'] as List;
+        expect(parts.last['image_url']['url'], 'data:image/png;base64,AQID');
+        if (attempts.length == 2) return http.Response('', 502);
+        if (attempts.length == 3) return http.Response('', 503);
+        return http.Response.bytes(
+          utf8.encode(
+            pictureStoryFeedbackResponse(
+              answer: attempts.length == 1 ? '编造的原话' : '孩子的表达',
+            ),
+          ),
+          200,
+        );
+      });
+      addTearDown(client.close);
+      var selections = 0;
+      final service = PictureStoryFeedbackService(
+        settings: settings,
+        httpClient: client,
+        onSelectionChanged: () => selections++,
+      );
+
+      final result = jsonDecode(
+        await service.evaluate(
+          prompt: pictureStoryFixture(),
+          answer: '孩子的表达',
+          image: Uint8List.fromList([1, 2, 3]),
+          isActive: () => true,
+        ),
+      );
+
+      expect(attempts, [
+        ('a.example.com', 'gpt-4o'),
+        ('a.example.com', 'gpt-6-astra'),
+        ('b.example.com', 'grok-4.7'),
+        ('c.example.com', model),
+      ]);
+      expect(result['source'], 'vision');
+      expect(result['achievementStatus'], 'notMet');
+      expect(
+        settings.providerIdForScenario(LlmScenario.pictureStoryFeedback),
+        'c',
+      );
+      expect(
+        settings.modelForScenario(LlmScenario.pictureStoryFeedback),
+        model,
+      );
+      expect(selections, 1);
+      expect(CloudUsageService.instance.used(CloudUsageKind.llm), 1);
+    });
+  }
+
+  test('同一次有效视觉响应由代码生成达标状态，不额外请求 AI', () async {
+    final answer = '小猫在窗前。';
+    final fixture = pictureStoryFeedbackFixture(answer: answer);
+    for (final item in fixture['dimensions'] as List) {
+      final dimension = item as Map;
+      dimension['status'] = 'met';
+      dimension['evidence'] = answer;
+    }
+    for (final item in fixture['questions'] as List) {
+      final question = item as Map;
+      question['coverage'] = 'answered';
+      question['status'] = 'met';
+      question['evidence'] = answer;
+    }
+    var requests = 0;
+    final client = MockClient((_) async {
+      requests++;
+      return http.Response(
+        jsonEncode({
+          'choices': [
+            {
+              'message': {'role': 'assistant', 'content': jsonEncode(fixture)},
+            },
+          ],
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+    addTearDown(client.close);
+    final service = PictureStoryFeedbackService(
+      settings: settings,
+      httpClient: client,
+      onSelectionChanged: () {},
+    );
+
+    final result = jsonDecode(
+      await service.evaluate(
+        prompt: pictureStoryFixture(),
+        answer: answer,
+        image: Uint8List.fromList([1, 2, 3]),
+        isActive: () => true,
+      ),
+    );
+
+    expect(requests, 1);
+    expect(result['source'], 'vision');
+    expect(result['achievementStatus'], 'met');
   });
 
   test('晚到的有效结果不能接受或回写模型选择', () async {

@@ -29,18 +29,18 @@ void main() {
       completedAt: now,
       segments: [firstSegment],
       answerText: '第一遍修改后的表达',
-      feedbackJson: '{"text":"第一遍点评"}',
+      feedbackJson: '{"achievementStatus":"notMet","text":"第一遍点评"}',
       totalDurationSeconds: 5,
       usedHints: false,
       revisionsJson: jsonEncode([
         PictureStoryAnswerRevision(
           answer: '第一遍原表达',
-          feedbackJson: '{"text":"第一遍原点评"}',
+          feedbackJson: '{"achievementStatus":"pending","text":"第一遍原点评"}',
           createdAt: now,
         ).toJson(),
         PictureStoryAnswerRevision(
           answer: '第一遍修改后的表达',
-          feedbackJson: '{"text":"第一遍修改点评"}',
+          feedbackJson: '{"achievementStatus":"met","text":"第一遍修改点评"}',
           createdAt: now,
         ).toJson(),
       ]),
@@ -54,7 +54,7 @@ void main() {
       completedAt: now,
       status: 'completed',
       segmentsJson: '[]',
-      feedbackJson: '{"text":"第二遍点评"}',
+      feedbackJson: '{"achievementStatus":"met","text":"第二遍点评"}',
       revisionsJson: '[]',
     )..setSegments([secondSegment]);
     record.retellingStateJson = jsonEncode(
@@ -67,11 +67,15 @@ void main() {
     );
     var changed = 0;
     PictureStorySegment? played;
+    final scrollController = ScrollController();
+    addTearDown(scrollController.dispose);
 
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: ListView(
+            key: const PageStorageKey('picture-story-result'),
+            controller: scrollController,
             children: [
               ColoredCard(
                 color: ThemeData().colorScheme.primary,
@@ -82,6 +86,7 @@ void main() {
                   onSelectionChanged: () => changed++,
                 ),
               ),
+              const SizedBox(height: 1000),
             ],
           ),
         ),
@@ -90,11 +95,18 @@ void main() {
 
     expect(find.text('第二遍原表达'), findsOneWidget);
     expect(find.text('第二遍点评'), findsOneWidget);
+    expect(find.text('达标'), findsOneWidget);
     expect(find.text('第一遍修改后的表达'), findsNothing);
+    // 先保存页面滚动位置，再切到含历史折叠区的遍次。
+    scrollController.jumpTo(1);
+    await tester.pumpAndSettle();
+    scrollController.jumpTo(0);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('第 1 遍'));
     await tester.pumpAndSettle();
     expect(find.text('第一遍修改后的表达'), findsOneWidget);
     expect(find.text('第一遍点评'), findsOneWidget);
+    expect(find.text('未达标'), findsOneWidget);
     expect(find.text('第 1 段录音'), findsOneWidget);
     expect(changed, 1);
 
@@ -115,6 +127,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('第一遍原表达'), findsOneWidget);
     expect(find.text('第一遍原点评'), findsOneWidget);
+    expect(find.text('待评估'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

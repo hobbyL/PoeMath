@@ -721,6 +721,8 @@ void main() {
       'pictureStoryExpression',
     );
     expect(feedback['source'], 'unavailable');
+    expect(feedback['achievementStatus'], 'pending');
+    expect(find.text('待评估'), findsOneWidget);
     expect(find.text('本次未获得 AI 点评'), findsOneWidget);
     expect(find.text(feedback['suggestion'] as String), findsOneWidget);
     expect(find.text('孩子的表达'), findsOneWidget);
@@ -928,9 +930,22 @@ void main() {
         (jsonDecode(saved.feedbackJson) as Map)['source'],
         failSave ? 'unavailable' : 'vision',
       );
+      expect(
+        (jsonDecode(saved.feedbackJson) as Map)['achievementStatus'],
+        failSave ? 'pending' : 'notMet',
+      );
       if (failSave) {
         expect(find.text('表达已保存，AI 点评未能保存，可稍后重试。'), findsOneWidget);
         expect(find.text('本次未获得 AI 点评'), findsOneWidget);
+        expect(find.text('待评估'), findsOneWidget);
+      } else {
+        expect(find.text('未达标'), findsOneWidget);
+        expect(
+          tester
+              .widget<FilledButton>(find.widgetWithText(FilledButton, '再讲一遍'))
+              .onPressed,
+          isNotNull,
+        );
       }
     });
   }

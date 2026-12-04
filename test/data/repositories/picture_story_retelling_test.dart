@@ -152,7 +152,7 @@ void main() {
     saved = await repo.completeRetelling(saved, check: () {});
     saved = await repo.saveTakeFeedback(
       saved,
-      '{"text":"第二遍点评"}',
+      feedback('第二遍完整口述'),
       check: () {},
     );
     saved = await repo.saveFeedbackDraft(saved, '第二遍修改后的表达');
@@ -172,6 +172,12 @@ void main() {
       check: () {},
     );
     final expected = saved.takes.map((t) => t.toJson(portable: true)).toList();
+    final expectedAchievementStatuses = saved.takes
+        .map(
+          (take) =>
+              PictureStoryAchievementStatus.fromFeedbackJson(take.feedbackJson),
+        )
+        .toList();
     final backup = BackupService();
     final exported = await backup.exportToJson();
     backup.inspectJson(exported);
@@ -185,6 +191,13 @@ void main() {
     expect(
       restored.takes.map((t) => t.toJson(portable: true)).toList(),
       expected,
+    );
+    expect(
+      restored.takes.map(
+        (take) =>
+            PictureStoryAchievementStatus.fromFeedbackJson(take.feedbackJson),
+      ),
+      expectedAchievementStatuses,
     );
     expect(restored.allSegments.map((s) => s.audioPath), ['', '']);
     expect(restored.retellingDraft, isNull);

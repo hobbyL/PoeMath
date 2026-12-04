@@ -15,6 +15,7 @@ import 'package:poemath/data/providers/llm_runtime_providers.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/repositories/picture_story_repository.dart';
 import 'package:poemath/features/chinese/expression/providers/picture_story_providers.dart';
+import 'package:poemath/features/chinese/expression/widgets/picture_story_achievement_view.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_feedback.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_image_view.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_illustration.dart';
@@ -314,6 +315,9 @@ class _PictureStoryReviewPageState extends ConsumerState<PictureStoryReviewPage>
                         ),
                       ] else ...[
                         Text(record.answerText),
+                        PictureStoryAchievementView(
+                          feedbackJson: record.feedbackJson,
+                        ),
                         PictureStoryFeedback(feedbackJson: record.feedbackJson),
                         const SizedBox(height: SpacingTokens.md),
                         FilledButton.tonalIcon(
@@ -359,6 +363,9 @@ class _PictureStoryReviewPageState extends ConsumerState<PictureStoryReviewPage>
                                     style: theme.textTheme.titleSmall,
                                   ),
                                   Text(version.answer),
+                                  PictureStoryAchievementView(
+                                    feedbackJson: version.feedbackJson,
+                                  ),
                                   PictureStoryFeedback(
                                     feedbackJson: version.feedbackJson,
                                   ),

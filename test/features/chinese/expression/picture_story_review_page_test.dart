@@ -205,7 +205,8 @@ void main() {
       saved.answerText,
     );
     expect(find.text('问题回应：部分回应'), findsNWidgets(2));
-    expect(find.text('表达质量：可以再补充'), findsNWidgets(2));
+    expect(find.textContaining('表达质量：'), findsNothing);
+    expect(find.text('未达标'), findsOneWidget);
     expect(requests, 1);
     expect(tester.takeException(), isNull);
   });

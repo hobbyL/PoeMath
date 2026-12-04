@@ -6,6 +6,7 @@ import 'package:poemath/core/theme/spacing_tokens.dart';
 import 'package:poemath/core/utils/responsive_layout.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/data/models/picture_story_practice_record.dart';
+import 'package:poemath/features/chinese/expression/widgets/picture_story_achievement_view.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_feedback.dart';
 
 /// 完成页与历史详情共用口述选择、比较和每遍原话/点评。
@@ -178,6 +179,7 @@ class _PictureStoryTakesViewState extends State<PictureStoryTakesView> {
               onTap: () => widget.onPlay(segment),
             ),
         ],
+        PictureStoryAchievementView(feedbackJson: take.feedbackJson),
         PictureStoryFeedback(
           feedbackJson: take.feedbackJson,
           legacyHeading: '点评',
@@ -187,6 +189,9 @@ class _PictureStoryTakesViewState extends State<PictureStoryTakesView> {
           Material(
             type: MaterialType.transparency,
             child: ExpansionTile(
+              key: PageStorageKey(
+                'picture-story-revisions-${widget.record.id}-${take.id}',
+              ),
               tilePadding: EdgeInsets.zero,
               title: const Text('这一遍的文字修改记录'),
               children: [
@@ -202,6 +207,9 @@ class _PictureStoryTakesViewState extends State<PictureStoryTakesView> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Text(revision.answer),
+                            PictureStoryAchievementView(
+                              feedbackJson: revision.feedbackJson,
+                            ),
                             PictureStoryFeedback(
                               feedbackJson: revision.feedbackJson,
                             ),

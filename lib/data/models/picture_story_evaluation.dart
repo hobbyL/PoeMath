@@ -19,6 +19,33 @@ enum PictureStoryQuestionCoverage {
   final String label;
 }
 
+enum PictureStoryAchievementStatus {
+  met('达标'),
+  notMet('未达标'),
+  pending('待评估'),
+  unassessed('未评估');
+
+  const PictureStoryAchievementStatus(this.label);
+  final String label;
+
+  static PictureStoryAchievementStatus fromFeedbackJson(String raw) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) {
+        return PictureStoryAchievementStatus.unassessed;
+      }
+      final value = decoded['achievementStatus'];
+      if (value == null) return PictureStoryAchievementStatus.unassessed;
+      return PictureStoryAchievementStatus.values
+              .where((status) => status.name == value)
+              .firstOrNull ??
+          PictureStoryAchievementStatus.pending;
+    } on Object {
+      return PictureStoryAchievementStatus.unassessed;
+    }
+  }
+}
+
 class PictureStoryFeedbackItem {
   const PictureStoryFeedbackItem({
     required this.id,
@@ -74,6 +101,34 @@ class PictureStoryEvaluation {
   final List<PictureStoryFeedbackItem> dimensions;
   final List<PictureStoryFeedbackItem> questions;
   final List<PictureStorySuggestion> suggestions;
+
+  PictureStoryAchievementStatus get achievementStatus {
+    final items = [...dimensions, ...questions];
+    if (items.any((item) => item.status == PictureStoryAssessment.developing) ||
+        questions.any(
+          (item) =>
+              item.coverage == PictureStoryQuestionCoverage.partial ||
+              item.coverage == PictureStoryQuestionCoverage.missing,
+        )) {
+      return PictureStoryAchievementStatus.notMet;
+    }
+    if (items.any((item) => item.status == PictureStoryAssessment.uncertain) ||
+        questions.any(
+          (item) =>
+              item.coverage == null ||
+              item.coverage == PictureStoryQuestionCoverage.uncertain,
+        )) {
+      return PictureStoryAchievementStatus.pending;
+    }
+    if (dimensions.length != dimensionLabels.length ||
+        dimensions.any((item) => item.status != PictureStoryAssessment.met) ||
+        questions.any(
+          (item) => item.coverage != PictureStoryQuestionCoverage.answered,
+        )) {
+      return PictureStoryAchievementStatus.pending;
+    }
+    return PictureStoryAchievementStatus.met;
+  }
 
   static PictureStoryEvaluation parse(
     String raw, {
@@ -192,6 +247,7 @@ class PictureStoryEvaluation {
   String encode({required String answer, required List<String> prompts}) =>
       jsonEncode({
         'source': 'vision',
+        'achievementStatus': achievementStatus.name,
         ...toJson(),
         'answer': answer,
         'prompts': prompts,
@@ -200,6 +256,7 @@ class PictureStoryEvaluation {
 
 String unavailablePictureStoryFeedback(String reason) => jsonEncode({
   'source': 'unavailable',
+  'achievementStatus': PictureStoryAchievementStatus.pending.name,
   'text': '本次未获得 AI 点评',
   'suggestion': reason,
 });

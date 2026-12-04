@@ -1130,89 +1130,120 @@ class _PictureStoryPracticePageState
     ThemeData theme,
     PictureStoryPrompt prompt,
     PictureStoryPracticeRecord record,
-  ) => AppScaffold(
-    backgroundScene: PineInkScene.study,
-    appBar: AppBar(title: const Text('本次表达')),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(SpacingTokens.md),
-        children: [
-          ColoredCard(
-            color: theme.colorScheme.primary,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('练习已完成', style: theme.textTheme.titleLarge),
-                Text(prompt.title, style: theme.textTheme.titleMedium),
-                const SizedBox(height: SpacingTokens.sm),
-                PictureStoryTakesView(
-                  record: record,
-                  playingId: _playingId,
-                  onPlay: (segment) => _play(segment),
-                  onSelectionChanged: () => unawaited(_stopPlayback()),
-                ),
-                if (_finishing) ...[
+  ) {
+    final actionButtonStyle = FilledButton.styleFrom(
+      minimumSize: const Size(0, SpacingTokens.minTapTarget),
+      padding: const EdgeInsets.all(SpacingTokens.sm),
+    );
+    return AppScaffold(
+      backgroundScene: PineInkScene.study,
+      appBar: AppBar(title: const Text('本次表达')),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(SpacingTokens.md),
+          children: [
+            ColoredCard(
+              color: theme.colorScheme.primary,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('练习已完成', style: theme.textTheme.titleLarge),
+                  Text(prompt.title, style: theme.textTheme.titleMedium),
                   const SizedBox(height: SpacingTokens.sm),
-                  const LinearProgressIndicator(semanticsLabel: '正在点评'),
-                  const Text('表达已保存，正在等待 AI 点评…'),
-                ],
-                const SizedBox(height: SpacingTokens.md),
-                FilledButton.icon(
-                  onPressed: _finishing ? null : () => _retell(record),
-                  icon: const Icon(Icons.mic_none_outlined),
-                  label: Text(
-                    record.retellingDraftJson == null ? '再讲一遍' : '继续未完成的重讲',
+                  PictureStoryTakesView(
+                    record: record,
+                    playingId: _playingId,
+                    onPlay: (segment) => _play(segment),
+                    onSelectionChanged: () => unawaited(_stopPlayback()),
                   ),
-                ),
-                const SizedBox(height: SpacingTokens.sm),
-                FilledButton.tonalIcon(
-                  onPressed: _finishing
-                      ? null
-                      : () async {
-                          await _player.stop();
-                          if (!mounted) return;
-                          await Navigator.of(context).push(
-                            fadeSlideRoute<void>(
-                              builder: (_) =>
-                                  PictureStoryReviewPage(recordId: record.id),
+                  if (_finishing) ...[
+                    const SizedBox(height: SpacingTokens.sm),
+                    const LinearProgressIndicator(semanticsLabel: '正在点评'),
+                    const Text('表达已保存，正在等待 AI 点评…'),
+                  ],
+                  const SizedBox(height: SpacingTokens.md),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            style: actionButtonStyle,
+                            onPressed: _finishing
+                                ? null
+                                : () => _retell(record),
+                            icon: const Icon(Icons.mic_none_outlined),
+                            label: Text(
+                              record.retellingDraftJson == null
+                                  ? '再讲一遍'
+                                  : '继续未完成的重讲',
+                              textAlign: TextAlign.center,
                             ),
-                          );
-                          if (!mounted ||
-                              ProfileScope.currentId != _profile ||
-                              ProfileScope.revision != _profileRevision) {
-                            return;
-                          }
-                          setState(() {
-                            _savedRecord = _repository.find(record.id)?.copy();
-                            _record = _savedRecord?.copy();
-                            _playingId = null;
-                          });
-                        },
-                  icon: const Icon(Icons.edit_outlined),
-                  label: const Text('修改表达并重新点评'),
-                ),
-                if (_message != null) ...[
-                  const SizedBox(height: SpacingTokens.sm),
-                  Text(_message!),
+                          ),
+                        ),
+                        const SizedBox(width: SpacingTokens.sm),
+                        Expanded(
+                          child: FilledButton.tonalIcon(
+                            style: actionButtonStyle,
+                            onPressed: _finishing
+                                ? null
+                                : () async {
+                                    await _player.stop();
+                                    if (!mounted) return;
+                                    await Navigator.of(context).push(
+                                      fadeSlideRoute<void>(
+                                        builder: (_) => PictureStoryReviewPage(
+                                          recordId: record.id,
+                                        ),
+                                      ),
+                                    );
+                                    if (!mounted ||
+                                        ProfileScope.currentId != _profile ||
+                                        ProfileScope.revision !=
+                                            _profileRevision) {
+                                      return;
+                                    }
+                                    setState(() {
+                                      _savedRecord = _repository
+                                          .find(record.id)
+                                          ?.copy();
+                                      _record = _savedRecord?.copy();
+                                      _playingId = null;
+                                    });
+                                  },
+                            icon: const Icon(Icons.edit_outlined),
+                            label: const Text(
+                              '修改表达并重新点评',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_message != null) ...[
+                    const SizedBox(height: SpacingTokens.sm),
+                    Text(_message!),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-          const SizedBox(height: SpacingTokens.md),
-          FilledButton(
-            onPressed: () {
-              if (context.canPop()) {
-                context.pop();
-              } else {
-                context.go(AppRoutes.chineseSectionOf('expression'));
-              }
-            },
-            child: const Text('完成'),
-          ),
-        ],
+            const SizedBox(height: SpacingTokens.md),
+            FilledButton(
+              onPressed: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go(AppRoutes.chineseSectionOf('expression'));
+                }
+              },
+              child: const Text('完成'),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   List<Widget> _buildContent(ThemeData theme, PictureStoryPrompt prompt) {
     final titleStyle = theme.textTheme.titleMedium?.copyWith(
