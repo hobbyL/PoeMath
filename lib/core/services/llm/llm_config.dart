@@ -59,19 +59,19 @@ class LlmConfig {
   final List<LlmConfig> fallbacks;
 
   List<String> get candidateModels => <String>{
-        model.trim(),
-        for (final candidate in models) candidate.trim(),
-      }.where((candidate) => candidate.isNotEmpty).toList();
+    model.trim(),
+    for (final candidate in models) candidate.trim(),
+  }.where((candidate) => candidate.isNotEmpty).toList();
 
   /// 只替换请求模型，保留原始选择快照供成功回写校验。
   LlmConfig withModel(String value) => LlmConfig(
-        baseUrl: baseUrl,
-        apiKey: apiKey,
-        model: value,
-        models: models,
-        selection: selection,
-        fallbacks: fallbacks,
-      );
+    baseUrl: baseUrl,
+    apiKey: apiKey,
+    model: value,
+    models: models,
+    selection: selection,
+    fallbacks: fallbacks,
+  );
 
   /// 是否配置了非空 API Key。
   bool get hasApiKey => apiKey.trim().isNotEmpty;
@@ -93,10 +93,14 @@ class LlmConfig {
       'gpt-4.5',
       'gpt-5.6-sol',
       'gpt-6-astra',
+      'gpt-6.1-terra',
+      'gpt-6.2-sol',
+      'grok-4.6',
       'grok-4.7',
       'gemini',
       'claude-3',
       'claude-4',
+      'claude-sonnet-4-6',
       'qwen2-vl',
       'qwen2.5-vl',
       'qwen3-vl',
@@ -109,6 +113,7 @@ class LlmConfig {
   }
 
   @override
-  String toString() => 'LlmConfig(baseUrl: $baseUrl, model: $model, '
+  String toString() =>
+      'LlmConfig(baseUrl: $baseUrl, model: $model, '
       'apiKey: ${hasApiKey ? '<已设置，不回显>' : '<未设置>'})';
 }

@@ -11,18 +11,18 @@ import 'package:poemath/core/services/llm/llm_models.dart';
 import 'package:poemath/core/services/picture_story_image_service.dart';
 
 ChatMessage _imageMessage(int bytes) => ChatMessage(
-      role: ChatRole.user,
-      content: '观察实际图片',
-      contentParts: [
-        {'type': 'text', 'text': '观察实际图片'},
-        {
-          'type': 'image_url',
-          'image_url': {
-            'url': 'data:image/png;base64,${base64Encode(Uint8List(bytes))}',
-          },
-        },
-      ],
-    );
+  role: ChatRole.user,
+  content: '观察实际图片',
+  contentParts: [
+    {'type': 'text', 'text': '观察实际图片'},
+    {
+      'type': 'image_url',
+      'image_url': {
+        'url': 'data:image/png;base64,${base64Encode(Uint8List(bytes))}',
+      },
+    },
+  ],
+);
 
 void main() {
   const messages = [
@@ -38,15 +38,15 @@ void main() {
     ),
   ];
   http.Response response() => http.Response(
-        jsonEncode({
-          'choices': [
-            {
-              'message': {'content': 'observed'},
-            }
-          ],
-        }),
-        200,
-      );
+    jsonEncode({
+      'choices': [
+        {
+          'message': {'content': 'observed'},
+        },
+      ],
+    }),
+    200,
+  );
 
   const visionConfig = LlmConfig(
     baseUrl: 'https://vision.example.com',
@@ -153,12 +153,24 @@ void main() {
     }
   });
 
-  test('当前配置的 GPT 和 Grok 型号可以进入视觉请求', () {
-    for (final model in ['gpt-5.6-sol', 'gpt-6-astra', 'grok-4.7']) {
+  test('已确认支持图片输入的配置型号可以进入视觉请求', () {
+    for (final model in [
+      'gpt-5.6-sol',
+      'gpt-6-astra',
+      'gpt-6.1-terra',
+      'gpt-6.2-sol',
+      'grok-4.6',
+      'grok-4.7',
+      'claude-sonnet-4-6',
+    ]) {
       expect(
-        LlmConfig(baseUrl: 'https://example.com', apiKey: '', model: model)
-            .supportsVision,
+        LlmConfig(
+          baseUrl: 'https://example.com',
+          apiKey: '',
+          model: model,
+        ).supportsVision,
         isTrue,
+        reason: model,
       );
     }
   });
@@ -167,8 +179,9 @@ void main() {
     final models = <String>[];
     final client = LlmClient(
       httpClient: MockClient((request) async {
-        final model = (jsonDecode(request.body)
-            as Map<String, dynamic>)['model'] as String;
+        final model =
+            (jsonDecode(request.body) as Map<String, dynamic>)['model']
+                as String;
         models.add(model);
         return model == 'gpt-4o-mini'
             ? http.Response('unavailable', 503)
