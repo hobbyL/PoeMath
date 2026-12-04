@@ -482,8 +482,8 @@ fn aes_dec(key: &[u8], data: &[u8]) -> Result<Vec<u8>> {
 }
 
 mod snappy {
-    use crate::voicekey::pb::{read_varint, uvarint};
-    use anyhow::{bail, Result};
+    use crate::voicekey::pb::{read_varint, uvarint, MAX_MESSAGE_BYTES};
+    use anyhow::{anyhow, bail, Result};
 
     /// 上行只发字面量块
     pub fn compress(data: &[u8]) -> Vec<u8> {
@@ -497,9 +497,18 @@ mod snappy {
     }
 
     pub fn decompress(buf: &[u8]) -> Result<Vec<u8>> {
+        if buf.len() > MAX_MESSAGE_BYTES {
+            bail!("snappy 压缩消息过大");
+        }
         let mut i = 0;
-        let length = read_varint(buf, &mut i)? as usize;
-        let mut out: Vec<u8> = Vec::with_capacity(length);
+        let length = usize::try_from(read_varint(buf, &mut i)?)?;
+        // Raw Snappy copy tags cannot legitimately expand at this ratio.
+        if length > MAX_MESSAGE_BYTES || length > buf.len().saturating_mul(64) {
+            bail!("snappy 解压长度超出范围");
+        }
+        let mut out: Vec<u8> = Vec::new();
+        out.try_reserve_exact(length)
+            .map_err(|_| anyhow!("snappy 解压空间不足"))?;
         let byte = |i: &mut usize| -> Result<usize> {
             if *i >= buf.len() {
                 bail!("snappy 截断");
@@ -508,7 +517,7 @@ mod snappy {
             Ok(buf[*i - 1] as usize)
         };
         let copy = |out: &mut Vec<u8>, off: usize, n: usize| -> Result<()> {
-            if off == 0 || off > out.len() || out.len() + n > length {
+            if off == 0 || off > out.len() || n > length.saturating_sub(out.len()) {
                 bail!("snappy 复制越界");
             }
             for _ in 0..n {
@@ -528,8 +537,8 @@ mod snappy {
                             n |= byte(&mut i)? << (8 * k);
                         }
                     }
-                    n += 1;
-                    if i + n > buf.len() || out.len() + n > length {
+                    n = n.checked_add(1).ok_or_else(|| anyhow!("snappy 长度溢出"))?;
+                    if n > buf.len() - i || n > length.saturating_sub(out.len()) {
                         bail!("snappy 字面量越界");
                     }
                     out.extend_from_slice(&buf[i..i + n]);
@@ -568,6 +577,8 @@ mod secp128r1 {
 
     const P: u128 = 0xFFFF_FFFD_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF;
     const A: u128 = 0xFFFF_FFFD_FFFF_FFFF_FFFF_FFFF_FFFF_FFFC;
+    // SEC 2 v1, section 2.3.1: https://www.secg.org/SEC2-Ver-1.0.pdf
+    const B: u128 = 0xE875_79C1_1079_F43D_D824_993C_2CEE_5ED3;
     const N: u128 = 0xFFFF_FFFE_0000_0000_75A3_0D1B_9038_A115;
     const G: Point = Some((
         0x161F_F752_8B89_9B2D_0C28_607C_A52C_5B86,
@@ -672,11 +683,19 @@ mod secp128r1 {
     /// 共享点 x 坐标的大写 hex（32 字符，直接作 AES-256 密钥）
     pub fn shared_x(k: u128, public: &str) -> Result<String> {
         let bad = || anyhow!("微信服务端公钥无效");
-        if public.len() != 66 || !public.starts_with("04") {
+        if k == 0
+            || k >= N
+            || public.len() != 66
+            || !public.starts_with("04")
+            || !public.bytes().all(|byte| byte.is_ascii_hexdigit())
+        {
             return Err(bad());
         }
         let x = u128::from_str_radix(&public[2..34], 16).map_err(|_| bad())?;
         let y = u128::from_str_radix(&public[34..], 16).map_err(|_| bad())?;
+        if x >= P || y >= P || mul(y, y) != add(add(mul(mul(x, x), x), mul(A, x)), B) {
+            return Err(bad());
+        }
         let (sx, _) = multiply(k, Some((x, y))).ok_or_else(bad)?;
         Ok(hex(sx))
     }
@@ -685,6 +704,52 @@ mod secp128r1 {
 #[cfg(test)]
 mod tests {
     use super::{aes_dec, aes_enc, secp128r1, snappy};
+
+    #[test]
+    fn malformed_snappy_and_public_keys_return_errors() {
+        let mut huge_length = Vec::new();
+        crate::voicekey::pb::uvarint(&mut huge_length, u64::MAX);
+        assert!(snappy::decompress(&huge_length).is_err());
+        let mut over_limit = Vec::new();
+        crate::voicekey::pb::uvarint(
+            &mut over_limit,
+            crate::voicekey::pb::MAX_MESSAGE_BYTES as u64 + 1,
+        );
+        assert!(snappy::decompress(&over_limit).is_err());
+        for invalid in [&[5, 0x0e, 1, 0][..], &[1, 0xf0, 0], &[1, 4, b'a', b'b']] {
+            assert!(snappy::decompress(invalid).is_err());
+        }
+        let unicode_key = format!("04{}中{}", "A".repeat(31), "B".repeat(30));
+        assert_eq!(unicode_key.len(), 66);
+        for invalid in [
+            unicode_key,
+            format!("04{}", "0".repeat(64)),
+            format!("04{}{}", "F".repeat(32), "0".repeat(32)),
+            format!("04{}G", "0".repeat(63)),
+        ] {
+            assert!(secp128r1::shared_x(1, &invalid).is_err());
+        }
+        let generator = "04161FF7528B899B2D0C28607CA52C5B86CF5AC8395BAFEB13C02DA292DDED7A83";
+        assert_eq!(
+            secp128r1::shared_x(1, generator).unwrap(),
+            "161FF7528B899B2D0C28607CA52C5B86"
+        );
+        assert!(secp128r1::shared_x(0, generator).is_err());
+    }
+
+    #[test]
+    fn untrusted_protocol_bytes_do_not_panic() {
+        use rand::{RngCore, SeedableRng};
+        let mut random = rand::rngs::StdRng::seed_from_u64(20261204);
+        for length in 0..128 {
+            for _ in 0..8 {
+                let mut bytes = vec![0; length];
+                random.fill_bytes(&mut bytes);
+                assert!(std::panic::catch_unwind(|| crate::voicekey::pb::parse(&bytes)).is_ok());
+                assert!(std::panic::catch_unwind(|| snappy::decompress(&bytes)).is_ok());
+            }
+        }
+    }
 
     #[test]
     fn snappy_round_trips_literal_and_overlap_copy_blocks() {

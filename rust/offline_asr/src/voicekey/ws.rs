@@ -1,7 +1,9 @@
+use super::pb::MAX_MESSAGE_BYTES;
 use anyhow::{anyhow, bail, Result};
 use futures_util::{Stream, StreamExt};
 use std::time::Duration;
 use tokio::net::TcpStream;
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::{client::IntoClientRequest, http::HeaderValue, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
@@ -15,7 +17,12 @@ pub async fn connect(url: &str, headers: &[(&str, &str)]) -> Result<Ws> {
             HeaderValue::from_str(v)?,
         );
     }
-    let fut = tokio_tungstenite::connect_async(req);
+    let config = WebSocketConfig {
+        max_message_size: Some(MAX_MESSAGE_BYTES),
+        max_frame_size: Some(MAX_MESSAGE_BYTES),
+        ..WebSocketConfig::default()
+    };
+    let fut = tokio_tungstenite::connect_async_with_config(req, Some(config), false);
     let (ws, _) = tokio::time::timeout(Duration::from_secs(10), fut)
         .await
         .map_err(|_| anyhow!("连接服务器超时"))?
@@ -56,8 +63,18 @@ pub fn data<E: std::fmt::Display>(msg: Option<Result<Message, E>>) -> Result<Opt
     match msg {
         None => bail!("连接已断开"),
         Some(Err(e)) => bail!("连接异常：{e}"),
-        Some(Ok(Message::Binary(b))) => Ok(Some(b.to_vec())),
-        Some(Ok(Message::Text(t))) => Ok(Some(t.as_bytes().to_vec())),
+        Some(Ok(Message::Binary(b))) => {
+            if b.len() > MAX_MESSAGE_BYTES {
+                bail!("服务器响应过大");
+            }
+            Ok(Some(b))
+        }
+        Some(Ok(Message::Text(t))) => {
+            if t.len() > MAX_MESSAGE_BYTES {
+                bail!("服务器响应过大");
+            }
+            Ok(Some(t.into_bytes()))
+        }
         Some(Ok(Message::Close(_))) => bail!("服务器关闭了连接"),
         Some(Ok(_)) => Ok(None),
     }
@@ -79,5 +96,26 @@ impl<T> std::future::Future for AbortOnDrop<T> {
         cx: &mut std::task::Context<'_>,
     ) -> std::task::Poll<Self::Output> {
         std::pin::Pin::new(&mut self.0).poll(cx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn oversized_messages_fail_before_copying_and_control_frames_still_work() {
+        assert!(data::<String>(Some(Ok(Message::Binary(vec![0; MAX_MESSAGE_BYTES + 1])))).is_err());
+        assert!(
+            data::<String>(Some(Ok(Message::Text("a".repeat(MAX_MESSAGE_BYTES + 1))))).is_err()
+        );
+        assert_eq!(
+            data::<String>(Some(Ok(Message::Binary(vec![1, 2, 3])))).unwrap(),
+            Some(vec![1, 2, 3])
+        );
+        assert_eq!(
+            data::<String>(Some(Ok(Message::Ping(vec![])))).unwrap(),
+            None
+        );
     }
 }
