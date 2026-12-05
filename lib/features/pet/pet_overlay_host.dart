@@ -575,6 +575,7 @@ class _PetOverlayHostState extends ConsumerState<PetOverlayHost>
     await Future<void>.delayed(const Duration(milliseconds: 300));
     _menuOpen = false;
     if (!mounted ||
+        !navigatorContext.mounted ||
         generation != _menuGeneration ||
         _visibleIdentity != identity ||
         ref.read(floatingCompanionCoordinatorProvider).hidden ||
@@ -582,6 +583,15 @@ class _PetOverlayHostState extends ConsumerState<PetOverlayHost>
       return;
     }
     if (choice == 'move') _prepareTravel();
+    if (choice == 'move' &&
+        _travelPath == null &&
+        _ownedAnimation.enabled &&
+        _ownedAnimation.canPlay(choice)) {
+      ScaffoldMessenger.of(navigatorContext)
+          .showSnackBar(const SnackBar(content: Text('这里空间不足，换个位置再试吧')));
+      _syncIdle();
+      return;
+    }
     await _animation?.play(
       choice,
       travelPath: choice == 'move' ? _travelPath : null,
@@ -620,6 +630,15 @@ class _PetOverlayHostState extends ConsumerState<PetOverlayHost>
     final bounds = _bounds, dock = _dock;
     _travelPath = null;
     if (bounds == null || dock == null) return;
+    final pet = ref.read(petCollectionResultProvider).valueOrNull?.activePet;
+    if (pet == null) return;
+    final product = ref
+        .read(petCatalogProvider)
+        .valueOrNull
+        ?.speciesById[pet.speciesId];
+    if (product == null && PetCatalog.findSpecies(pet.speciesId) == null) {
+      return;
+    }
     _travelPath = planPetTravel(
       origin: dock,
       bounds: bounds,
@@ -627,6 +646,10 @@ class _PetOverlayHostState extends ConsumerState<PetOverlayHost>
       obstacles: ref.read(floatingCompanionCoordinatorProvider).obstacles,
       edgeDistance: _animation?.hasDirectionalMovement == true ? 112 : 0,
       gap: SpacingTokens.sm,
+      movementStyle: PetActionCatalog.movementStyle(
+        pet.speciesId,
+        product: product,
+      ),
     );
   }
 }

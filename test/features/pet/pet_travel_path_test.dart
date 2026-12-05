@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:poemath/domain/pet/pet_actions.dart';
 import 'package:poemath/features/pet/pet_travel_path.dart';
 
 void main() {
@@ -12,6 +13,61 @@ void main() {
         extent: 80,
         obstacles: obstacles,
       );
+
+  test('飞行使用高低不同的弧线闭环，侧视素材也能升降且整个身体不越界', () {
+    for (final origin in [
+      const Offset(160, 300),
+      const Offset(8, 56),
+      const Offset(302, 756),
+    ]) {
+      final flight = planPetTravel(
+        origin: origin,
+        bounds: bounds,
+        extent: 80,
+        obstacles: [],
+        movementStyle: PetMovementStyle.flight,
+        edgeDistance: 0,
+      )!;
+      expect(flight.airborne, isTrue);
+      expect(flight.offsetAt(.25).dy.abs(), greaterThan(20));
+      expect(flight.offsetAt(.75).dy, isNot(flight.offsetAt(.25).dy));
+      expect(flight.offsetAt(.25).dx, closeTo(flight.offsetAt(.75).dx, 1e-8));
+      for (var i = 0; i <= 100; i++) {
+        final point = origin + flight.offsetAt(i / 100);
+        expect(point.dx, inInclusiveRange(bounds.left, bounds.right - 80));
+        expect(point.dy, inInclusiveRange(bounds.top, bounds.bottom - 80));
+      }
+      expect(flight.offsetAt(1), Offset.zero);
+    }
+  });
+
+  test('飞行弧线避让障碍，空间不足不偷偷退回直线移动', () {
+    const origin = Offset(160, 300);
+    const obstacle = Rect.fromLTWH(255, 190, 40, 80);
+    final flight = planPetTravel(
+      origin: origin,
+      bounds: bounds,
+      extent: 80,
+      obstacles: [obstacle],
+      movementStyle: PetMovementStyle.flight,
+    )!;
+    expect(flight.isClear(bounds, [obstacle]), isTrue);
+    for (var i = 0; i <= 100; i++) {
+      final body = (origin + flight.offsetAt(i / 100)) & const Size.square(80);
+      expect(body.overlaps(obstacle.inflate(8)), isFalse);
+    }
+    expect(flight.isClear(bounds, [bounds]), isFalse);
+    expect(
+      planPetTravel(
+        origin: const Offset(8, 56),
+        bounds: const Rect.fromLTWH(8, 56, 374, 80),
+        extent: 80,
+        obstacles: [],
+        movementStyle: PetMovementStyle.flight,
+      ),
+      isNull,
+    );
+  });
 
   test('中间位置先左右走到屏幕边缘，只有贴边段才上下移动并沿原路返回', () {
     for (final origin in [const Offset(140, 300), const Offset(160, 300)]) {

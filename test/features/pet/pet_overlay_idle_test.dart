@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -11,6 +12,7 @@ import 'package:poemath/core/services/pet_asset_service.dart';
 import 'package:poemath/core/widgets/floating_companion_scope.dart';
 import 'package:poemath/data/repositories/pet_settings_repository.dart';
 import 'package:poemath/domain/pet/pet_collection_state.dart';
+import 'package:poemath/domain/pet/pet_assets.dart';
 import 'package:poemath/features/pet/pet_animation_controller.dart';
 import 'package:poemath/features/pet/pet_character.dart';
 import 'package:poemath/features/pet/pet_overlay_host.dart';
@@ -61,9 +63,10 @@ class _Settings extends PetSettingsRepository {
 }
 
 class _Harness {
-  _Harness(this.installed, {this.choice = 0});
+  _Harness(this.installed, {this.choice = 0, this.speciesId = 'tiger'});
   final InstalledPetPack installed;
   final int choice;
+  final String speciesId;
   final coordinator = FloatingCompanionCoordinator();
   final monitor = _Monitor();
   late ProviderContainer container;
@@ -92,10 +95,10 @@ class _Harness {
         petPerformanceProvider.overrideWith((ref) => monitor),
         petCollectionProvider.overrideWithValue(
           PetCollectionState.empty().copyWith(
-            activePetId: 'tiger',
+            activePetId: speciesId,
             companions: {
-              'tiger': const PetCompanionState(
-                speciesId: 'tiger',
+              speciesId: PetCompanionState(
+                speciesId: speciesId,
                 experience: 20,
               ),
             },
@@ -193,6 +196,50 @@ void main() {
     installed = InstalledPetPack(directory.path, fixture.pack);
   });
   tearDown(() => directory.delete(recursive: true));
+
+  Future<void> chooseAction(
+    WidgetTester tester,
+    _Harness h,
+    String label,
+  ) async {
+    await tester.longPress(h.character);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+  }
+
+  testWidgets('凤凰菜单传入真实飞行路线，沿弧线返回原位且不写入停靠位置', (tester) async {
+    final fixture = PetAssetFixture(idleActions: true);
+    final pack = PetAnimationPack.decode(
+      jsonEncode(fixture.metadata).replaceAll('tiger/', 'phoenix/'),
+      id: 'phoenix/adventure',
+      version: fixture.version,
+    );
+    final h = _Harness(
+      InstalledPetPack(directory.path, pack),
+      speciesId: 'phoenix',
+    );
+    await h.mount(tester);
+    final dock = tester.getCenter(h.character);
+    try {
+      await chooseAction(tester, h, '展翼飞一圈');
+      await h.waitFor(tester, () => h.controller.isAnimating);
+      await tester.pump(const Duration(seconds: 1));
+      await h.waitFor(tester, () => h.controller.travelOffset.dy.abs() > 1);
+      final flying = tester.getCenter(h.character) - dock;
+      expect(flying.dx.abs(), greaterThan(1));
+      expect(flying.dy.abs(), greaterThan(1));
+      await tester.pump(const Duration(seconds: 20));
+      await h.waitFor(tester, () => !h.controller.isBusy);
+      expect(tester.getCenter(h.character), dock);
+      expect(h.controller.travelFlipX, isFalse);
+      expect(h.settings.writes, 0);
+    } finally {
+      await h.close(tester);
+    }
+  });
 
   testWidgets('无需点击会睡觉再自动醒来，轻点立即接管自动睡眠', (tester) async {
     final h = _Harness(installed, choice: 9);

@@ -159,8 +159,10 @@ class PetAnimationController extends ChangeNotifier {
         ? PetTravelAnimation(
             path: travelPath,
             side: plan,
+            idleSide: _directionalPlan('move'),
             front: _directionalPlan('moveFront'),
             back: _directionalPlan('moveBack'),
+            turn: _directionalPlan('turn'),
           )
         : null;
     activeAction = action;

@@ -9,10 +9,12 @@ class PetTravelAnimation {
   PetTravelAnimation({
     required PetTravelPath path,
     required PetAnimationPlan side,
+    PetAnimationPlan? idleSide,
     PetAnimationPlan? front,
     PetAnimationPlan? back,
+    PetAnimationPlan? turn,
   }) {
-    final points = [...path.points, ...path.points.reversed.skip(1)];
+    final points = path.roundTrip;
     final origin = points.first;
     var position = Offset.zero;
     var view = 'side';
@@ -31,7 +33,9 @@ class PetTravelAnimation {
     hold(side.enter, flipped);
     for (var i = 1; i < points.length; i++) {
       final delta = points[i] - points[i - 1];
-      final nextView = delta.dy < 0
+      final nextView = path.airborne
+          ? 'side'
+          : delta.dy < 0
           ? 'back'
           : delta.dy > 0
           ? 'front'
@@ -47,48 +51,67 @@ class PetTravelAnimation {
         if (nextView != 'side') {
           hold(directional(nextView)!.enter, nextFlipped);
         }
-      } else if (view == 'side' && flipped != nextFlipped && front != null) {
-        // A horizontal-only round trip still turns on its feet at the end.
-        hold(front.enter, flipped);
-        hold(front.exit, nextFlipped);
+      } else if (view == 'side' && flipped != nextFlipped) {
+        if (front != null && !path.airborne) {
+          hold(front.enter, flipped);
+          hold(front.exit, nextFlipped);
+        } else {
+          // Older packs have no directional locomotion. Finish the stride or
+          // landing before using their authored turn, then enter the new leg.
+          // Never mirror a half-finished running or wingbeat cycle.
+          hold(side.exit, flipped);
+          hold(turn?.frames ?? [side.endpoint], flipped);
+          // Only the first departure may contain a wake/rise/recovery prefix.
+          hold(
+            idleSide?.enter ?? (side.fromState == 'idle' ? side.enter : []),
+            nextFlipped,
+          );
+        }
       }
       view = nextView;
       flipped = nextFlipped;
       final cycle = (directional(view) ?? side).cycle;
       if (cycle.isEmpty) throw ArgumentError('Walking cycle must not be empty');
-      final duration = math.max(1, (delta.distance * 1000 / 72).round());
-      var elapsed = 0, phase = 0;
-      while (elapsed < duration) {
-        final source = cycle[phase++ % cycle.length];
-        final ms = math.min(source.ms, duration - elapsed);
-        final from = points[i - 1] - origin + delta * (elapsed / duration);
-        elapsed += ms;
-        final to = points[i - 1] - origin + delta * (elapsed / duration);
-        _frames.add(
-          _TravelFrame(
-            PetPose(source.sheet, source.frame, ms),
-            from,
-            to,
-            flipped,
-          ),
-        );
+      final cycleMs = cycle.fold(0, (sum, pose) => sum + pose.ms);
+      final cycles = math.max(
+        1,
+        (path.legDistance(i - 1) * 1000 / path.targetSpeed / cycleMs).ceil(),
+      );
+      final duration = cycleMs * cycles;
+      var elapsed = 0;
+      for (var repeat = 0; repeat < cycles; repeat++) {
+        for (final pose in cycle) {
+          final start = elapsed / duration;
+          elapsed += pose.ms;
+          final end = elapsed / duration;
+          _frames.add(
+            _TravelFrame(
+              pose,
+              path.positionOnLeg(i - 1, start) - origin,
+              path.positionOnLeg(i - 1, end) - origin,
+              flipped,
+              path: path.airborne ? path : null,
+              leg: i - 1,
+              start: start,
+              end: end,
+            ),
+          );
+        }
       }
       position = points[i] - origin;
     }
     if (view != 'side') hold(directional(view)!.exit, flipped);
-    for (var i = 0; i < side.exit.length; i++) {
-      _frames.add(
-        _TravelFrame(
-          side.exit[i],
-          Offset.zero,
-          Offset.zero,
-          i == side.exit.length - 1 ? false : flipped,
-        ),
-      );
+    if (flipped && front != null && !path.airborne) {
+      hold(front.enter, flipped);
+      hold(front.exit, false);
+      flipped = false;
     }
-    if (side.exit.isEmpty) {
-      _frames.add(_TravelFrame(side.endpoint, Offset.zero, Offset.zero, false));
+    hold(side.exit, flipped);
+    if (flipped && turn != null) {
+      hold(turn.frames, flipped);
     }
+    // Restore the dock orientation only after coming to rest.
+    hold([side.endpoint], false);
   }
 
   final _frames = <_TravelFrame>[];
@@ -103,7 +126,7 @@ class PetTravelAnimation {
       if (remaining < frame.pose.ms) {
         return (
           pose: frame.pose,
-          offset: Offset.lerp(frame.from, frame.to, remaining / frame.pose.ms)!,
+          offset: frame.offsetAt(remaining / frame.pose.ms),
           flipX: frame.flipX,
         );
       }
@@ -115,8 +138,25 @@ class PetTravelAnimation {
 }
 
 class _TravelFrame {
-  const _TravelFrame(this.pose, this.from, this.to, this.flipX);
+  const _TravelFrame(
+    this.pose,
+    this.from,
+    this.to,
+    this.flipX, {
+    this.path,
+    this.leg = 0,
+    this.start = 0,
+    this.end = 1,
+  });
   final PetPose pose;
   final Offset from, to;
   final bool flipX;
+  final PetTravelPath? path;
+  final int leg;
+  final double start, end;
+
+  Offset offsetAt(double progress) => path == null
+      ? Offset.lerp(from, to, progress)!
+      : path!.positionOnLeg(leg, start + (end - start) * progress) -
+            path!.points.first;
 }

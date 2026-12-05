@@ -1,6 +1,8 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:poemath/domain/pet/pet_actions.dart';
+import 'package:poemath/domain/pet/pet_assets.dart';
 import 'package:poemath/features/pet/pet_travel_animation.dart';
 import 'package:poemath/features/pet/pet_travel_path.dart';
 
@@ -19,6 +21,114 @@ void main() {
         obstacles: [],
         edgeDistance: edgeDistance,
       )!;
+
+  PetAnimationPlan distinctPlan(String action, {String fromState = 'idle'}) {
+    Map<String, Object> pose(String section, int ms) => {
+      'sheet': '$action/$section',
+      'frame': 0,
+      'ms': ms,
+    };
+    return PetAnimationPlan.fromJson({
+      'identity': PetAssetFixture.identity,
+      'action': action,
+      'fromState': fromState,
+      'endState': 'idle',
+      'enter': [if (fromState != 'idle') pose('wake', 300), pose('enter', 90)],
+      'cycle': [pose('cycle-a', 70), pose('cycle-b', 110)],
+      'exit': [pose('exit', 130)],
+      'endpoint': pose('exit', 130),
+      'cycles': 1,
+      'repeatable': true,
+    });
+  }
+
+  test('睡眠恢复前奏只在出发时播放，折返使用清醒状态的进入段', () {
+    final animation = PetTravelAnimation(
+      path: path(const Offset(160, 300), edgeDistance: 0),
+      side: distinctPlan('move', fromState: 'sleeping'),
+      idleSide: distinctPlan('move'),
+      turn: distinctPlan('turn'),
+    );
+    expect(
+      animation.poses.where((pose) => pose.sheet == 'move/wake'),
+      hasLength(1),
+    );
+    expect(
+      animation.poses.where((pose) => pose.sheet == 'move/enter'),
+      hasLength(2),
+    );
+    expect(animation.poses.first.sheet, 'move/wake');
+  });
+
+  test('每段完整保留步态周期，旧包先收步再转身，镜像只在静止衔接时切换', () {
+    final move = distinctPlan('move');
+    final turn = distinctPlan('turn');
+    final animation = PetTravelAnimation(
+      path: path(const Offset(160, 300), edgeDistance: 0),
+      side: move,
+      turn: turn,
+    );
+    final poses = animation.poses;
+    var cycleCount = 0;
+    for (var i = 0; i < poses.length; i++) {
+      if (poses[i].sheet == 'move/cycle-a') {
+        expect(poses[i].ms, 70);
+        expect(poses[i + 1].sheet, 'move/cycle-b');
+        expect(poses[i + 1].ms, 110);
+        cycleCount++;
+      }
+      if (poses[i].sheet == 'turn/enter') {
+        expect(poses[i - 1].sheet, 'move/exit');
+      }
+    }
+    expect(cycleCount, greaterThan(2));
+    expect(poses.where((pose) => pose.sheet == 'turn/enter'), hasLength(2));
+    var previous = animation.sampleAt(0);
+    for (var ms = 1; ms <= animation.durationMs; ms++) {
+      final current = animation.sampleAt(ms);
+      if (current.flipX != previous.flipX) {
+        expect(current.offset, previous.offset);
+        expect(current.pose.sheet, isNot(startsWith('move/cycle')));
+      }
+      previous = current;
+    }
+    expect(previous.offset, Offset.zero);
+    expect(previous.flipX, isFalse);
+    expect(previous.pose.sameFrame(move.endpoint), isTrue);
+  });
+
+  test('飞行播放器沿弧线移动，保留完整拍翼并在落稳后转向', () {
+    final route = planPetTravel(
+      origin: const Offset(160, 300),
+      bounds: const Rect.fromLTRB(8, 56, 382, 836),
+      extent: 80,
+      obstacles: [],
+      movementStyle: PetMovementStyle.flight,
+    )!;
+    final animation = PetTravelAnimation(
+      path: route,
+      side: distinctPlan('move'),
+      turn: distinctPlan('turn'),
+    );
+    final highest = <bool, double>{false: 0, true: 0};
+    var previous = animation.sampleAt(0);
+    for (var ms = 1; ms <= animation.durationMs; ms += 10) {
+      final current = animation.sampleAt(ms);
+      if (current.offset.dy < highest[current.flipX]!) {
+        highest[current.flipX] = current.offset.dy;
+      }
+      if (current.pose.sheet.startsWith('turn/')) {
+        expect(current.offset.dy, 0);
+        expect((current.offset - previous.offset).distance, lessThan(1e-8));
+      }
+      previous = current;
+    }
+    expect(highest[false], lessThan(-100));
+    expect(highest[true], inExclusiveRange(-50, -40));
+    final end = animation.sampleAt(animation.durationMs);
+    expect(end.offset, Offset.zero);
+    expect(end.flipX, isFalse);
+  });
 
   test('上行背面、下行正面、水平侧面；转身不位移，保留进入退出与原终点', () {
     for (final origin in [const Offset(160, 300), const Offset(140, 56)]) {
