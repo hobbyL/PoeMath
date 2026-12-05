@@ -306,7 +306,7 @@ class _PetOverlayHostState extends ConsumerState<PetOverlayHost>
               _hatchStarted = false;
             }
             if (!_menuOpen) _menuGeneration++;
-            if (_ownedAnimation.image != null || _ownedAnimation.isAnimating) {
+            if (_ownedAnimation.image != null || _ownedAnimation.isBusy) {
               _ownedAnimation.pause();
               _ownedAnimation.releaseMemory();
             }

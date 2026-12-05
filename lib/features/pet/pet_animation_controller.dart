@@ -9,6 +9,18 @@ import 'package:poemath/domain/pet/pet_assets.dart';
 import 'package:poemath/features/pet/pet_travel_animation.dart';
 import 'package:poemath/features/pet/pet_travel_path.dart';
 
+enum PetPlaybackResult {
+  started,
+  queued,
+  disabled,
+  missingPack,
+  unavailable,
+  cancelled,
+  failed;
+
+  bool get accepted => this == started || this == queued;
+}
+
 /// Only the small pet painter listens to frame changes, never the route tree.
 /// One decode in flight; cache accounting includes the displayed image.
 class PetAnimationController extends ChangeNotifier {
@@ -44,6 +56,7 @@ class PetAnimationController extends ChangeNotifier {
   ({String action, PetTravelPath? path})? _queuedAction;
   Future<void>? _decoding;
   int _generation = 0;
+  int? _failedGeneration;
   bool _disposed = false;
   bool enabled = true;
   String state = 'idle';
@@ -53,6 +66,7 @@ class PetAnimationController extends ChangeNotifier {
   int get cacheBytes =>
       _images.values.fold(0, (total, im) => total + im.width * im.height * 4);
   bool get isAnimating => _ticker.isActive;
+  bool get isBusy => activeAction != null;
   double progress = 0;
   String? activeAction;
   void Function()? onCompleted;
@@ -74,7 +88,7 @@ class PetAnimationController extends ChangeNotifier {
     if (_installed?.directory == pack?.directory && _identity == identity) {
       // A cancelled decode may still be draining after a quality/lifecycle
       // change. Queue the replacement pose through that same decoder.
-      if (image == null && pack != null) {
+      if (image == null && pack != null && !isBusy) {
         final pose = state == 'idle'
             ? pack.pack.identities[identity]?.preview
             : pack.pack
@@ -118,14 +132,28 @@ class PetAnimationController extends ChangeNotifier {
     if (preview != null) unawaited(_show(preview));
   }
 
-  Future<bool> play(String action, {PetTravelPath? travelPath}) async {
-    if (!enabled || _disposed) return false;
-    if (_ticker.isActive) {
-      _queuedAction = (action: action, path: travelPath);
-      return true;
+  Future<bool> play(String action, {PetTravelPath? travelPath}) async =>
+      (await playAction(action, travelPath: travelPath)).accepted;
+
+  Future<PetPlaybackResult> playAction(
+    String action, {
+    PetTravelPath? travelPath,
+  }) async {
+    if (_disposed) return PetPlaybackResult.cancelled;
+    if (!enabled) return PetPlaybackResult.disabled;
+    if (_installed == null) return PetPlaybackResult.missingPack;
+    // Loading and endpoint decoding own the action just as the ticker does.
+    // Validate a queued request against the state it will actually start in.
+    final fromState = isBusy ? _stableState(_plan!.endState) : state;
+    final plan = _installed!.pack.plan(_identity!, action, fromState);
+    if (plan == null) return PetPlaybackResult.unavailable;
+    if (action == 'move' && travelPath != null && plan.cycle.isEmpty) {
+      return PetPlaybackResult.unavailable;
     }
-    final plan = _installed?.pack.plan(_identity!, action, state);
-    if (plan == null) return false;
+    if (isBusy) {
+      _queuedAction = (action: action, path: travelPath);
+      return PetPlaybackResult.queued;
+    }
     _plan = plan;
     _travelAnimation = action == 'move' && travelPath != null
         ? PetTravelAnimation(
@@ -140,13 +168,17 @@ class PetAnimationController extends ChangeNotifier {
     final generation = ++_generation;
     _pose = null;
     await _show(plan.frames.first);
+    if (_failedGeneration == generation) return PetPlaybackResult.failed;
     if (_disposed || generation != _generation || !enabled || image == null) {
-      return false;
+      return PetPlaybackResult.cancelled;
     }
     _lastTickMs = -100;
     _ticker.start();
-    return true;
+    return PetPlaybackResult.started;
   }
+
+  String _stableState(String value) =>
+      const {'resting', 'sleeping', 'sad'}.contains(value) ? value : 'idle';
 
   void _tick(Duration elapsed) {
     final plan = _plan;
@@ -173,18 +205,18 @@ class PetAnimationController extends ChangeNotifier {
     travelFlipX = travel?.flipX ?? false;
     if (ms >= duration) {
       _ticker.stop();
-      state = const {'resting', 'sleeping', 'sad'}.contains(plan.endState)
-          ? plan.endState
-          : 'idle';
+      state = _stableState(plan.endState);
       final generation = _generation;
       unawaited(
         _show(plan.endpoint).then((_) {
           if (_disposed || generation != _generation) return;
-          activeAction = null;
-          onCompleted?.call();
           final next = _queuedAction;
           _queuedAction = null;
-          if (next != null) {
+          activeAction = null;
+          _plan = null;
+          _travelAnimation = null;
+          onCompleted?.call();
+          if (next != null && generation == _generation && !isBusy) {
             unawaited(play(next.action, travelPath: next.path));
           }
         }),
@@ -254,6 +286,7 @@ class PetAnimationController extends ChangeNotifier {
         }
       } on Object catch (error, stack) {
         if (_disposed || generation != _generation) continue;
+        _failedGeneration = generation;
         cancel();
         _releaseImages();
         notifyListeners();
@@ -342,9 +375,7 @@ class PetAnimationController extends ChangeNotifier {
     final endState = _plan?.endState;
     cancel();
     if (endState != null) {
-      state = const {'resting', 'sleeping', 'sad'}.contains(endState)
-          ? endState
-          : 'idle';
+      state = _stableState(endState);
     }
     if (endpoint != null) unawaited(_show(endpoint));
   }
