@@ -210,6 +210,63 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets('悬浮菜单明确提示静态模式，不提供无效下载操作', (tester) async {
+    final h = _Harness(installed);
+    await h.mount(tester);
+    try {
+      h.container.read(_preferences.notifier).state = const PetPreferences(
+        motion: PetMotionMode.still,
+      );
+      await tester.pump();
+      await chooseAction(tester, h, '走一走');
+      expect(find.text('已使用静态展示，可在“我的伙伴”中开启动画'), findsOneWidget);
+      expect(find.widgetWithText(SnackBarAction, '下载'), findsNothing);
+      expect(h.controller.isBusy, isFalse);
+    } finally {
+      await h.close(tester);
+    }
+  });
+
+  testWidgets('悬浮菜单提示资源准备中，缺少动作不会误导为需要下载', (tester) async {
+    final h = _Harness(
+      InstalledPetPack(directory.path, PetAssetFixture().pack),
+    );
+    await h.mount(tester);
+    try {
+      await chooseAction(tester, h, '打招呼');
+      expect(find.text('当前伙伴暂不支持这个动作'), findsOneWidget);
+      expect(find.widgetWithText(SnackBarAction, '下载'), findsNothing);
+      ScaffoldMessenger.of(tester.element(find.byType(Scaffold)))
+          .removeCurrentSnackBar();
+      await tester.pumpAndSettle();
+      h.container.read(_hasPack.notifier).state = false;
+      await tester.pump();
+      await chooseAction(tester, h, '走一走');
+      expect(find.text('动画正在准备中，请稍候再试'), findsOneWidget);
+      expect(h.controller.isBusy, isFalse);
+    } finally {
+      await h.close(tester);
+    }
+  });
+
+  testWidgets('选择动作后切到后台，旧菜单请求不播放也不显示失败提示', (tester) async {
+    final h = _Harness(installed);
+    await h.mount(tester);
+    try {
+      await tester.longPress(h.character);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('走一走'));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(SnackBar), findsNothing);
+      expect(h.controller.isBusy, isFalse);
+    } finally {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await h.close(tester);
+    }
+  });
+
   testWidgets('凤凰菜单传入真实飞行路线，沿弧线返回原位且不写入停靠位置', (tester) async {
     final fixture = PetAssetFixture(idleActions: true);
     final pack = PetAnimationPack.decode(

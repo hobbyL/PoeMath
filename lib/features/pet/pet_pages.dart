@@ -19,6 +19,7 @@ import 'package:poemath/domain/pet/pet_catalog_snapshot.dart';
 import 'package:poemath/domain/pet/pet_collection_state.dart';
 import 'package:poemath/domain/pet/pet_progress.dart';
 import 'package:poemath/domain/pet/pet_reward_policy.dart';
+import 'package:poemath/features/pet/pet_action_feedback.dart';
 import 'package:poemath/features/pet/pet_animation_controller.dart';
 import 'package:poemath/features/pet/pet_character.dart';
 import 'package:poemath/features/pet/pet_providers.dart';
@@ -286,24 +287,9 @@ class _PetHomePageState extends ConsumerState<PetHomePage>
   }
 
   Future<void> _play(String action, PetAssetIdentity identity) async {
-    final played = await _animation.play(action);
-    if (!mounted || played) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          ref.read(petPreferencesProvider).motion == PetMotionMode.still ||
-                  MediaQuery.disableAnimationsOf(context)
-              ? '已使用静态展示'
-              : '下载动画后就能互动',
-        ),
-        action: SnackBarAction(
-          label: '下载',
-          onPressed: () => unawaited(
-            ref.read(petDownloadProvider(identity.packId).notifier).start(),
-          ),
-        ),
-      ),
-    );
+    final result = await _animation.playAction(action);
+    if (!mounted) return;
+    showPetActionFeedback(context, ref, identity, result);
   }
 
   Future<void> _motionSheet(PetMotionMode selected) async {

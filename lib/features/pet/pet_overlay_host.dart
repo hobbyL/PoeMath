@@ -15,6 +15,7 @@ import 'package:poemath/domain/pet/pet_catalog_snapshot.dart';
 import 'package:poemath/domain/pet/pet_catalog.dart';
 import 'package:poemath/domain/pet/pet_collection_state.dart';
 import 'package:poemath/domain/pet/pet_progress.dart';
+import 'package:poemath/features/pet/pet_action_feedback.dart';
 import 'package:poemath/features/pet/pet_animation_controller.dart';
 import 'package:poemath/features/pet/pet_character.dart';
 import 'package:poemath/features/pet/pet_idle_behavior.dart';
@@ -592,10 +593,18 @@ class _PetOverlayHostState extends ConsumerState<PetOverlayHost>
       _syncIdle();
       return;
     }
-    await _animation?.play(
+    final result = await _ownedAnimation.playAction(
       choice,
       travelPath: choice == 'move' ? _travelPath : null,
     );
+    if (!mounted ||
+        !navigatorContext.mounted ||
+        generation != _menuGeneration ||
+        _visibleIdentity != identity ||
+        !_resumed) {
+      return;
+    }
+    showPetActionFeedback(navigatorContext, ref, petIdentity(pet), result);
     _syncIdle();
   }
 
