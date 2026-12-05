@@ -9,12 +9,11 @@ class PetTravelAnimation {
   PetTravelAnimation({
     required PetTravelPath path,
     required PetAnimationPlan side,
-    PetAnimationPlan? idleSide,
     PetAnimationPlan? front,
     PetAnimationPlan? back,
     PetAnimationPlan? turn,
   }) {
-    final points = path.roundTrip;
+    final points = path.points;
     final origin = points.first;
     var position = Offset.zero;
     var view = 'side';
@@ -50,22 +49,6 @@ class PetTravelAnimation {
         }
         if (nextView != 'side') {
           hold(directional(nextView)!.enter, nextFlipped);
-        }
-      } else if (view == 'side' && flipped != nextFlipped) {
-        if (front != null && !path.airborne) {
-          hold(front.enter, flipped);
-          hold(front.exit, nextFlipped);
-        } else {
-          // Older packs have no directional locomotion. Finish the stride or
-          // landing before using their authored turn, then enter the new leg.
-          // Never mirror a half-finished running or wingbeat cycle.
-          hold(side.exit, flipped);
-          hold(turn?.frames ?? [side.endpoint], flipped);
-          // Only the first departure may contain a wake/rise/recovery prefix.
-          hold(
-            idleSide?.enter ?? (side.fromState == 'idle' ? side.enter : []),
-            nextFlipped,
-          );
         }
       }
       view = nextView;
@@ -110,7 +93,7 @@ class PetTravelAnimation {
     if (flipped && turn != null) {
       hold(turn.frames, flipped);
     }
-    // Restore the dock orientation only after coming to rest.
+    // Settle at the destination; restoring the pose never adds a return leg.
     hold([side.endpoint], false);
   }
 

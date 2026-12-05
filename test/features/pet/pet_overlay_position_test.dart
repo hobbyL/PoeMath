@@ -84,42 +84,41 @@ void main() {
       routes: [GoRoute(path: '/', builder: (_, _) => const Scaffold())],
     );
     addTearDown(router.dispose);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          appRouterProvider.overrideWithValue(router),
-          petCollectionProvider.overrideWithValue(
-            PetCollectionState.empty().copyWith(
-              activePetId: 'tiger',
-              companions: {
-                'tiger': const PetCompanionState(
-                  speciesId: 'tiger',
-                  experience: 20,
-                ),
-              },
-            ),
+    final app = ProviderScope(
+      overrides: [
+        appRouterProvider.overrideWithValue(router),
+        petCollectionProvider.overrideWithValue(
+          PetCollectionState.empty().copyWith(
+            activePetId: 'tiger',
+            companions: {
+              'tiger': const PetCompanionState(
+                speciesId: 'tiger',
+                experience: 20,
+              ),
+            },
           ),
-          petSettingsRepositoryProvider.overrideWithValue(settings),
-          petPreferencesProvider.overrideWith((ref) {
-            void changed() => ref.invalidateSelf();
-            settings.preferences.addListener(changed);
-            ref.onDispose(() => settings.preferences.removeListener(changed));
-            return settings.get();
-          }),
-          installedPetPackProvider.overrideWith((ref, id) => installed),
-          petAssetServiceProvider.overrideWith(
-            (ref) => Completer<PetAssetService>().future,
-          ),
-        ],
-        child: MaterialApp.router(
-          routerConfig: router,
-          builder: (_, child) => PetOverlayHost(child: child!),
         ),
+        petSettingsRepositoryProvider.overrideWithValue(settings),
+        petPreferencesProvider.overrideWith((ref) {
+          void changed() => ref.invalidateSelf();
+          settings.preferences.addListener(changed);
+          ref.onDispose(() => settings.preferences.removeListener(changed));
+          return settings.get();
+        }),
+        installedPetPackProvider.overrideWith((ref, id) => installed),
+        petAssetServiceProvider.overrideWith(
+          (ref) => Completer<PetAssetService>().future,
+        ),
+      ],
+      child: MaterialApp.router(
+        routerConfig: router,
+        builder: (_, child) => PetOverlayHost(child: child!),
       ),
     );
+    await tester.pumpWidget(app);
     await tester.pumpAndSettle();
     final character = find.byType(PetCharacter);
-    final controller = tester.widget<PetCharacter>(character).controller!;
+    var controller = tester.widget<PetCharacter>(character).controller!;
     final dock = tester.getCenter(character);
     Offset paintedAxis(Offset localPoint) {
       final box = tester.renderObject<RenderBox>(character);
@@ -194,20 +193,32 @@ void main() {
         expect(
           (paintedAxis(const Offset(40, 80)) - const Offset(0, 1)).distance,
           lessThan(.001),
-          reason: '向左返回使用镜像，不能倒立',
+          reason: '向左移动使用镜像，不能倒立',
         );
       }
     }
-    expect(headings, {
-      const Offset(1, 0),
-      const Offset(0, -1),
-      const Offset(0, 1),
-      const Offset(-1, 0),
-    });
+    expect(headings, {const Offset(1, 0), const Offset(0, -1)});
     expect(controller.isAnimating, isFalse);
-    expect((tester.getCenter(character) - dock).distance, lessThan(.001));
+    for (var i = 0; i < 20 && controller.isBusy; i++) {
+      await tick();
+    }
+    final destination = Offset(342, dock.dy - 112);
+    expect(
+      (tester.getCenter(character) - destination).distance,
+      lessThan(.001),
+    );
     expect(paintedAxis(const Offset(80, 40)), const Offset(1, 0));
-    expect(settings.writes, 0);
+    expect(settings.writes, 1);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+    controller = tester.widget<PetCharacter>(character).controller!;
+    expect(
+      (tester.getCenter(character) - destination).distance,
+      lessThan(.001),
+    );
+    expect(settings.writes, 1, reason: '重新创建浮层只读取已保存的运动终点');
 
     await startMove();
     for (var i = 0; i < 100; i++) {
@@ -237,7 +248,7 @@ void main() {
     expect(controller.isAnimating, isFalse);
     await gesture.up();
     await tester.pumpAndSettle();
-    expect(settings.writes, 1);
+    expect(settings.writes, 2);
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
   });

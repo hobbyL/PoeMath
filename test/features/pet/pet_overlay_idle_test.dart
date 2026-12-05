@@ -52,12 +52,14 @@ class _Settings extends PetSettingsRepository {
   _Settings(this.save);
   final void Function(double width, double height) save;
   var writes = 0;
+  Completer<void>? saveGate;
   @override
   Future<void> setPosition({
     required double width,
     required double height,
   }) async {
     writes++;
+    await saveGate?.future;
     save(width, height);
   }
 }
@@ -267,33 +269,114 @@ void main() {
     }
   });
 
-  testWidgets('凤凰菜单传入真实飞行路线，沿弧线返回原位且不写入停靠位置', (tester) async {
-    final fixture = PetAssetFixture(idleActions: true);
-    final pack = PetAnimationPack.decode(
-      jsonEncode(fixture.metadata).replaceAll('tiger/', 'phoenix/'),
-      id: 'phoenix/adventure',
-      version: fixture.version,
-    );
-    final h = _Harness(
-      InstalledPetPack(directory.path, pack),
-      speciesId: 'phoenix',
-    );
+  for (final (species, label, flies) in [
+    ('phoenix', '展翼飞一圈', true),
+    ('dog', '欢快跑一跑', false),
+    ('snake', '游一游', false),
+  ]) {
+    testWidgets('$label 完成后停在终点，只保存一次，后续动作继续使用新位置', (tester) async {
+      final fixture = PetAssetFixture(idleActions: true);
+      final pack = PetAnimationPack.decode(
+        jsonEncode(fixture.metadata).replaceAll('tiger/', '$species/'),
+        id: '$species/adventure',
+        version: fixture.version,
+      );
+      final h = _Harness(
+        InstalledPetPack(directory.path, pack),
+        speciesId: species,
+      );
+      await h.mount(tester);
+      final dock = tester.getCenter(h.character);
+      final saveGate = Completer<void>();
+      h.settings.saveGate = saveGate;
+      try {
+        await chooseAction(tester, h, label);
+        await h.waitFor(tester, () => h.controller.isAnimating);
+        await tester.pump(const Duration(seconds: 1));
+        await h.waitFor(tester, () => h.controller.travelOffset.dx.abs() > 1);
+        final movement = tester.getCenter(h.character) - dock;
+        expect(movement.dx, greaterThan(1));
+        expect(movement.dy.abs(), flies ? greaterThan(1) : 0);
+        expect(h.settings.writes, 0);
+        expect(
+          await h.controller.playAction('greet'),
+          PetPlaybackResult.queued,
+        );
+        await tester.pump(const Duration(seconds: 20));
+        await h.waitFor(
+          tester,
+          () =>
+              h.controller.activeAction == 'greet' && h.controller.isAnimating,
+        );
+        final destination = Offset(
+          tester.view.physicalSize.width / tester.view.devicePixelRatio - 48,
+          dock.dy,
+        );
+        expect(
+          (tester.getCenter(h.character) - destination).distance,
+          lessThan(.001),
+        );
+        await h.finish(tester);
+        expect(
+          (tester.getCenter(h.character) - destination).distance,
+          lessThan(.001),
+        );
+        expect(h.controller.travelFlipX, isFalse);
+        expect(h.settings.writes, 1);
+        saveGate.complete();
+        await tester.pump();
+        expect(
+          (tester.getCenter(h.character) - destination).distance,
+          lessThan(.001),
+          reason: '保存完成前后都应保持运动终点，不闪回出发位置',
+        );
+        final owner = Object();
+        h.coordinator.setHidden(owner, true);
+        await tester.pump();
+        h.coordinator.setHidden(owner, false);
+        await tester.pump();
+        await h.waitFor(tester, () => h.controller.image != null);
+        expect(
+          (tester.getCenter(h.character) - destination).distance,
+          lessThan(.001),
+        );
+        await chooseAction(tester, h, label);
+        await h.waitFor(tester, () => h.controller.isAnimating);
+        await tester.pump(const Duration(seconds: 1));
+        await h.waitFor(tester, () => h.controller.travelOffset.dx < -1);
+        expect(tester.getCenter(h.character).dx, lessThan(destination.dx));
+        expect(tester.getCenter(h.character).dx, greaterThan(dock.dx));
+        expect(h.settings.writes, 1);
+      } finally {
+        if (!saveGate.isCompleted) saveGate.complete();
+        await h.close(tester);
+      }
+    });
+  }
+
+  testWidgets('运动中途被后台打断，不保存尚未到达的终点', (tester) async {
+    final h = _Harness(installed);
     await h.mount(tester);
     final dock = tester.getCenter(h.character);
     try {
-      await chooseAction(tester, h, '展翼飞一圈');
+      await chooseAction(tester, h, '走一走');
       await h.waitFor(tester, () => h.controller.isAnimating);
       await tester.pump(const Duration(seconds: 1));
-      await h.waitFor(tester, () => h.controller.travelOffset.dy.abs() > 1);
-      final flying = tester.getCenter(h.character) - dock;
-      expect(flying.dx.abs(), greaterThan(1));
-      expect(flying.dy.abs(), greaterThan(1));
-      await tester.pump(const Duration(seconds: 20));
-      await h.waitFor(tester, () => !h.controller.isBusy);
+      await h.waitFor(tester, () => h.controller.travelOffset.distance > 1);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      await h.waitFor(tester, () => h.controller.image != null);
       expect(tester.getCenter(h.character), dock);
-      expect(h.controller.travelFlipX, isFalse);
+      expect(h.settings.writes, 0);
+      await tester.runAsync(() => h.controller.play('greet'));
+      await tester.pump();
+      await h.finish(tester);
+      expect(tester.getCenter(h.character), dock);
       expect(h.settings.writes, 0);
     } finally {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await h.close(tester);
     }
   });
@@ -388,7 +471,7 @@ void main() {
     }
   });
 
-  testWidgets('自动走动沿原轨迹返回且不保存位置，拖动可以接管，菜单打开时不抢播', (tester) async {
+  testWidgets('自动走动停在终点并保存位置，拖动可以接管，菜单打开时不抢播', (tester) async {
     final h = _Harness(installed, choice: 3);
     await h.mount(tester);
     final dock = tester.getCenter(h.character);
@@ -401,8 +484,15 @@ void main() {
       expect(tester.getCenter(h.character), isNot(dock));
       await tester.pump(const Duration(seconds: 20));
       await h.waitFor(tester, () => h.controller.activeAction == null);
-      expect(tester.getCenter(h.character), dock);
-      expect(h.settings.writes, 0);
+      final destination = Offset(
+        tester.view.physicalSize.width / tester.view.devicePixelRatio - 48,
+        dock.dy - 112,
+      );
+      expect(
+        (tester.getCenter(h.character) - destination).distance,
+        lessThan(.001),
+      );
+      expect(h.settings.writes, 1);
       await tester.longPress(h.character);
       await tester.pumpAndSettle();
       final count = h.started.length;
@@ -422,7 +512,7 @@ void main() {
       await gesture.moveBy(const Offset(-20, 10));
       await gesture.up();
       await tester.pumpAndSettle();
-      expect(h.settings.writes, 1);
+      expect(h.settings.writes, 2);
     } finally {
       await h.close(tester);
     }

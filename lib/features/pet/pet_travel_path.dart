@@ -3,7 +3,7 @@ import 'dart:ui';
 
 import 'package:poemath/domain/pet/pet_actions.dart';
 
-/// Ground travel follows screen edges. Flight uses a bounded pair of arcs.
+/// One-way travel: ground movement follows edges, flight uses a bounded arc.
 class PetTravelPath {
   PetTravelPath._(
     List<Offset> points,
@@ -18,10 +18,6 @@ class PetTravelPath {
   final PetMovementStyle movementStyle;
   final double arcHeight;
   bool get airborne => arcHeight != 0;
-  late final List<Offset> roundTrip = List.unmodifiable([
-    ...points,
-    ...points.reversed.skip(1),
-  ]);
   // Nominal travel speed only selects a whole number of authored cycles.
   // The original pose timings remain intact, including short journeys.
   double get targetSpeed => switch (movementStyle) {
@@ -31,17 +27,15 @@ class PetTravelPath {
   };
 
   Offset positionOnLeg(int leg, double progress) {
-    final position =
-        roundTrip[leg] + (roundTrip[leg + 1] - roundTrip[leg]) * progress;
+    final position = points[leg] + (points[leg + 1] - points[leg]) * progress;
     if (!airborne || progress <= 0 || progress >= 1) return position;
-    final height = leg == 0 ? arcHeight : arcHeight * .4;
-    return position + Offset(0, height * math.sin(math.pi * progress));
+    return position + Offset(0, arcHeight * math.sin(math.pi * progress));
   }
 
   double legDistance(int leg) {
-    if (!airborne) return (roundTrip[leg + 1] - roundTrip[leg]).distance;
+    if (!airborne) return (points[leg + 1] - points[leg]).distance;
     var length = 0.0;
-    var previous = roundTrip[leg];
+    var previous = points[leg];
     for (var i = 1; i <= 32; i++) {
       final point = positionOnLeg(leg, i / 32);
       length += (point - previous).distance;
@@ -56,39 +50,36 @@ class PetTravelPath {
 
   Offset offsetAt(double progress) => sampleAt(progress).offset;
 
-  /// Position and heading come from the same leg, including the return trip.
+  /// Position and heading come from the same leg, ending at the destination.
   ({Offset offset, Offset direction}) sampleAt(double progress) {
-    if (progress <= 0 || progress >= 1) {
+    if (progress <= 0) {
       return (offset: Offset.zero, direction: Offset.zero);
     }
+    if (progress >= 1) {
+      return (offset: points.last - points.first, direction: Offset.zero);
+    }
     if (airborne) {
-      final leg = progress < .5 ? 0 : 1;
-      final phase = progress * 2 - leg;
-      final delta = roundTrip[leg + 1] - roundTrip[leg];
-      final height = leg == 0 ? arcHeight : arcHeight * .4;
+      final delta = points.last - points.first;
       final tangent =
-          delta + Offset(0, height * math.pi * math.cos(math.pi * phase));
+          delta + Offset(0, arcHeight * math.pi * math.cos(math.pi * progress));
       return (
-        offset: positionOnLeg(leg, phase) - points.first,
+        offset: positionOnLeg(0, progress) - points.first,
         direction: tangent / tangent.distance,
       );
     }
-    var remaining = distance * math.sin(math.pi * progress);
-    final returning = progress >= .5;
+    var remaining = distance * progress;
     for (var i = 1; i < points.length; i++) {
       final delta = points[i] - points[i - 1];
       final length = delta.distance;
-      if (remaining < length ||
-          remaining == length && returning ||
-          i == points.length - 1) {
+      if (remaining < length || i == points.length - 1) {
         return (
           offset: points[i - 1] + delta * (remaining / length) - points.first,
-          direction: delta / length * (returning ? -1 : 1),
+          direction: delta / length,
         );
       }
       remaining -= length;
     }
-    return (offset: Offset.zero, direction: Offset.zero);
+    return (offset: points.last - points.first, direction: Offset.zero);
   }
 
   bool isClear(Rect bounds, List<Rect> obstacles) {
@@ -97,7 +88,7 @@ class PetTravelPath {
         points[i] & Size.square(extent),
       );
       if (airborne) {
-        // The full arc envelope contains both curves and the whole sprite.
+        // The full arc envelope contains the curve and the whole sprite.
         // This is conservative even between sampled animation frames.
         sweep = sweep.expandToInclude(sweep.shift(Offset(0, arcHeight)));
       }

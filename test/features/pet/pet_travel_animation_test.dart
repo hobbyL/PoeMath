@@ -42,11 +42,10 @@ void main() {
     });
   }
 
-  test('睡眠恢复前奏只在出发时播放，折返使用清醒状态的进入段', () {
+  test('单程动作的睡眠恢复前奏和进入段都只播放一次', () {
     final animation = PetTravelAnimation(
       path: path(const Offset(160, 300), edgeDistance: 0),
       side: distinctPlan('move', fromState: 'sleeping'),
-      idleSide: distinctPlan('move'),
       turn: distinctPlan('turn'),
     );
     expect(
@@ -55,12 +54,12 @@ void main() {
     );
     expect(
       animation.poses.where((pose) => pose.sheet == 'move/enter'),
-      hasLength(2),
+      hasLength(1),
     );
     expect(animation.poses.first.sheet, 'move/wake');
   });
 
-  test('每段完整保留步态周期，旧包先收步再转身，镜像只在静止衔接时切换', () {
+  test('每段完整保留步态周期，旧包到达终点收步，不折返', () {
     final move = distinctPlan('move');
     final turn = distinctPlan('turn');
     final animation = PetTravelAnimation(
@@ -82,22 +81,26 @@ void main() {
       }
     }
     expect(cycleCount, greaterThan(2));
-    expect(poses.where((pose) => pose.sheet == 'turn/enter'), hasLength(2));
+    expect(poses.where((pose) => pose.sheet == 'turn/enter'), isEmpty);
     var previous = animation.sampleAt(0);
     for (var ms = 1; ms <= animation.durationMs; ms++) {
       final current = animation.sampleAt(ms);
+      expect(
+        current.offset.dx,
+        greaterThanOrEqualTo(previous.offset.dx - 1e-8),
+      );
       if (current.flipX != previous.flipX) {
         expect(current.offset, previous.offset);
         expect(current.pose.sheet, isNot(startsWith('move/cycle')));
       }
       previous = current;
     }
-    expect(previous.offset, Offset.zero);
+    expect(previous.offset, const Offset(142, 0));
     expect(previous.flipX, isFalse);
     expect(previous.pose.sameFrame(move.endpoint), isTrue);
   });
 
-  test('飞行播放器沿弧线移动，保留完整拍翼并在落稳后转向', () {
+  test('飞行播放器沿单程弧线移动，保留完整拍翼并在终点落稳', () {
     final route = planPetTravel(
       origin: const Offset(160, 300),
       bounds: const Rect.fromLTRB(8, 56, 382, 836),
@@ -114,6 +117,10 @@ void main() {
     var previous = animation.sampleAt(0);
     for (var ms = 1; ms <= animation.durationMs; ms += 10) {
       final current = animation.sampleAt(ms);
+      expect(
+        current.offset.dx,
+        greaterThanOrEqualTo(previous.offset.dx - 1e-8),
+      );
       if (current.offset.dy < highest[current.flipX]!) {
         highest[current.flipX] = current.offset.dy;
       }
@@ -124,9 +131,9 @@ void main() {
       previous = current;
     }
     expect(highest[false], lessThan(-100));
-    expect(highest[true], inExclusiveRange(-50, -40));
+    expect(highest[true], 0);
     final end = animation.sampleAt(animation.durationMs);
-    expect(end.offset, Offset.zero);
+    expect(end.offset, const Offset(142, 0));
     expect(end.flipX, isFalse);
   });
 
@@ -167,10 +174,10 @@ void main() {
         expect(position.dy, inInclusiveRange(56, 756));
         previous = sample;
       }
-      expect(directions, {'move', 'moveFront', 'moveBack'});
-      expect(turningSamples, greaterThan(100));
+      expect(directions, {'move', origin.dy == 56 ? 'moveFront' : 'moveBack'});
+      expect(turningSamples, greaterThan(50));
       final end = animation.sampleAt(animation.durationMs);
-      expect(end.offset, Offset.zero);
+      expect(end.offset, route.points.last - origin);
       expect(end.flipX, isFalse);
       expect(end.pose.sameFrame(side.endpoint), isTrue);
     }

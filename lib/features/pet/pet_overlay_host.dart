@@ -100,6 +100,20 @@ class _PetOverlayHostState extends ConsumerState<PetOverlayHost>
           : _stationaryTravel;
       _syncIdle();
     });
+    animation.onTravelCompleted = (offset) {
+      final dock = _dock;
+      if (!mounted || dock == null) return;
+      // Adopt the destination before clearing travel or starting a queued
+      // response. The next build must not briefly restore the departure dock.
+      _dragGeneration++;
+      setState(() {
+        _dock = dock + offset;
+        _dragPosition = _dock;
+        _travelPath = null;
+        _travel.value = _stationaryTravel;
+      });
+      unawaited(_saveDock());
+    };
     animation.onCompleted = () {
       _automaticAction = false;
       if (mounted) _travel.value = _stationaryTravel;
@@ -221,7 +235,7 @@ class _PetOverlayHostState extends ConsumerState<PetOverlayHost>
 
   void _respond(PetCompanionState pet) {
     _idle.pause();
-    // Finish a walking return before the queued response. Other spontaneous
+    // Reach the walking destination before the queued response. Other spontaneous
     // actions yield immediately, including sleep -> wake on a tap.
     if (_automaticAction && _ownedAnimation.activeAction != 'move') {
       _ownedAnimation.pause();

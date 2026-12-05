@@ -70,6 +70,7 @@ class PetAnimationController extends ChangeNotifier {
   double progress = 0;
   String? activeAction;
   void Function()? onCompleted;
+  void Function(ui.Offset offset)? onTravelCompleted;
   void Function(String action)? onInterrupted;
   void Function(Object)? onError;
   bool get hasPack => _installed != null;
@@ -159,7 +160,6 @@ class PetAnimationController extends ChangeNotifier {
         ? PetTravelAnimation(
             path: travelPath,
             side: plan,
-            idleSide: _directionalPlan('move'),
             front: _directionalPlan('moveFront'),
             back: _directionalPlan('moveBack'),
             turn: _directionalPlan('turn'),
@@ -167,6 +167,8 @@ class PetAnimationController extends ChangeNotifier {
         : null;
     activeAction = action;
     progress = 0;
+    travelOffset = ui.Offset.zero;
+    travelFlipX = _travelAnimation?.sampleAt(0).flipX ?? false;
     final generation = ++_generation;
     _pose = null;
     await _show(plan.frames.first);
@@ -217,6 +219,8 @@ class PetAnimationController extends ChangeNotifier {
           activeAction = null;
           _plan = null;
           _travelAnimation = null;
+          if (travel != null) onTravelCompleted?.call(travel.offset);
+          if (_disposed || generation != _generation) return;
           onCompleted?.call();
           if (next != null && generation == _generation && !isBusy) {
             unawaited(play(next.action, travelPath: next.path));
