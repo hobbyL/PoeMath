@@ -259,6 +259,48 @@ void main() {
     }
   });
 
+  test('三步与固定题型混选经真实备份恢复后仍按各自规则出题', () async {
+    final settings = SettingsRepository();
+    final modes = PracticeModes([
+      ProblemMode.mixedArithmetic,
+      ProblemMode.tableFill,
+      ProblemMode.tableCompare,
+    ]);
+    await settings.setMathPracticeModes(modes);
+    await settings.setMathOperationCounts(OperationCounts([3]));
+    final exported = await backupService.exportToJson();
+    expect(
+      (jsonDecode(exported)['settings'] as Map)['math_operation_counts'],
+      '3',
+    );
+    await settings.setMathPracticeModes(null);
+    await settings.setMathOperationCounts(null);
+    await backupService.restoreFromJson(exported);
+    expect(settings.mathPracticeModes, modes);
+    expect(settings.mathOperationCounts!.values, [3]);
+    final problems = MathEngine.generateBatch(
+      grade: 2,
+      semester: '上',
+      count: 12,
+      modes: settings.mathPracticeModes,
+      operationCounts: settings.mathOperationCounts,
+    );
+    for (final mode in modes.values) {
+      final selected = problems.where((p) => p.mode == mode).toList();
+      expect(selected, hasLength(4));
+      expect(
+        selected.every(
+          (p) =>
+              p.operationCount ==
+              (mode == ProblemMode.mixedArithmetic
+                  ? 3
+                  : OperationCounts.supportedForMode(mode).single),
+        ),
+        isTrue,
+      );
+    }
+  });
+
   test('童趣主题经真实备份导出恢复，未知主题保留已有选择', () async {
     final settings = SettingsRepository();
     for (final id in ['candy', 'space', 'poem', 'math']) {

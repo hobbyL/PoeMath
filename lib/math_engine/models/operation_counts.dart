@@ -59,16 +59,43 @@ class OperationCounts {
       ? supportedForMode(null)
       : {for (final mode in modes.values) ...supportedForMode(mode)};
 
-  /// 保留可用次数，并确保每个所选题型都有适用次数，不能静默丢弃题型。
-  OperationCounts forModes(PracticeModes? modes) {
-    if (modes == null) return forMode(null);
-    final supported = supportedForModes(modes);
-    final kept = values.where(supported.contains).toSet();
+  /// 步数选项只约束可变题型；共同选项确保每个可变题型都能按选择出题。
+  /// 空集合表示所选题型均为固定步数，无需显示步数控件。
+  static Set<int> configurableForModes(PracticeModes? modes) {
+    if (modes == null) return supportedForMode(null);
+    Set<int>? counts;
     for (final mode in modes.values) {
       final allowed = supportedForMode(mode);
-      if (!kept.any(allowed.contains)) kept.add(allowed.first);
+      if (allowed.length == 1) continue;
+      counts = counts == null ? allowed.toSet() : counts.intersection(allowed);
     }
-    return OperationCounts(kept);
+    return counts ?? const {};
+  }
+
+  /// 新练习只保留可变题型的步数，不因固定题型而补选 1 步或 2 步。
+  OperationCounts forModes(PracticeModes? modes) {
+    if (modes == null) return forMode(null);
+    final supported = configurableForModes(modes);
+    if (supported.isEmpty) return OperationCounts(supportedForModes(modes));
+    final kept = values.where(supported.contains).toList();
+    return OperationCounts(kept.isEmpty ? [supported.first] : kept);
+  }
+
+  /// 兼容旧草稿中一并保存的固定步数，仍要求每个可变题型有适用步数。
+  bool isCompatibleWithModes(PracticeModes modes) {
+    if (!values.every(supportedForModes(modes).contains)) return false;
+    return modes.values.every((mode) {
+      final allowed = supportedForMode(mode);
+      return allowed.length == 1 || values.any(allowed.contains);
+    });
+  }
+
+  /// 固定题型使用自身步数，可变题型才筛选用户选择。
+  List<int> valuesForMode(ProblemMode? mode) {
+    final allowed = supportedForMode(mode);
+    return allowed.length == 1
+        ? [allowed.single]
+        : values.where(allowed.contains).toList();
   }
 
   @override

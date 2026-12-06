@@ -47,6 +47,25 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
   static const int _mathCheckInAccuracyMaxPercent =
       MathCheckInEligibility.maximumConfigurableAccuracyPercent;
   static const _batchOptions = [5, 10, 15, 20, 30, 50, 100];
+  static const _modeOptions = <(ProblemMode?, String, IconData)>[
+    (null, '综合', Icons.shuffle_rounded),
+    (ProblemMode.findResult, '直接计算', Icons.calculate_outlined),
+    (ProblemMode.findMissing, '求未知', Icons.help_outline_rounded),
+    (ProblemMode.compare, '比大小', Icons.compare_arrows_rounded),
+    (ProblemMode.chain, '连续运算', Icons.link_rounded),
+    (ProblemMode.withBrackets, '带括号', Icons.data_array_rounded),
+    (ProblemMode.mixedArithmetic, '无括号混合运算', Icons.calculate_outlined),
+    (ProblemMode.bracketArithmetic, '带括号混合运算', Icons.data_array_rounded),
+    (ProblemMode.tableFill, '表内乘除法填空', Icons.help_outline_rounded),
+    (ProblemMode.tableCompare, '表内乘除算式比大小', Icons.compare_arrows_rounded),
+    (ProblemMode.maxMissing, '乘除法最大填几', Icons.arrow_upward_rounded),
+    (ProblemMode.minMissing, '乘除法最小填几', Icons.arrow_downward_rounded),
+  ];
+
+  OperationCounts? get _effectiveOperationCounts =>
+      OperationCounts.configurableForModes(_practiceModes).isEmpty
+      ? null
+      : _operationCounts;
 
   @override
   void didChangeDependencies() {
@@ -86,7 +105,7 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
       await settings.setMathCheckInAccuracyPercent(_mathCheckInAccuracyPercent);
       await settings.setMathDifficulty(_difficulty.name);
       await settings.setMathPracticeModes(_practiceModes);
-      await settings.setMathOperationCounts(_operationCounts);
+      await settings.setMathOperationCounts(_effectiveOperationCounts);
       if (!mounted) return;
 
       ref.read(mathDifficultyProvider.notifier).state = _difficulty;
@@ -164,9 +183,12 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
               const SizedBox(height: SpacingTokens.md),
 
               // ============ 练习模式 ============
-              _buildOperationCountCard(theme),
-              const SizedBox(height: SpacingTokens.md),
               _buildModeCard(theme),
+              if (OperationCounts.configurableForModes(_practiceModes)
+                  .isNotEmpty) ...[
+                const SizedBox(height: SpacingTokens.md),
+                _buildOperationCountCard(theme),
+              ],
               const SizedBox(height: SpacingTokens.md),
 
               // ============ 练习难度 ============
@@ -438,22 +460,8 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
   }
 
   Widget _buildModeCard(ThemeData theme) {
-    const modes = <(ProblemMode?, String, IconData)>[
-      (null, '综合', Icons.shuffle_rounded),
-      (ProblemMode.findResult, '直接计算', Icons.calculate_outlined),
-      (ProblemMode.findMissing, '求未知', Icons.help_outline_rounded),
-      (ProblemMode.compare, '比大小', Icons.compare_arrows_rounded),
-      (ProblemMode.chain, '连续运算', Icons.link_rounded),
-      (ProblemMode.withBrackets, '带括号', Icons.data_array_rounded),
-      (ProblemMode.mixedArithmetic, '无括号混合运算', Icons.calculate_outlined),
-      (ProblemMode.bracketArithmetic, '带括号混合运算', Icons.data_array_rounded),
-      (ProblemMode.tableFill, '表内乘除法填空', Icons.help_outline_rounded),
-      (ProblemMode.tableCompare, '表内乘除算式比大小', Icons.compare_arrows_rounded),
-      (ProblemMode.maxMissing, '乘除法最大填几', Icons.arrow_upward_rounded),
-      (ProblemMode.minMissing, '乘除法最小填几', Icons.arrow_downward_rounded),
-    ];
-
     return ColoredCard(
+      key: const ValueKey('practice-modes'),
       color: theme.colorScheme.primary,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -478,7 +486,7 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
           Wrap(
             spacing: SpacingTokens.sm,
             runSpacing: SpacingTokens.xs,
-            children: modes.map((m) {
+            children: _modeOptions.map((m) {
               final (mode, label, icon) = m;
               return FilterChip(
                 avatar: Icon(icon, size: 16),
@@ -515,10 +523,22 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
+          if (_practiceModes?.values.any(
+                (mode) => OperationCounts.supportedForMode(mode).length == 1,
+              ) ??
+              false) ...[
+            const SizedBox(height: SpacingTokens.xs),
+            Text('固定题型按自身规则出题，不受计算步数影响。', style: theme.textTheme.bodySmall),
+          ],
           if (_practiceModes?.values.any((mode) => mode.isExtremum) ??
               false) ...[
             const SizedBox(height: SpacingTokens.xs),
             Text('空格与除法的商都填正整数；除法必须整除', style: theme.textTheme.bodySmall),
+          ],
+          if (_selectionNotice != null &&
+              OperationCounts.configurableForModes(_practiceModes).isEmpty) ...[
+            const SizedBox(height: SpacingTokens.sm),
+            Text(_selectionNotice!, style: theme.textTheme.bodySmall),
           ],
         ],
       ),
@@ -529,7 +549,7 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
     grade: ref.read(mathGradeProvider),
     semester: ref.read(mathSemesterProvider),
     difficulty: _difficulty,
-    explicitOperationCounts: _operationCounts != null,
+    explicitOperationCounts: _effectiveOperationCounts != null,
   );
 
   void _reconcileSelection() {
@@ -541,23 +561,34 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
           ? '当前年级或难度不支持原题型，已调整为综合练习'
           : '已移除当前年级或难度不支持的题型';
     }
+    if (OperationCounts.configurableForModes(_practiceModes).isEmpty) return;
     final adjusted = _operationCounts?.forModes(_practiceModes);
     if (adjusted != _operationCounts) {
       _operationCounts = adjusted;
       _selectionNotice =
-          '当前题型支持${(OperationCounts.supportedForModes(_practiceModes).toList()..sort()).join('、')}次运算，已调整为${adjusted!.label}';
+          '当前题型支持${(OperationCounts.configurableForModes(_practiceModes).toList()..sort()).join('、')}步计算，已调整为${adjusted!.values.join('、')}步';
     }
   }
 
   Widget _buildOperationCountCard(ThemeData theme) {
-    final supported = OperationCounts.supportedForModes(_practiceModes);
+    final supported = OperationCounts.configurableForModes(_practiceModes);
+    final applicableModes = _modeOptions
+        .where((option) {
+          final mode = option.$1;
+          return mode != null &&
+              (_practiceModes?.contains(mode) ?? false) &&
+              OperationCounts.supportedForMode(mode).length > 1;
+        })
+        .map((option) => option.$2)
+        .join('、');
     return ColoredCard(
+      key: const ValueKey('practice-calculation-steps'),
       color: theme.colorScheme.primary,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '每题运算次数',
+            '计算步数',
             style: theme.textTheme.titleSmall?.copyWith(
               fontWeight: FontWeight.w600,
             ),
@@ -575,59 +606,49 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
                   _reconcileSelection();
                 }),
               ),
-              for (final count in [1, 2, 3])
+              for (final count in [1, 2, 3].where(supported.contains))
                 FilterChip(
-                  label: Text('$count 次'),
+                  label: Text('$count 步'),
                   selected: _operationCounts?.contains(count) ?? false,
-                  onSelected: !supported.contains(count)
-                      ? null
-                      : (selected) {
-                          final values =
-                              _operationCounts?.values.toSet() ?? <int>{};
-                          if (selected) {
-                            values.add(count);
-                          } else if (values.length > 1) {
-                            values.remove(count);
-                          } else {
-                            setState(() => _selectionNotice = '至少保留一种运算次数');
-                            return;
-                          }
-                          setState(() {
-                            _operationCounts = OperationCounts(values);
-                            _reconcileSelection();
-                          });
-                        },
+                  onSelected: (selected) {
+                    final values = _operationCounts?.values.toSet() ?? <int>{};
+                    if (selected) {
+                      values.add(count);
+                    } else if (values.length > 1) {
+                      values.remove(count);
+                    } else {
+                      setState(() => _selectionNotice = '至少保留一种计算步数');
+                      return;
+                    }
+                    setState(() {
+                      _operationCounts = OperationCounts(values);
+                      _reconcileSelection();
+                    });
+                  },
                 ),
             ],
           ),
           const SizedBox(height: SpacingTokens.sm),
           Text(
-            _operationCounts == null
-                ? '自动沿用原出题规则；选中次数可混合练习'
-                : '${(_practiceModes?.values.length ?? 0) > 1
-                          ? '各题型使用勾选且支持的运算次数'
-                          : _operationCounts!.values.length == 1
-                          ? '每题计算 ${_operationCounts!.values.single} 次'
-                          : '本组按${_operationCounts!.label}均匀混合'}'
-                      '${_operationCounts!.values.any((n) => n > 1) ? '；组合题使用整数' : ''}',
+            _practiceModes == null
+                ? '适用于综合方案中的可变步数题型。'
+                : '适用：$applicableModes。固定题型按自身规则出题。',
             style: theme.textTheme.bodySmall,
           ),
           const SizedBox(height: SpacingTokens.xs),
           Text(
-            '2 次：8 + 5 − 3\n3 次：8 + 5 − 3 + 2',
+            _operationCounts == null
+                ? '按题型和难度自动安排计算步数。'
+                : '按${_operationCounts!.values.join('、')}步均匀出题；组合题使用整数。',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: SpacingTokens.xs),
+          Text(
+            '2 步：8 + 5 − 3\n3 步：8 + 5 − 3 + 2',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          if (!supported.contains(1)) ...[
-            const SizedBox(height: SpacingTokens.xs),
-            Text(
-              _practiceModes?.singleMode == ProblemMode.tableCompare
-                  ? '两侧算式各计算 1 次，合计 2 次运算'
-                  : '当前题型至少计算 2 次',
-              style: theme.textTheme.bodySmall,
-            ),
-          ],
           if (_selectionNotice != null) ...[
             const SizedBox(height: SpacingTokens.sm),
             Text(_selectionNotice!, style: theme.textTheme.bodySmall),

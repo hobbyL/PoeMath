@@ -97,17 +97,24 @@ void main() {
       if (option.$1.isExtremum) {
         expect(find.textContaining('除法必须整除'), findsOneWidget);
       }
-      final supported = OperationCounts.supportedForMode(option.$1);
-      await tester.scrollUntilVisible(
-        find.widgetWithText(FilterChip, '1 次'),
-        -200,
+      final supported = OperationCounts.configurableForModes(
+        PracticeModes([option.$1]),
       );
-      for (final count in [1, 2, 3]) {
-        final filter = tester.widget<FilterChip>(
-          find.widgetWithText(FilterChip, '$count 次'),
+      if (supported.isEmpty) {
+        expect(
+          find.byKey(const ValueKey('practice-calculation-steps')),
+          findsNothing,
         );
-        expect(filter.onSelected != null, supported.contains(count));
-        expect(filter.selected, supported.contains(count));
+      } else {
+        await tester.scrollUntilVisible(find.text('计算步数'), 200);
+        for (final count in [1, 2, 3]) {
+          final finder = find.widgetWithText(FilterChip, '$count 步');
+          if (supported.contains(count)) {
+            expect(tester.widget<FilterChip>(finder).selected, isTrue);
+          } else {
+            expect(finder, findsNothing);
+          }
+        }
       }
       final save = find.widgetWithText(FilledButton, '保存');
       await tester.scrollUntilVisible(save, 200);
@@ -117,7 +124,10 @@ void main() {
       });
       await tester.pump();
       expect(settings.mathPracticeMode, option.$1.name);
-      expect(settings.mathOperationCounts!.values, supported.toList()..sort());
+      expect(
+        settings.mathOperationCounts?.values,
+        supported.isEmpty ? null : (supported.toList()..sort()),
+      );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 1));
@@ -188,17 +198,17 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.widgetWithText(FilterChip, '1 次'),
+      find.widgetWithText(FilterChip, '1 步'),
       200,
     );
-    await tester.tap(find.widgetWithText(FilterChip, '1 次'));
+    await tester.tap(find.widgetWithText(FilterChip, '1 步'));
     await tester.pump();
-    await tester.tap(find.widgetWithText(FilterChip, '1 次'));
+    await tester.tap(find.widgetWithText(FilterChip, '1 步'));
     await tester.pump();
-    expect(find.text('至少保留一种运算次数'), findsOneWidget);
+    expect(find.text('至少保留一种计算步数'), findsOneWidget);
     expect(
       tester
-          .widget<FilterChip>(find.widgetWithText(FilterChip, '1 次'))
+          .widget<FilterChip>(find.widgetWithText(FilterChip, '1 步'))
           .selected,
       isTrue,
     );
@@ -206,33 +216,33 @@ void main() {
       find.widgetWithText(FilterChip, '带括号'),
       -200,
     );
-    await tester.tap(find.widgetWithText(FilterChip, '带括号'));
-    await tester.pump();
-    await tester.scrollUntilVisible(
-      find.widgetWithText(FilterChip, '1 次'),
-      -200,
-    );
-    expect(
-      tester
-          .widget<FilterChip>(find.widgetWithText(FilterChip, '1 次'))
-          .onSelected,
-      isNull,
-    );
-    expect(
-      tester
-          .widget<FilterChip>(find.widgetWithText(FilterChip, '2 次'))
-          .selected,
-      isTrue,
-    );
-    expect(find.text('当前题型支持2、3次运算，已调整为2 次运算'), findsOneWidget);
     await Scrollable.ensureVisible(
-      tester.element(find.widgetWithText(FilterChip, '3 次')),
+      tester.element(find.widgetWithText(FilterChip, '带括号')),
       alignment: 0.5,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilterChip, '3 次'));
+    await tester.tap(find.widgetWithText(FilterChip, '带括号'));
     await tester.pump();
-    await tester.tap(find.widgetWithText(FilterChip, '2 次'));
+    expect(find.widgetWithText(FilterChip, '1 步'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.widgetWithText(FilterChip, '2 步'),
+      200,
+    );
+    expect(
+      tester
+          .widget<FilterChip>(find.widgetWithText(FilterChip, '2 步'))
+          .selected,
+      isTrue,
+    );
+    expect(find.text('当前题型支持2、3步计算，已调整为2步'), findsOneWidget);
+    await Scrollable.ensureVisible(
+      tester.element(find.widgetWithText(FilterChip, '3 步')),
+      alignment: 0.5,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilterChip, '3 步'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilterChip, '2 步'));
     await tester.pump();
     final easy = find.widgetWithText(ChoiceChip, '简单');
     await tester.scrollUntilVisible(easy, 200);
@@ -241,12 +251,12 @@ void main() {
     await tester.tap(find.widgetWithText(ChoiceChip, '简单'));
     await tester.pump();
     await tester.scrollUntilVisible(
-      find.widgetWithText(FilterChip, '3 次'),
+      find.widgetWithText(FilterChip, '3 步'),
       -200,
     );
     expect(
       tester
-          .widget<FilterChip>(find.widgetWithText(FilterChip, '3 次'))
+          .widget<FilterChip>(find.widgetWithText(FilterChip, '3 步'))
           .selected,
       isTrue,
     );
@@ -259,7 +269,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('题型可连续多选、取消并保存回填，次数覆盖每个所选题型', (tester) async {
+  testWidgets('题型可连续多选、取消并保存回填，步数只约束可变题型', (tester) async {
     tester.view.physicalSize = const Size(440, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -322,7 +332,7 @@ void main() {
         ProblemMode.maxMissing,
       ]);
       expect(settings.mathPracticeModes, expected);
-      expect(settings.mathOperationCounts!.values, [1, 2]);
+      expect(settings.mathOperationCounts!.values, [2, 3]);
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.widgetWithText(FilterChip, '乘除法最大填几'));
@@ -350,6 +360,95 @@ void main() {
             .widget<FilterChip>(find.widgetWithText(FilterChip, '综合'))
             .selected,
         isTrue,
+      );
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await drainHiveWritesForTesting(tester);
+    }
+  });
+
+  testWidgets('先选题型再选步数，三步不被固定题型补回其他选项', (tester) async {
+    tester.view.physicalSize = const Size(440, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final settings = SettingsRepository();
+    await tester.runAsync(() async {
+      await settings.setLearningBackground(2, '上');
+      await settings.setMathPracticeModes(
+        PracticeModes([
+          ProblemMode.mixedArithmetic,
+          ProblemMode.tableFill,
+          ProblemMode.tableCompare,
+        ]),
+      );
+      await settings.setMathOperationCounts(OperationCounts([3]));
+    });
+    Widget app() => ProviderScope(
+      key: UniqueKey(),
+      child: const MaterialApp(
+        home: PageAnimationScope(enabled: false, child: PracticeSettingsPage()),
+      ),
+    );
+    Future<void> reach(Finder finder, double delta) async {
+      await tester.scrollUntilVisible(finder, delta);
+      await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> save() async {
+      final button = find.widgetWithText(FilledButton, '保存');
+      await reach(button, 250);
+      final onSave = tester.widget<FilledButton>(button).onPressed!;
+      await tester.runAsync(() async => (onSave as Future<void> Function())());
+      await tester.pump();
+    }
+
+    try {
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      final two = find.widgetWithText(FilterChip, '2 步');
+      final three = find.widgetWithText(FilterChip, '3 步');
+      await reach(three, 200);
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('practice-modes'))).dy,
+        lessThan(
+          tester
+              .getTopLeft(
+                find.byKey(const ValueKey('practice-calculation-steps')),
+              )
+              .dy,
+        ),
+      );
+      expect(find.text('每题运算次数'), findsNothing);
+      expect(find.widgetWithText(FilterChip, '1 步'), findsNothing);
+      expect(tester.widget<FilterChip>(three).selected, isTrue);
+      expect(tester.widget<FilterChip>(two).selected, isFalse);
+      await tester.tap(two);
+      await tester.pump();
+      await tester.tap(two);
+      await tester.pump();
+      expect(tester.widget<FilterChip>(two).selected, isFalse);
+      expect(tester.widget<FilterChip>(three).selected, isTrue);
+      await save();
+      expect(settings.mathOperationCounts!.values, [3]);
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      await reach(three, 200);
+      expect(tester.widget<FilterChip>(three).selected, isTrue);
+      final mixed = find.widgetWithText(FilterChip, '无括号混合运算');
+      await reach(mixed, -200);
+      await tester.tap(mixed);
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('practice-calculation-steps')),
+        findsNothing,
+      );
+      await save();
+      expect(settings.mathOperationCounts, isNull);
+      expect(
+        settings.mathPracticeModes,
+        PracticeModes([ProblemMode.tableFill, ProblemMode.tableCompare]),
       );
       expect(tester.takeException(), isNull);
     } finally {
@@ -434,11 +533,14 @@ void main() {
                 isTrue,
               );
             }
-            await tester.ensureVisible(find.widgetWithText(FilterChip, '3 次'));
+            await tester.scrollUntilVisible(
+              find.widgetWithText(FilterChip, '3 步'),
+              200,
+            );
             await tester.pump();
             expect(
               tester
-                  .widget<FilterChip>(find.widgetWithText(FilterChip, '3 次'))
+                  .widget<FilterChip>(find.widgetWithText(FilterChip, '3 步'))
                   .selected,
               isTrue,
             );

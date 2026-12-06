@@ -380,10 +380,9 @@ class MathEngine {
             curriculum != null ||
             verticalProcessOnly ||
             mode == ProblemMode.vertical ||
-            operationCounts !=
-                (modes == null
-                    ? operationCounts.forMode(mode)
-                    : operationCounts.forModes(modes)))) {
+            (modes == null
+                ? operationCounts != operationCounts.forMode(mode)
+                : !operationCounts.isCompatibleWithModes(modes)))) {
       throw ArgumentError('运算次数与当前练习范围不兼容');
     }
     final List<ProblemMode?> selectedModes = modes?.values.toList() ?? [mode];
@@ -399,10 +398,7 @@ class MathEngine {
           (i < count % selectedModes.length ? 1 : 0);
       final List<int?> counts = operationCounts == null
           ? [null]
-          : (operationCounts.values
-                .where(OperationCounts.supportedForMode(selectedMode).contains)
-                .toList()
-              ..shuffle(rng));
+          : (operationCounts.valuesForMode(selectedMode)..shuffle(rng));
       for (var j = 0; j < counts.length; j++) {
         final countQuota =
             quota ~/ counts.length + (j < quota % counts.length ? 1 : 0);

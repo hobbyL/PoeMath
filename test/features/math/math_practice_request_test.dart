@@ -87,9 +87,6 @@ void main() {
       {'verticalProcessOnly': true},
       {'adventure': <String, dynamic>{}},
       {
-        'operationCounts': [1],
-      },
-      {
         'operationCounts': [3],
       },
       {'modes': <String>[]},
@@ -105,6 +102,37 @@ void main() {
         throwsFormatException,
       );
     }
+  });
+
+  test('可变步数请求与固定题型共存，旧草稿包含固定步数时仍原样恢复', () {
+    for (final counts in [
+      [3],
+      [1, 3],
+    ]) {
+      final request = MathPracticeRequest(
+        grade: 2,
+        semester: '上',
+        count: 10,
+        difficulty: DifficultyLevel.medium,
+        modes: PracticeModes([
+          ProblemMode.tableFill,
+          ProblemMode.bracketArithmetic,
+        ]),
+        operationCounts: OperationCounts(counts),
+      );
+      expect(
+        MathPracticeRequest.fromJson(request.toJson()).toJson(),
+        request.toJson(),
+      );
+    }
+    expect(
+      () => MathPracticeRequest.fromJson({
+        ...legacy.toJson(),
+        'modes': ['tableFill', 'bracketArithmetic'],
+        'operationCounts': [1],
+      }),
+      throwsFormatException,
+    );
   });
 
   test('六种新题型请求往返，比较两侧合计两次，填空和极值仅一次', () {

@@ -48,20 +48,65 @@ void main() {
     }
   });
 
-  test('次数取各题型并集，并给每个所选题型保留适用次数', () {
+  test('计算步数只约束可变题型，固定题型不补选步数', () {
     final modes = PracticeModes([
       ProblemMode.tableFill,
       ProblemMode.bracketArithmetic,
     ]);
     expect(OperationCounts.supportedForModes(modes), {1, 2, 3});
-    expect(OperationCounts([3]).forModes(modes).values, [1, 3]);
-    expect(OperationCounts([1]).forModes(modes).values, [1, 2]);
+    expect(OperationCounts.configurableForModes(modes), {2, 3});
+    expect(OperationCounts([3]).forModes(modes).values, [3]);
+    expect(OperationCounts([1]).forModes(modes).values, [2]);
+    expect(OperationCounts([3]).isCompatibleWithModes(modes), isTrue);
+    expect(OperationCounts([1, 3]).isCompatibleWithModes(modes), isTrue);
+    expect(OperationCounts([1]).isCompatibleWithModes(modes), isFalse);
     final fixed = PracticeModes([
       ProblemMode.tableFill,
       ProblemMode.tableCompare,
     ]);
     expect(OperationCounts([3]).forModes(fixed).values, [1, 2]);
     expect(OperationCounts([1, 2, 3]).forModes(fixed).values, [1, 2]);
+    expect(OperationCounts.configurableForModes(fixed), isEmpty);
+    expect(OperationCounts([3]).valuesForMode(ProblemMode.tableFill), [1]);
+    expect(OperationCounts([3]).valuesForMode(ProblemMode.tableCompare), [2]);
+    expect(
+      OperationCounts.configurableForModes(
+        PracticeModes([ProblemMode.findResult, ProblemMode.bracketArithmetic]),
+      ),
+      {2, 3},
+    );
+  });
+
+  test('三步选择与固定题型混选时，可变题均为三步且固定题型不丢失', () {
+    final modes = PracticeModes([
+      ProblemMode.findResult,
+      ProblemMode.bracketArithmetic,
+      ProblemMode.tableFill,
+      ProblemMode.tableCompare,
+      ProblemMode.maxMissing,
+      ProblemMode.minMissing,
+    ]);
+    final problems = MathEngine.generateBatch(
+      grade: 3,
+      semester: '上',
+      count: 60,
+      modes: modes,
+      operationCounts: OperationCounts([3]),
+      random: Random(37),
+    );
+    expect(problems, hasLength(60));
+    for (final mode in modes.values) {
+      final selected = problems.where((p) => p.mode == mode).toList();
+      expect(selected, hasLength(10));
+      final allowed = OperationCounts.supportedForMode(mode);
+      expect(
+        selected.every(
+          (p) => p.operationCount == (allowed.length == 1 ? allowed.single : 3),
+        ),
+        isTrue,
+        reason: mode.name,
+      );
+    }
   });
 
   for (final explicitCounts in [false, true]) {
@@ -207,7 +252,10 @@ void main() {
       () => MathEngine.generateBatch(
         grade: 2,
         semester: '上',
-        modes: modes,
+        modes: PracticeModes([
+          ProblemMode.tableFill,
+          ProblemMode.bracketArithmetic,
+        ]),
         operationCounts: OperationCounts([1]),
       ),
       throwsArgumentError,

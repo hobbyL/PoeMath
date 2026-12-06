@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -89,7 +90,7 @@ void main() {
       await drainHiveWritesForTesting(tester);
       final draft = PracticeDraftRepository().get('math')!;
       expect((draft['request'] as Map)['modes'], modes.toJson());
-      expect((draft['request'] as Map)['operationCounts'], [1, 2, 3]);
+      expect((draft['request'] as Map)['operationCounts'], [2, 3]);
       expect(draft['problems'], original);
       await tester.runAsync(() async {
         await settings.setMathPracticeMode('findResult');
@@ -122,6 +123,74 @@ void main() {
       await drainHiveWritesForTesting(tester);
     }
   });
+
+  for (final legacy in [false, true]) {
+    testWidgets('${legacy ? '旧' : '新'}步数草稿保留固定填空和三步混合题', (tester) async {
+      tester.view.physicalSize = const Size(440, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final modes = PracticeModes([
+        ProblemMode.tableFill,
+        ProblemMode.mixedArithmetic,
+      ]);
+      final problems = MathEngine.generateBatch(
+        grade: 2,
+        semester: '上',
+        count: 4,
+        modes: modes,
+        operationCounts: OperationCounts([3]),
+        random: Random(17),
+      );
+      await tester.runAsync(() async {
+        await SettingsRepository().setSoundEnabled(false);
+        await PracticeDraftRepository().save('math', {
+          'sessionId': 'scoped-steps-$legacy',
+          'startedAt': DateTime.now().toIso8601String(),
+          'elapsedMilliseconds': 0,
+          'index': 0,
+          'input': '',
+          'request': MathPracticeRequest(
+            grade: 2,
+            semester: '上',
+            count: 4,
+            difficulty: DifficultyLevel.medium,
+            modes: modes,
+            operationCounts: OperationCounts(legacy ? [1, 3] : [3]),
+          ).toJson(),
+          'problems': problems.map((p) => p.toJson()).toList(),
+          'records': <Object>[],
+        });
+      });
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      try {
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(
+              home: PageAnimationScope(
+                enabled: false,
+                child: MathPracticePage(resume: true),
+              ),
+            ),
+          ),
+        );
+        await _until(
+          tester,
+          () => find.byKey(const ValueKey('q_0')).evaluate().isNotEmpty,
+        );
+        expect(
+          container.read(mathProblemsProvider).map((p) => p.toJson()).toList(),
+          problems.map((p) => p.toJson()).toList(),
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 1));
+        await drainHiveWritesForTesting(tester);
+      }
+    });
+  }
 
   for (final mode in ProblemMode.values.where((m) => m.isOralPractice)) {
     testWidgets('${mode.name} 从持久设置进入、展示、输入与逐题保存一致', (tester) async {

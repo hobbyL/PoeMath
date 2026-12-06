@@ -94,17 +94,30 @@ void defineMathOperationFlowTests({
       );
       router.push('/operation-settings');
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilterChip, '2 次'));
-      await tester.tap(find.widgetWithText(FilterChip, '3 次'));
       await tester.tap(find.widgetWithText(ChoiceChip, '5 题'));
-      await tester.ensureVisible(find.widgetWithText(FilterChip, '带括号'));
+      await tester.scrollUntilVisible(
+        find.widgetWithText(FilterChip, '带括号'),
+        200,
+      );
+      await Scrollable.ensureVisible(
+        tester.element(find.widgetWithText(FilterChip, '带括号')),
+        alignment: 0.5,
+      );
       await tester.tap(find.widgetWithText(FilterChip, '带括号'));
       await tester.pump();
+      await tester.scrollUntilVisible(
+        find.widgetWithText(FilterChip, '3 步'),
+        200,
+      );
+      await Scrollable.ensureVisible(
+        tester.element(find.widgetWithText(FilterChip, '3 步')),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilterChip, '2 步'));
+      await tester.tap(find.widgetWithText(FilterChip, '3 步'));
+      await tester.pump();
       if (capture != null) {
-        await tester.scrollUntilVisible(
-          find.widgetWithText(FilterChip, '3 次'),
-          -200,
-        );
         await capture(tester, 'settings');
       }
       await tester.scrollUntilVisible(
@@ -121,7 +134,7 @@ void defineMathOperationFlowTests({
       );
       await tester.pumpAndSettle();
       expect(SettingsRepository().mathOperationCounts?.values, [2, 3]);
-      expect(find.text('2、3 次运算'), findsOneWidget);
+      expect(find.text('可变题型 2、3 步'), findsOneWidget);
       if (capture != null) await capture(tester, 'entry');
 
       await tester.tap(find.text('口算练习'));

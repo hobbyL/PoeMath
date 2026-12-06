@@ -395,7 +395,11 @@ class MathTabPage extends ConsumerWidget {
     var description = appearance.subtitle;
     if (kind == MathEntryKind.arithmetic) {
       final counts = ref.watch(settingsRepositoryProvider).mathOperationCounts;
-      if (counts != null) description = counts.label;
+      final modes = ref.watch(mathPracticeModesProvider);
+      if (counts != null &&
+          OperationCounts.configurableForModes(modes).isNotEmpty) {
+        description = '可变题型 ${counts.forModes(modes).values.join('、')} 步';
+      }
     }
     if (kind == MathEntryKind.vertical) {
       final difficulty = DifficultyLevel.values.byName(

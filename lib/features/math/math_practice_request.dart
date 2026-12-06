@@ -73,10 +73,9 @@ class MathPracticeRequest {
             json['adventure'] != null ||
             json['mode'] == ProblemMode.vertical.name ||
             json['verticalProcessOnly'] == true ||
-            operationCounts !=
-                (modes == null
-                    ? operationCounts.forMode(mode)
-                    : operationCounts.forModes(modes)))) {
+            (modes == null
+                ? operationCounts != operationCounts.forMode(mode)
+                : !operationCounts.isCompatibleWithModes(modes)))) {
       throw const FormatException('专项练习不能使用普通口算次数偏好');
     }
     if (grade < 1 ||

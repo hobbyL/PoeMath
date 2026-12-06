@@ -355,13 +355,19 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
     _request = MathPracticeRequest.fromJson(
       draft['request'] as Map<String, dynamic>,
     );
+    final modes = _request!.modes;
     final operationCounts = _request!.operationCounts;
     if (operationCounts != null &&
         (problems.length != _request!.count ||
-            problems.any((p) => !operationCounts.contains(p.operationCount)))) {
+            problems.any(
+              (p) => modes == null
+                  ? !operationCounts.contains(p.operationCount)
+                  : !operationCounts
+                        .valuesForMode(p.mode)
+                        .contains(p.operationCount),
+            ))) {
       throw const FormatException('草稿题目与运算次数不一致');
     }
-    final modes = _request!.modes;
     if (modes != null &&
         (problems.length != _request!.count ||
             problems.any((p) => !modes.contains(p.mode)))) {
