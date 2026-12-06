@@ -9,6 +9,7 @@ class MathPracticeRequest {
     required this.count,
     required this.difficulty,
     this.mode,
+    this.modes,
     this.skillId,
     this.verticalProcessOnly = false,
     this.adventureProfileId,
@@ -20,6 +21,7 @@ class MathPracticeRequest {
   final int count;
   final DifficultyLevel difficulty;
   final ProblemMode? mode;
+  final PracticeModes? modes;
   final String? skillId;
   final bool verticalProcessOnly;
   final String? adventureProfileId;
@@ -34,6 +36,7 @@ class MathPracticeRequest {
     'count': count,
     'difficulty': difficulty.name,
     'mode': mode?.name,
+    if (modes != null) 'modes': modes!.toJson(),
     'skillId': skillId,
     'verticalProcessOnly': verticalProcessOnly,
     if (operationCounts != null) 'operationCounts': operationCounts!.toJson(),
@@ -55,12 +58,25 @@ class MathPracticeRequest {
     final mode = json['mode'] == null
         ? null
         : ProblemMode.values.byName(json['mode'] as String);
+    final modes = json['modes'] == null
+        ? null
+        : PracticeModes.fromJson(json['modes']);
+    if (modes != null &&
+        (mode != null ||
+            json['skillId'] != null ||
+            json['adventure'] != null ||
+            json['verticalProcessOnly'] == true)) {
+      throw const FormatException('多选题型仅适用于普通口算练习');
+    }
     if (operationCounts != null &&
         (json['skillId'] != null ||
             json['adventure'] != null ||
             json['mode'] == ProblemMode.vertical.name ||
             json['verticalProcessOnly'] == true ||
-            operationCounts != operationCounts.forMode(mode))) {
+            operationCounts !=
+                (modes == null
+                    ? operationCounts.forMode(mode)
+                    : operationCounts.forModes(modes)))) {
       throw const FormatException('专项练习不能使用普通口算次数偏好');
     }
     if (grade < 1 ||
@@ -96,6 +112,7 @@ class MathPracticeRequest {
       count: count,
       difficulty: DifficultyLevel.values.byName(json['difficulty'] as String),
       mode: mode,
+      modes: modes,
       skillId: json['skillId'] as String?,
       verticalProcessOnly: json['verticalProcessOnly'] as bool? ?? false,
       adventureProfileId: adventureProfileId,

@@ -42,14 +42,7 @@ class SettingsConstraints {
       'selected_semester' => const ['上', '下'].contains(value),
       'math_difficulty' => const ['easy', 'medium', 'hard'].contains(value),
       'math_operation_counts' => _validOperationCounts(value),
-      'math_practice_mode' => const [
-        'findResult',
-        'findMissing',
-        'compare',
-        'vertical',
-        'chain',
-        'withBrackets',
-      ].contains(value),
+      'math_practice_mode' => _validPracticeModes(value),
       // 口算页一级入口集合：逗号分隔的 MathEntryKind.name。
       //
       // 「至少保留一类」是跨项约束，用单 key 存整个集合才能在此单点校验；
@@ -83,6 +76,18 @@ class SettingsConstraints {
     if (value is! String) return false;
     try {
       OperationCounts.decode(value);
+      return true;
+    } on FormatException {
+      return false;
+    }
+  }
+
+  static bool _validPracticeModes(Object value) {
+    // 旧竖式偏好可读；新的普通题型集合不允许混入竖式。
+    if (value == ProblemMode.vertical.name) return true;
+    if (value is! String) return false;
+    try {
+      PracticeModes.decode(value);
       return true;
     } on FormatException {
       return false;

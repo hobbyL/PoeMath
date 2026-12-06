@@ -63,4 +63,79 @@ void main() {
       );
     }
   });
+
+  test('多选题型请求往返并冻结组合，拒绝专项冲突与不能覆盖题型的次数', () {
+    final values = [ProblemMode.tableCompare, ProblemMode.tableFill];
+    final request = MathPracticeRequest(
+      grade: 2,
+      semester: '上',
+      count: 10,
+      difficulty: DifficultyLevel.medium,
+      modes: PracticeModes(values),
+      operationCounts: OperationCounts([1, 2]),
+    );
+    values.clear();
+    expect(request.toJson()['modes'], ['tableFill', 'tableCompare']);
+    expect(
+      MathPracticeRequest.fromJson(request.toJson()).toJson(),
+      request.toJson(),
+    );
+    for (final extra in <Map<String, dynamic>>[
+      {'mode': 'compare'},
+      {'mode': 'vertical'},
+      {'skillId': 'division'},
+      {'verticalProcessOnly': true},
+      {'adventure': <String, dynamic>{}},
+      {
+        'operationCounts': [1],
+      },
+      {
+        'operationCounts': [3],
+      },
+      {'modes': <String>[]},
+      {
+        'modes': ['vertical'],
+      },
+      {
+        'modes': ['tableFill', 'tableFill'],
+      },
+    ]) {
+      expect(
+        () => MathPracticeRequest.fromJson({...request.toJson(), ...extra}),
+        throwsFormatException,
+      );
+    }
+  });
+
+  test('六种新题型请求往返，比较两侧合计两次，填空和极值仅一次', () {
+    for (final mode in ProblemMode.values.where((m) => m.isOralPractice)) {
+      final request = MathPracticeRequest(
+        grade: 2,
+        semester: '上',
+        count: 20,
+        difficulty: DifficultyLevel.medium,
+        mode: mode,
+        operationCounts: OperationCounts(
+          OperationCounts.supportedForMode(mode),
+        ),
+      );
+      expect(
+        MathPracticeRequest.fromJson(request.toJson()).toJson(),
+        request.toJson(),
+      );
+      for (final count in [
+        1,
+        2,
+        3,
+      ].where((n) => !OperationCounts.supportedForMode(mode).contains(n))) {
+        expect(
+          () => MathPracticeRequest.fromJson({
+            ...request.toJson(),
+            'operationCounts': [count],
+          }),
+          throwsFormatException,
+        );
+      }
+    }
+  });
 }

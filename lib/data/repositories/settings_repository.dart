@@ -2285,7 +2285,7 @@ class SettingsRepository {
     await _putValidated(_keyMathDifficulty, difficulty);
   }
 
-  /// 口算练习模式（null = 综合，否则为 ProblemMode.name）
+  /// 口算题型原始偏好（null = 综合；多项以逗号分隔，兼容旧单项）。
   String? get mathPracticeMode {
     final value = HiveBoxes.settings.get(_keyMathPracticeMode);
     return value is String &&
@@ -2301,6 +2301,15 @@ class SettingsRepository {
       await _putValidated(_keyMathPracticeMode, mode);
     }
   }
+
+  PracticeModes? get mathPracticeModes {
+    final raw = mathPracticeMode;
+    if (raw == null || raw == ProblemMode.vertical.name) return null;
+    return PracticeModes.decode(raw);
+  }
+
+  Future<void> setMathPracticeModes(PracticeModes? modes) =>
+      setMathPracticeMode(modes?.encode());
 
   /// 缺省或无效数据沿用自动出题，不对旧设置进行强制迁移。
   OperationCounts? get mathOperationCounts {

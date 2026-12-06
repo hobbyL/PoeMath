@@ -97,8 +97,8 @@ void defineMathOperationFlowTests({
       await tester.tap(find.widgetWithText(FilterChip, '2 次'));
       await tester.tap(find.widgetWithText(FilterChip, '3 次'));
       await tester.tap(find.widgetWithText(ChoiceChip, '5 题'));
-      await tester.ensureVisible(find.widgetWithText(ChoiceChip, '带括号'));
-      await tester.tap(find.widgetWithText(ChoiceChip, '带括号'));
+      await tester.ensureVisible(find.widgetWithText(FilterChip, '带括号'));
+      await tester.tap(find.widgetWithText(FilterChip, '带括号'));
       await tester.pump();
       if (capture != null) {
         await tester.scrollUntilVisible(

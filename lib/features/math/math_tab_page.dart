@@ -103,6 +103,9 @@ class MathTabPage extends ConsumerWidget {
         preferred != ProblemMode.vertical && supported.contains(preferred)
         ? preferred
         : null;
+    final modes = preferred == null
+        ? ref.read(mathPracticeModesProvider)?.retaining(supported)
+        : null;
     ref
         .read(nextMathPracticeRequestProvider.notifier)
         .setNext(
@@ -112,7 +115,10 @@ class MathTabPage extends ConsumerWidget {
             count: settings.mathBatchSize,
             difficulty: difficulty,
             mode: mode,
-            operationCounts: operationCounts?.forMode(mode),
+            modes: modes,
+            operationCounts: modes == null
+                ? operationCounts?.forMode(mode)
+                : operationCounts?.forModes(modes),
           ),
         );
     context.push(AppRoutes.mathPractice);

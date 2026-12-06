@@ -21,6 +21,7 @@ import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/profile_avatar.dart';
 import 'package:poemath/data/models/profile_nickname.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
+import 'package:poemath/math_engine/math_engine_api.dart';
 
 import '../../helpers/hive_test_helper.dart';
 import '../../helpers/parent_access_test_helper.dart';
@@ -148,6 +149,59 @@ void main() {
   Future<String> backupWithSettings(Map<String, dynamic> settings) async {
     return jsonEncode(<String, dynamic>{'version': 1, 'settings': settings});
   }
+
+  test('六种新增口算题型与兼容次数可通过真实备份导出恢复', () async {
+    final settings = SettingsRepository();
+    for (final mode in ProblemMode.values.where((m) => m.isOralPractice)) {
+      final counts = OperationCounts(OperationCounts.supportedForMode(mode));
+      await settings.setMathPracticeMode(mode.name);
+      await settings.setMathOperationCounts(counts);
+      final exported = await backupService.exportToJson();
+      final data = jsonDecode(exported) as Map<String, dynamic>;
+      expect((data['settings'] as Map)['math_practice_mode'], mode.name);
+      expect(
+        (data['settings'] as Map)['math_operation_counts'],
+        counts.encode(),
+      );
+      await settings.setMathPracticeMode(null);
+      await settings.setMathOperationCounts(null);
+      await backupService.restoreFromJson(exported);
+      expect(settings.mathPracticeMode, mode.name);
+      expect(settings.mathOperationCounts, counts);
+    }
+  });
+
+  test('多选题型组合经真实备份导出恢复，非法组合不覆盖已有设置', () async {
+    final settings = SettingsRepository();
+    final modes = PracticeModes([
+      ProblemMode.bracketArithmetic,
+      ProblemMode.tableFill,
+      ProblemMode.maxMissing,
+    ]);
+    await settings.setMathPracticeModes(modes);
+    await settings.setMathOperationCounts(OperationCounts([1, 2, 3]));
+    final exported = await backupService.exportToJson();
+    expect(
+      (jsonDecode(exported)['settings'] as Map)['math_practice_mode'],
+      modes.encode(),
+    );
+    await settings.setMathPracticeModes(null);
+    await settings.setMathOperationCounts(null);
+    await backupService.restoreFromJson(exported);
+    expect(settings.mathPracticeModes, modes);
+    expect(settings.mathOperationCounts!.values, [1, 2, 3]);
+    for (final raw in [
+      'tableFill,vertical',
+      'tableFill,tableFill',
+      'tableFill,,compare',
+      'unknown',
+    ]) {
+      await backupService.restoreFromJson(
+        await backupWithSettings({'math_practice_mode': raw}),
+      );
+      expect(settings.mathPracticeModes, modes);
+    }
+  });
 
   test('童趣主题经真实备份导出恢复，未知主题保留已有选择', () async {
     final settings = SettingsRepository();

@@ -34,7 +34,8 @@ class NextMathPracticeRequest extends Notifier<MathPracticeRequest?> {
 
 final nextMathPracticeRequestProvider =
     NotifierProvider<NextMathPracticeRequest, MathPracticeRequest?>(
-        NextMathPracticeRequest.new,);
+      NextMathPracticeRequest.new,
+    );
 
 // ============ Repositories ============
 //
@@ -97,26 +98,36 @@ class MathBatchSizeOverrideNotifier extends Notifier<int?> {
 /// 下一次进入练习页时使用的临时题数；消费后恢复持久化设置。
 final mathBatchSizeOverrideProvider =
     NotifierProvider<MathBatchSizeOverrideNotifier, int?>(
-  MathBatchSizeOverrideNotifier.new,
-);
+      MathBatchSizeOverrideNotifier.new,
+    );
 
 /// 难度级别
-final mathDifficultyProvider =
-    StateProvider<DifficultyLevel>((ref) => DifficultyLevel.medium);
+final mathDifficultyProvider = StateProvider<DifficultyLevel>(
+  (ref) => DifficultyLevel.medium,
+);
 
 /// 练习模式（null = 综合随机，初始值从 settings 中读取）
 final mathPracticeModeProvider = StateProvider<ProblemMode?>((ref) {
-  final settings = ref.read(settingsRepositoryProvider);
+  final settings = ref.watch(settingsRepositoryProvider);
   final modeName = settings.mathPracticeMode;
   if (modeName == null) return null;
   return ProblemMode.values.where((m) => m.name == modeName).firstOrNull;
 });
 
+/// 多选偏好派生自持久设置；保留旧单项 provider 的临时覆盖语义。
+final mathPracticeModesProvider = Provider<PracticeModes?>((ref) {
+  final mode = ref.watch(mathPracticeModeProvider);
+  if (mode == ProblemMode.vertical) return null;
+  if (mode != null) return PracticeModes([mode]);
+  return ref.watch(settingsRepositoryProvider).mathPracticeModes;
+});
+
 // ============ 练习进行中 ============
 
 /// 当前练习的题目列表
-final mathProblemsProvider =
-    StateProvider<List<MathProblem>>((ref) => const []);
+final mathProblemsProvider = StateProvider<List<MathProblem>>(
+  (ref) => const [],
+);
 
 /// 当前题目索引
 final mathCurrentIndexProvider = StateProvider<int>((ref) => 0);
@@ -169,8 +180,9 @@ enum MistakeStatusFilter {
 }
 
 /// 错题筛选：状态（null = 全部）
-final mistakeStatusFilterProvider =
-    StateProvider<MistakeStatusFilter?>((ref) => null);
+final mistakeStatusFilterProvider = StateProvider<MistakeStatusFilter?>(
+  (ref) => null,
+);
 
 /// 筛选后的错题列表
 final filteredMistakesProvider = Provider<List<MathMistake>>((ref) {

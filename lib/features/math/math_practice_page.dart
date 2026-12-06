@@ -361,6 +361,12 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
             problems.any((p) => !operationCounts.contains(p.operationCount)))) {
       throw const FormatException('草稿题目与运算次数不一致');
     }
+    final modes = _request!.modes;
+    if (modes != null &&
+        (problems.length != _request!.count ||
+            problems.any((p) => !modes.contains(p.mode)))) {
+      throw const FormatException('草稿题目与所选题型不一致');
+    }
     if (widget.adventureNode != null &&
         (problems.length != _request!.count ||
             problems.any(
@@ -525,25 +531,52 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
       (d) => d.name == settingsRepo.mathDifficulty,
       orElse: () => DifficultyLevel.medium,
     );
+    final preferredMode = ref.read(mathPracticeModeProvider);
+    final preferredModes = preferredMode == null
+        ? ref.read(mathPracticeModesProvider)
+        : null;
     final request = _request ??=
         ref.read(nextMathPracticeRequestProvider.notifier).consume() ??
         MathPracticeRequest(
           grade: ref.read(mathGradeProvider),
           semester: ref.read(mathSemesterProvider),
           count: batchSize,
-          mode: ref.read(mathPracticeModeProvider),
+          mode: preferredMode,
+          modes: preferredModes,
           difficulty: defaultDifficulty,
-          operationCounts:
-              ref.read(mathPracticeModeProvider) == ProblemMode.vertical
+          operationCounts: preferredMode == ProblemMode.vertical
               ? null
-              : settingsRepo.mathOperationCounts?.forMode(
-                  ref.read(mathPracticeModeProvider),
-                ),
+              : preferredModes == null
+              ? settingsRepo.mathOperationCounts?.forMode(preferredMode)
+              : settingsRepo.mathOperationCounts?.forModes(preferredModes),
         );
     final grade = request.grade;
     final semester = request.semester;
     final difficulty = request.difficulty;
     var practiceMode = request.mode;
+    var practiceModes = request.modes;
+    var operationCounts = request.operationCounts;
+
+    if (practiceModes != null) {
+      final supported = MathEngine.supportedModes(
+        grade: grade,
+        semester: semester,
+        difficulty: difficulty,
+        explicitOperationCounts: operationCounts != null,
+      );
+      final kept = practiceModes.retaining(supported);
+      if (kept != practiceModes) {
+        practiceModes = kept;
+        operationCounts = operationCounts?.forModes(kept);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              kept == null ? '所选题型不适用于当前年级或难度，已切换为综合练习' : '已移除当前年级或难度不支持的题型',
+            ),
+          ),
+        );
+      }
+    }
 
     if (practiceMode != null &&
         !MathEngine.supportedModes(
@@ -558,10 +591,29 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
         return;
       }
       practiceMode = null;
+      operationCounts = operationCounts?.forMode(null);
       ref.read(mathPracticeModeProvider.notifier).state = null;
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('所选模式不适用于当前年级或难度，已切换为综合练习')));
+    }
+
+    // 草稿冻结实际使用的组合，后续修改常用偏好不改变本轮题型。
+    if (practiceMode != request.mode ||
+        practiceModes != request.modes ||
+        operationCounts != request.operationCounts) {
+      _request = MathPracticeRequest(
+        grade: grade,
+        semester: semester,
+        count: request.count,
+        difficulty: difficulty,
+        mode: practiceMode,
+        modes: practiceModes,
+        skillId: request.skillId,
+        verticalProcessOnly: request.verticalProcessOnly,
+        adventureProfileId: request.adventureProfileId,
+        operationCounts: operationCounts,
+      );
     }
 
     List<MathProblem> problems;
@@ -571,10 +623,11 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
         semester: semester,
         count: request.count,
         mode: practiceMode,
+        modes: practiceModes,
         difficulty: difficulty,
         skillId: request.skillId,
         verticalProcessOnly: request.verticalProcessOnly,
-        operationCounts: request.operationCounts,
+        operationCounts: operationCounts,
       );
     } catch (_) {
       ref.read(mathProblemsProvider.notifier).state = [];

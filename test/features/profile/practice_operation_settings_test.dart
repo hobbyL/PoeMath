@@ -17,6 +17,69 @@ void main() {
   setUp(setUpHiveForTesting);
   tearDown(tearDownHiveForTesting);
 
+  for (final option in [
+    (ProblemMode.mixedArithmetic, '无括号混合运算'),
+    (ProblemMode.bracketArithmetic, '带括号混合运算'),
+    (ProblemMode.tableFill, '表内乘除法填空'),
+    (ProblemMode.tableCompare, '表内乘除算式比大小'),
+    (ProblemMode.maxMissing, '乘除法最大填几'),
+    (ProblemMode.minMissing, '乘除法最小填几'),
+  ]) {
+    testWidgets('${option.$2} 可选择、按题型调整次数并保存', (tester) async {
+      tester.view.physicalSize = const Size(440, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final settings = SettingsRepository();
+      await tester.runAsync(() async {
+        await settings.setLearningBackground(2, '上');
+        await settings.setMathOperationCounts(OperationCounts([1, 2, 3]));
+      });
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(
+            home: PageAnimationScope(
+              enabled: false,
+              child: PracticeSettingsPage(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final chip = find.widgetWithText(FilterChip, option.$2);
+      await tester.ensureVisible(chip);
+      await tester.tap(chip);
+      await tester.pump();
+      expect(tester.widget<FilterChip>(chip).selected, isTrue);
+      if (option.$1.isExtremum) {
+        expect(find.textContaining('除法必须整除'), findsOneWidget);
+      }
+      final supported = OperationCounts.supportedForMode(option.$1);
+      await tester.scrollUntilVisible(
+        find.widgetWithText(FilterChip, '1 次'),
+        -200,
+      );
+      for (final count in [1, 2, 3]) {
+        final filter = tester.widget<FilterChip>(
+          find.widgetWithText(FilterChip, '$count 次'),
+        );
+        expect(filter.onSelected != null, supported.contains(count));
+        expect(filter.selected, supported.contains(count));
+      }
+      final save = find.widgetWithText(FilledButton, '保存');
+      await tester.scrollUntilVisible(save, 200);
+      final onSave = tester.widget<FilledButton>(save).onPressed!;
+      await tester.runAsync(() async {
+        await (onSave as Future<void> Function())();
+      });
+      await tester.pump();
+      expect(settings.mathPracticeMode, option.$1.name);
+      expect(settings.mathOperationCounts!.values, supported.toList()..sort());
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
+    });
+  }
+
   testWidgets('口算打卡正确率默认95%，可调整并保存', (tester) async {
     tester.view.physicalSize = const Size(440, 1200);
     tester.view.devicePixelRatio = 1;
@@ -80,6 +143,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.widgetWithText(FilterChip, '1 次'),
+      200,
+    );
     await tester.tap(find.widgetWithText(FilterChip, '1 次'));
     await tester.pump();
     await tester.tap(find.widgetWithText(FilterChip, '1 次'));
@@ -91,7 +158,11 @@ void main() {
           .selected,
       isTrue,
     );
-    await tester.tap(find.widgetWithText(ChoiceChip, '带括号'));
+    await tester.scrollUntilVisible(
+      find.widgetWithText(FilterChip, '带括号'),
+      -200,
+    );
+    await tester.tap(find.widgetWithText(FilterChip, '带括号'));
     await tester.pump();
     await tester.scrollUntilVisible(
       find.widgetWithText(FilterChip, '1 次'),
@@ -109,12 +180,20 @@ void main() {
           .selected,
       isTrue,
     );
-    expect(find.text('当前题型至少计算 2 次，已调整为2 次运算'), findsOneWidget);
+    expect(find.text('当前题型支持2、3次运算，已调整为2 次运算'), findsOneWidget);
+    await Scrollable.ensureVisible(
+      tester.element(find.widgetWithText(FilterChip, '3 次')),
+      alignment: 0.5,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilterChip, '3 次'));
     await tester.pump();
     await tester.tap(find.widgetWithText(FilterChip, '2 次'));
     await tester.pump();
-    await tester.scrollUntilVisible(find.widgetWithText(ChoiceChip, '简单'), 200);
+    final easy = find.widgetWithText(ChoiceChip, '简单');
+    await tester.scrollUntilVisible(easy, 200);
+    await Scrollable.ensureVisible(tester.element(easy), alignment: 0.5);
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, '简单'));
     await tester.pump();
     await tester.scrollUntilVisible(
@@ -128,11 +207,111 @@ void main() {
       isTrue,
     );
     expect(
-      tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '综合')).selected,
+      tester.widget<FilterChip>(find.widgetWithText(FilterChip, '综合')).selected,
       isTrue,
     );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('题型可连续多选、取消并保存回填，次数覆盖每个所选题型', (tester) async {
+    tester.view.physicalSize = const Size(440, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final settings = SettingsRepository();
+    await tester.runAsync(() async {
+      await settings.setLearningBackground(2, '上');
+      await settings.setMathOperationCounts(OperationCounts([2, 3]));
+    });
+    Widget app() => ProviderScope(
+      key: UniqueKey(),
+      child: const MaterialApp(
+        home: PageAnimationScope(enabled: false, child: PracticeSettingsPage()),
+      ),
+    );
+    Future<void> choose(String label) async {
+      final finder = find.widgetWithText(FilterChip, label);
+      await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
+      await tester.pumpAndSettle();
+      expect(finder.hitTestable(), findsOneWidget);
+      await tester.tap(finder);
+      await tester.pump();
+    }
+
+    try {
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      await choose('表内乘除法填空');
+      await choose('无括号混合运算');
+      await choose('乘除法最大填几');
+      for (final label in ['表内乘除法填空', '无括号混合运算', '乘除法最大填几']) {
+        expect(
+          tester
+              .widget<FilterChip>(find.widgetWithText(FilterChip, label))
+              .selected,
+          isTrue,
+        );
+      }
+      expect(
+        tester
+            .widget<FilterChip>(find.widgetWithText(FilterChip, '综合'))
+            .selected,
+        isFalse,
+      );
+      await choose('表内乘除法填空');
+      expect(
+        tester
+            .widget<FilterChip>(find.widgetWithText(FilterChip, '表内乘除法填空'))
+            .selected,
+        isFalse,
+      );
+      final save = find.widgetWithText(FilledButton, '保存');
+      await tester.scrollUntilVisible(save, 200);
+      final onSave = tester.widget<FilledButton>(save).onPressed!;
+      await tester.runAsync(() async {
+        await (onSave as Future<void> Function())();
+      });
+      await tester.pump();
+      final expected = PracticeModes([
+        ProblemMode.mixedArithmetic,
+        ProblemMode.maxMissing,
+      ]);
+      expect(settings.mathPracticeModes, expected);
+      expect(settings.mathOperationCounts!.values, [1, 2]);
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.widgetWithText(FilterChip, '乘除法最大填几'));
+      for (final label in ['无括号混合运算', '乘除法最大填几']) {
+        expect(
+          tester
+              .widget<FilterChip>(find.widgetWithText(FilterChip, label))
+              .selected,
+          isTrue,
+        );
+      }
+      await choose('综合');
+      for (final label in ['无括号混合运算', '乘除法最大填几']) {
+        expect(
+          tester
+              .widget<FilterChip>(find.widgetWithText(FilterChip, label))
+              .selected,
+          isFalse,
+        );
+      }
+      await choose('直接计算');
+      await choose('直接计算');
+      expect(
+        tester
+            .widget<FilterChip>(find.widgetWithText(FilterChip, '综合'))
+            .selected,
+        isTrue,
+      );
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await drainHiveWritesForTesting(tester);
+    }
   });
 
   for (final subject in AppSubject.values) {
@@ -156,6 +335,13 @@ void main() {
           await tester.runAsync(() async {
             final settings = SettingsRepository();
             await settings.setLearningBackground(3, '下');
+            await settings.setMathPracticeModes(
+              PracticeModes([
+                ProblemMode.mixedArithmetic,
+                ProblemMode.tableFill,
+                ProblemMode.tableCompare,
+              ]),
+            );
             await settings.setMathOperationCounts(OperationCounts([2, 3]));
             await settings.setSoundEnabled(false);
             await settings.setHapticEnabled(false);
@@ -192,6 +378,18 @@ void main() {
           try {
             await tester.pumpWidget(app(const PracticeSettingsPage()));
             await tester.pumpAndSettle();
+            await tester.scrollUntilVisible(
+              find.widgetWithText(FilterChip, '无括号混合运算'),
+              200,
+            );
+            for (final label in ['无括号混合运算', '表内乘除法填空', '表内乘除算式比大小']) {
+              expect(
+                tester
+                    .widget<FilterChip>(find.widgetWithText(FilterChip, label))
+                    .selected,
+                isTrue,
+              );
+            }
             await tester.ensureVisible(find.widgetWithText(FilterChip, '3 次'));
             await tester.pump();
             expect(
