@@ -434,6 +434,7 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
       ref.invalidate(userStatsProvider);
       ref.invalidate(todayCheckInProvider);
       ref.invalidate(todayMathCountProvider);
+      ref.invalidate(todayMathPracticeGroupsProvider);
       ref.invalidate(todayMathCheckInAccuracyMetProvider);
       ref.invalidate(unlockedAchievementsCountProvider);
       ref.invalidate(challengeRecordRepoProvider);

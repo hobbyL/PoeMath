@@ -190,7 +190,7 @@ void defineAppJourneyTests({
   testWidgets('完成每日目标后打卡并保存连续天数', (tester) async {
     await tester.runAsync(() async {
       await HiveBoxes.settings.put('daily_poem_goal', 1);
-      await HiveBoxes.settings.put('daily_math_goal', 1);
+      await HiveBoxes.settings.put('daily_math_group_goal', 1);
       await HiveBoxes.poemProgress.put(
         'default_integration_poem',
         PoemProgress(

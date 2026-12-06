@@ -605,12 +605,12 @@ class _HomePageState extends ConsumerState<HomePage> {
       ),
       DailyGoalActivity.math => _DailyGoalStatus(
         type: type,
-        count: ref.watch(todayMathCountProvider),
-        goal: ref.watch(dailyMathGoalProvider),
+        count: ref.watch(todayMathPracticeGroupsProvider),
+        goal: ref.watch(dailyMathGroupGoalProvider),
         additionalRequirementMet: ref.watch(
           todayMathCheckInAccuracyMetProvider,
         ),
-        unit: '题',
+        unit: '组',
         icon: Icons.calculate_outlined,
         action: '去练口算',
         route: AppRoutes.mathTab,

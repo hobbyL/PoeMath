@@ -26,7 +26,7 @@ class PracticeSettingsPage extends ConsumerStatefulWidget {
 
 class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
   late int _poemGoal;
-  late int _mathGoal;
+  late int _mathGroupGoal;
   late int _mathCheckInAccuracyPercent;
   late Set<DailyGoalActivity> _dailyGoalTypes;
   late int _batchSize;
@@ -39,9 +39,9 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
 
   static const int _poemMin = 1;
   static const int _poemMax = 10;
-  static const int _mathMin = 5;
+  static const int _mathMin = 1;
   static const int _mathMax = 100;
-  static const int _mathStep = 5;
+  static const int _mathStep = 1;
   static const int _mathCheckInAccuracyMinPercent =
       MathCheckInEligibility.minimumConfigurableAccuracyPercent;
   static const int _mathCheckInAccuracyMaxPercent =
@@ -54,7 +54,7 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
     if (!_initialized) {
       final settings = ref.read(settingsRepositoryProvider);
       _poemGoal = ref.read(dailyPoemGoalProvider);
-      _mathGoal = ref.read(dailyMathGoalProvider);
+      _mathGroupGoal = ref.read(dailyMathGroupGoalProvider);
       _mathCheckInAccuracyPercent = settings.mathCheckInAccuracyPercent;
       _dailyGoalTypes = Set.of(ref.read(dailyGoalTypesProvider));
       _batchSize = settings.mathBatchSize;
@@ -80,7 +80,7 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
     final settings = ref.read(settingsRepositoryProvider);
     try {
       await settings.setDailyPoemGoal(_poemGoal);
-      await settings.setDailyMathGoal(_mathGoal);
+      await settings.setDailyMathGroupGoal(_mathGroupGoal);
       await settings.setDailyGoalTypes(_dailyGoalTypes);
       await settings.setMathBatchSize(_batchSize);
       await settings.setMathCheckInAccuracyPercent(_mathCheckInAccuracyPercent);
@@ -94,7 +94,7 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
           _practiceModes?.singleMode;
       ref.invalidate(settingsRepositoryProvider);
       ref.invalidate(dailyPoemGoalProvider);
-      ref.invalidate(dailyMathGoalProvider);
+      ref.invalidate(dailyMathGroupGoalProvider);
       ref.invalidate(dailyGoalTypesProvider);
       Navigator.pop(context);
     } on Object catch (error, stackTrace) {
@@ -294,6 +294,7 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
 
               // ============ 每日口算目标 ============
               ColoredCard(
+                key: const ValueKey('daily-math-group-goal'),
                 color: theme.colorScheme.primary,
                 child: Column(
                   children: [
@@ -306,7 +307,7 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
                         ),
                         const SizedBox(width: SpacingTokens.sm),
                         Text(
-                          '每日口算做题',
+                          '每日口算组数',
                           style: theme.textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.w600,
                           ),
@@ -316,13 +317,27 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
                     const SizedBox(height: SpacingTokens.md),
                     _buildCounter(
                       theme: theme,
-                      value: _mathGoal,
+                      value: _mathGroupGoal,
                       min: _mathMin,
                       max: _mathMax,
                       step: _mathStep,
-                      unit: '题',
+                      unit: '组',
                       color: theme.colorScheme.primary,
-                      onChanged: (v) => setState(() => _mathGoal = v),
+                      onChanged: (v) => setState(() => _mathGroupGoal = v),
+                    ),
+                    const SizedBox(height: SpacingTokens.sm),
+                    Text(
+                      '每天 $_mathGroupGoal 组，每组 $_batchSize 题，共 ${_mathGroupGoal * _batchSize} 题。',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: SpacingTokens.xs),
+                    Text(
+                      '完整做完一组才计数；完成一次有作答的挑战也计 1 组。',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),

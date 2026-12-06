@@ -92,6 +92,7 @@ void main() {
     addTearDown(container.dispose);
 
     expect(container.read(todayMathCountProvider), 14);
+    expect(container.read(todayMathPracticeGroupsProvider), 2);
   });
 
   test('普通口算达到 95% 后满足今日资格，之后失败不撤销', () async {
@@ -226,6 +227,7 @@ void main() {
 
     expect(container.read(todayMathCheckInAccuracyMetProvider), isFalse);
     expect(container.read(todayMathCountProvider), 23);
+    expect(container.read(todayMathPracticeGroupsProvider), 0);
   });
 
   test('昨日、明日和其他档案的达标记录不满足今日资格', () async {
@@ -284,5 +286,6 @@ void main() {
     addTearDown(container.dispose);
 
     expect(container.read(todayMathCheckInAccuracyMetProvider), isFalse);
+    expect(container.read(todayMathPracticeGroupsProvider), 0);
   });
 }

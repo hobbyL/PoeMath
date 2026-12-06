@@ -126,11 +126,14 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final container = ProviderContainer(
         overrides: [
-          staticDayKeyOverride(),
+          staticDayKeyOverride(
+            DateTime.now().toIso8601String().split('T').first,
+          ),
           dailyGoalTypesProvider.overrideWithValue({DailyGoalActivity.math}),
         ],
       );
       addTearDown(container.dispose);
+      expect(container.read(todayMathPracticeGroupsProvider), 0);
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
@@ -234,6 +237,7 @@ void main() {
       expect(record.difficulty, 'medium');
       expect(record.totalAnswered, 1);
       expect(record.correctCount, 0);
+      expect(container.read(todayMathPracticeGroupsProvider), 1);
       expect(find.textContaining('未达到口算打卡要求（至少 95%）'), findsOneWidget);
       expect(tester.takeException(), isNull);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);

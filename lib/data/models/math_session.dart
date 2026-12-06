@@ -85,6 +85,14 @@ class MathSession extends HiveObject {
 
   double get accuracy => totalProblems > 0 ? correctCount / totalProblems : 0.0;
 
+  /// 已结算的一组口算；逐题检查点、应用题及教材练习不计入每日口算组数。
+  bool get countsAsOralPracticeGroup =>
+      isComplete &&
+      finishedAt != null &&
+      totalProblems > 0 &&
+      problemType != 'llm_word_problem' &&
+      problemType != 'textbook';
+
   /// 解析每道题的详细记录。
   List<ProblemRecord> get problemRecords {
     if (problemsJson == null || problemsJson!.isEmpty) return [];

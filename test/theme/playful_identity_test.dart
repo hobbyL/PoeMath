@@ -50,7 +50,7 @@ void main() {
           (widget) => widget is AppTile && widget.title.startsWith(title),
         );
         final poem = tester.getRect(goal('诗词 0/1'));
-        final math = tester.getRect(goal('口算 0/10'));
+        final math = tester.getRect(goal('口算 0/1'));
         if (preset == AppSubject.candy && scale == 1) {
           expect(poem.top, math.top);
           expect(math.left, greaterThan(poem.right));
@@ -198,7 +198,7 @@ void main() {
       overrides: [
         staticDayKeyOverride(),
         todayPoemCountProvider.overrideWith((ref) => ref.watch(poems)),
-        todayMathCountProvider.overrideWith((ref) => ref.watch(math)),
+        todayMathPracticeGroupsProvider.overrideWith((ref) => ref.watch(math)),
         todayMathCheckInAccuracyMetProvider.overrideWith(
           (ref) => ref.watch(mathAccuracy),
         ),

@@ -89,6 +89,26 @@ final todayMathCountProvider = Provider<int>((ref) {
   return sessionRepo.todayProblems + challengeRepo.todayProblems;
 });
 
+/// 今日已完成的口算组数；一次有作答的挑战也计 1 组。
+/// 按结算记录计数，不用当前每组题数反推历史组数。
+final todayMathPracticeGroupsProvider = Provider<int>((ref) {
+  final bounds = localDayBounds(DateTime.parse(ref.watch(dayKeyProvider)));
+  final sessions = ref.watch(mathSessionRepositoryProvider).getAll();
+  final challenges = ref.watch(challengeRecordRepositoryProvider).getAll();
+  final sessionGroups = sessions.where((session) {
+    if (!session.countsAsOralPracticeGroup) return false;
+    final finishedAt = session.finishedAt!;
+    return !finishedAt.isBefore(bounds.start) &&
+        finishedAt.isBefore(bounds.end);
+  }).length;
+  final challengeGroups = challenges.where((record) {
+    return record.totalAnswered > 0 &&
+        !record.createdAt.isBefore(bounds.start) &&
+        record.createdAt.isBefore(bounds.end);
+  }).length;
+  return sessionGroups + challengeGroups;
+});
+
 final mathCheckInAccuracyPercentProvider = Provider<int>((ref) {
   return ref.watch(settingsRepositoryProvider).mathCheckInAccuracyPercent;
 });
@@ -101,11 +121,7 @@ final todayMathCheckInAccuracyMetProvider = Provider<bool>((ref) {
   final minimumAccuracyPercent = ref.watch(mathCheckInAccuracyPercentProvider);
   final sessionRepo = ref.watch(mathSessionRepositoryProvider);
   final hasQualifiedSession = sessionRepo.getAll().any((session) {
-    if (!session.isComplete ||
-        session.problemType == 'llm_word_problem' ||
-        session.problemType == 'textbook') {
-      return false;
-    }
+    if (!session.countsAsOralPracticeGroup) return false;
     final finishedAt = session.finishedAt;
     if (finishedAt == null ||
         finishedAt.isBefore(bounds.start) ||
@@ -191,10 +207,10 @@ final dailyPoemGoalProvider = Provider<int>((ref) {
   return settings.dailyPoemGoal;
 });
 
-/// 每日口算目标
-final dailyMathGoalProvider = Provider<int>((ref) {
+/// 每日完整口算练习组数目标
+final dailyMathGroupGoalProvider = Provider<int>((ref) {
   final settings = ref.watch(settingsRepositoryProvider);
-  return settings.dailyMathGoal;
+  return settings.dailyMathGroupGoal;
 });
 
 final dailyGoalTypesProvider = Provider<Set<DailyGoalActivity>>((ref) {

@@ -47,9 +47,9 @@ void main() {
         isCheckedInProvider.overrideWithValue(true),
         dailyGoalTypesProvider.overrideWith((ref) => ref.watch(goalTypes)),
         dailyPoemGoalProvider.overrideWithValue(2),
-        dailyMathGoalProvider.overrideWithValue(10),
+        dailyMathGroupGoalProvider.overrideWithValue(2),
         todayPoemCountProvider.overrideWithValue(0),
-        todayMathCountProvider.overrideWithValue(0),
+        todayMathPracticeGroupsProvider.overrideWithValue(0),
         practiceDraftsProvider.overrideWith(
           (ref) => Stream.value(ref.watch(draftState)),
         ),
@@ -186,7 +186,7 @@ void main() {
     }
 
     final readingTitle = '继续读《${book.title}》';
-    const goals = ['诗词 0/2 首', '口算 0/10 题'];
+    const goals = ['诗词 0/2 首', '口算 0/2 组'];
     const tasks = ['新学 · 静夜思', '复习 · 登鹳雀楼', '错题回练 · 口算错题'];
     for (final (width, columns, scale) in [
       (320.0, 1, 1.0),

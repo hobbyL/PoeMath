@@ -49,8 +49,9 @@ void invalidateAllHiveProviders(void Function(ProviderOrFamily) invalidate) {
   invalidate(todayPoemCountProvider);
   invalidate(todayLearningActivityCountsProvider);
   invalidate(todayMathCountProvider);
+  invalidate(todayMathPracticeGroupsProvider);
   invalidate(dailyPoemGoalProvider);
-  invalidate(dailyMathGoalProvider);
+  invalidate(dailyMathGroupGoalProvider);
   invalidate(unlockedAchievementsCountProvider);
 
   // ---- 口算模块 ----

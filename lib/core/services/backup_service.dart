@@ -54,6 +54,7 @@ import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/domain/poem_practice_details.dart';
 import 'package:poemath/domain/poem_review_history.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/domain/math_practice_goal.dart';
 import 'package:poemath/domain/completion_sound.dart';
 import 'package:poemath/domain/answer_feedback_sound.dart';
 import 'package:poemath/domain/pet/pet_collection_state.dart';
@@ -135,6 +136,7 @@ const Map<String, String> _settingsValueType = <String, String>{
   'tts_voice': 'string', // TTS 音色 JSON 字符串
   'daily_poem_goal': 'int', // 每日诗词背诵目标
   'daily_math_goal': 'int', // 每日口算做题目标
+  MathPracticeGoal.settingsKey: 'int', // 每日口算练习组数（新版）
   'daily_goal_types': 'string', // 每日目标参与类型
   'math_batch_size': 'int', // 每组题目数量
   'math_check_in_accuracy_percent': 'int', // 口算打卡正确率门槛
@@ -2155,6 +2157,20 @@ class BackupService {
       if (value == null) continue; // 类型不符：跳过
       if (!SettingsConstraints.accepts(entry.key, value)) continue;
       normalized[entry.key] = value;
+    }
+
+    // 旧题数目标按备份中的每组题数向上折算；部分备份缺少每组题数时，
+    // 使用恢复后会保留的本机值。显式但无效的新键仍只跳过，不覆盖本机。
+    final legacyMathGoal = normalized['daily_math_goal'];
+    if (!items.containsKey(MathPracticeGoal.settingsKey) &&
+        legacyMathGoal is int) {
+      normalized[MathPracticeGoal.settingsKey] =
+          MathPracticeGoal.fromLegacyQuestions(
+            questionGoal: legacyMathGoal,
+            batchSize:
+                normalized['math_batch_size'] as int? ??
+                SettingsRepository().mathBatchSize,
+          );
     }
 
     // 旧备份的共享偏好映射到未独立提供的两项；显式空值仍表示恢复默认。

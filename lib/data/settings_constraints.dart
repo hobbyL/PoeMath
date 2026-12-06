@@ -6,6 +6,7 @@ import 'package:poemath/domain/daily_goal_activity.dart';
 import 'package:poemath/data/models/profile_avatar.dart';
 import 'package:poemath/data/models/profile_nickname.dart';
 import 'package:poemath/domain/math_check_in_eligibility.dart';
+import 'package:poemath/domain/math_practice_goal.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 
 /// UI、备份导入与历史读取共用的普通设置范围。
@@ -22,6 +23,7 @@ class SettingsConstraints {
       ),
       'daily_poem_goal' => (1, 10),
       'daily_math_goal' => (1, 100),
+      MathPracticeGoal.settingsKey => (1, 100),
       'reminder_hour' => (0, 23),
       'reminder_minute' => (0, 59),
       _ => null,

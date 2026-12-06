@@ -58,6 +58,7 @@ Future<void> initializeCoreStorage() async {
 
   await MathMistakeKeyMigration.run();
   await PoemIdentityMigration.run();
+  await _settingsRepository().migrateDailyMathGroupGoal();
   try {
     await _settingsRepository().migratePictureStoryFeedbackSelection();
   } on Object {

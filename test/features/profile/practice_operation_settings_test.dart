@@ -17,6 +17,50 @@ void main() {
   setUp(setUpHiveForTesting);
   tearDown(tearDownHiveForTesting);
 
+  testWidgets('每日口算按组设置，联动显示题量并独立保存', (tester) async {
+    tester.view.physicalSize = const Size(440, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const app = ProviderScope(
+      child: MaterialApp(
+        home: PageAnimationScope(enabled: false, child: PracticeSettingsPage()),
+      ),
+    );
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '10 题'))
+          .selected,
+      isTrue,
+    );
+    final card = find.byKey(const ValueKey('daily-math-group-goal'));
+    await tester.scrollUntilVisible(card, 250);
+    await Scrollable.ensureVisible(tester.element(card), alignment: 0.5);
+    await tester.pumpAndSettle();
+    expect(find.text('每日口算组数'), findsOneWidget);
+    expect(find.text('每日口算做题'), findsNothing);
+    expect(find.text('每天 1 组，每组 10 题，共 10 题。'), findsOneWidget);
+    final plus = find.descendant(
+      of: card,
+      matching: find.widgetWithIcon(IconButton, Icons.add),
+    );
+    await tester.tap(plus);
+    await tester.pump();
+    expect(find.text('每天 2 组，每组 10 题，共 20 题。'), findsOneWidget);
+    final save = find.widgetWithText(FilledButton, '保存');
+    await tester.scrollUntilVisible(save, 250);
+    final onSave = tester.widget<FilledButton>(save).onPressed!;
+    await tester.runAsync(() async => (onSave as Future<void> Function())());
+    await tester.pump();
+    final settings = SettingsRepository();
+    expect(settings.dailyMathGroupGoal, 2);
+    expect(settings.mathBatchSize, 10);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   for (final option in [
     (ProblemMode.mixedArithmetic, '无括号混合运算'),
     (ProblemMode.bracketArithmetic, '带括号混合运算'),

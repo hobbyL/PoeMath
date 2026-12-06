@@ -47,9 +47,9 @@ void main() {
               DailyGoalActivity.math,
             }),
             dailyPoemGoalProvider.overrideWithValue(1),
-            dailyMathGoalProvider.overrideWithValue(10),
+            dailyMathGroupGoalProvider.overrideWithValue(2),
             todayPoemCountProvider.overrideWithValue(1),
-            todayMathCountProvider.overrideWithValue(20),
+            todayMathPracticeGroupsProvider.overrideWithValue(3),
             todayMathCheckInAccuracyMetProvider.overrideWithValue(true),
           ],
           child: MaterialApp.router(
@@ -63,7 +63,7 @@ void main() {
       );
       for (final (title, destination) in [
         ('诗词 1/1 首', '诗词学习入口'),
-        ('口算 20/10 题', '数学学习入口'),
+        ('口算 3/2 组', '数学学习入口'),
       ]) {
         router.go('/');
         await tester.pump();
@@ -92,7 +92,7 @@ void main() {
     });
   }
 
-  testWidgets('题量达标但普通练习和挑战都未达标时，打卡仍引导重练', (tester) async {
+  testWidgets('组数达标但普通练习和挑战都未达标时，打卡仍引导重练', (tester) async {
     tester.view.physicalSize = const Size(411, 914);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -111,8 +111,8 @@ void main() {
         overrides: [
           staticDayKeyOverride(),
           dailyGoalTypesProvider.overrideWithValue({DailyGoalActivity.math}),
-          dailyMathGoalProvider.overrideWithValue(10),
-          todayMathCountProvider.overrideWithValue(10),
+          dailyMathGroupGoalProvider.overrideWithValue(2),
+          todayMathPracticeGroupsProvider.overrideWithValue(2),
           todayMathCheckInAccuracyMetProvider.overrideWithValue(false),
           mathCheckInAccuracyPercentProvider.overrideWithValue(87),
         ],
@@ -122,7 +122,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
 
-    expect(find.text('口算 10/10 题'), findsOneWidget);
+    expect(find.text('口算 2/2 组'), findsOneWidget);
     expect(find.textContaining('普通口算或挑战需达到 87%'), findsOneWidget);
     await tester.ensureVisible(find.widgetWithText(FilledButton, '去练口算'));
     await tester.tap(find.widgetWithText(FilledButton, '去练口算'));
@@ -160,9 +160,9 @@ void main() {
           overrides: [
             staticDayKeyOverride(),
             dailyPoemGoalProvider.overrideWithValue(2),
-            dailyMathGoalProvider.overrideWithValue(10),
+            dailyMathGroupGoalProvider.overrideWithValue(2),
             todayPoemCountProvider.overrideWithValue(1),
-            todayMathCountProvider.overrideWithValue(5),
+            todayMathPracticeGroupsProvider.overrideWithValue(1),
             todayPlanProvider.overrideWith(
               (ref) async => const TodayPlan(
                 dateKey: '2026-11-04',
@@ -195,9 +195,9 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('今日练习清单 1/1'), findsOneWidget);
       expect(find.text('还差 1 首 · 去学诗词'), findsOneWidget);
-      expect(find.text('还差 5 题 · 去练口算'), findsOneWidget);
+      expect(find.text('还差 1 组 · 去练口算'), findsOneWidget);
       expect(find.text('今日学习目标 · 完成后可打卡'), findsOneWidget);
-      final target = find.text(poem ? '还差 1 首 · 去学诗词' : '还差 5 题 · 去练口算');
+      final target = find.text(poem ? '还差 1 首 · 去学诗词' : '还差 1 组 · 去练口算');
       if (poem) {
         await tester.tap(find.text('去学诗词'));
         await tester.pumpAndSettle();

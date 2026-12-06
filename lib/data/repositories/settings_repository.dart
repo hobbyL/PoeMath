@@ -34,6 +34,7 @@ import 'package:poemath/data/models/webdav_config.dart';
 import 'package:poemath/domain/math_entry_kind.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
 import 'package:poemath/domain/math_check_in_eligibility.dart';
+import 'package:poemath/domain/math_practice_goal.dart';
 import 'package:poemath/domain/completion_sound.dart';
 import 'package:poemath/domain/answer_feedback_sound.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
@@ -2233,11 +2234,40 @@ class SettingsRepository {
     await _putValidated(_keyDailyPoemGoal, count);
   }
 
-  /// 每日口算做题目标（默认 10 题）
+  /// 旧版每日题数目标，仅用于历史设置和备份兼容。
   int get dailyMathGoal => _boundedInt(_keyDailyMathGoal, 10);
 
   Future<void> setDailyMathGoal(int count) async {
     await _putValidated(_keyDailyMathGoal, count);
+  }
+
+  /// 每日完整口算练习组数，首次安装默认 1 组。
+  int get dailyMathGroupGoal {
+    final box = HiveBoxes.settings;
+    if (box.containsKey(MathPracticeGoal.settingsKey)) {
+      return _boundedInt(
+        MathPracticeGoal.settingsKey,
+        MathPracticeGoal.defaultGroups,
+      );
+    }
+    if (!box.containsKey(_keyDailyMathGoal)) {
+      return MathPracticeGoal.defaultGroups;
+    }
+    return MathPracticeGoal.fromLegacyQuestions(
+      questionGoal: dailyMathGoal,
+      batchSize: mathBatchSize,
+    );
+  }
+
+  Future<void> setDailyMathGroupGoal(int groups) async {
+    await _putValidated(MathPracticeGoal.settingsKey, groups);
+  }
+
+  /// 固定旧目标的折算结果，之后调整每组题数不再改变每日组数。
+  Future<void> migrateDailyMathGroupGoal() async {
+    if (!HiveBoxes.settings.containsKey(MathPracticeGoal.settingsKey)) {
+      await setDailyMathGroupGoal(dailyMathGroupGoal);
+    }
   }
 
   Set<DailyGoalActivity> get dailyGoalTypes {
@@ -2265,6 +2295,10 @@ class SettingsRepository {
   int get mathBatchSize => _boundedInt(_keyMathBatchSize, 10);
 
   Future<void> setMathBatchSize(int count) async {
+    if (!SettingsConstraints.accepts(_keyMathBatchSize, count)) {
+      throw ArgumentError.value(count, _keyMathBatchSize, '设置值超出允许范围');
+    }
+    await migrateDailyMathGroupGoal();
     await _putValidated(_keyMathBatchSize, count);
   }
 

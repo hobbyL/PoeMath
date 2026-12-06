@@ -10,6 +10,7 @@ import 'package:poemath/features/math/math_practice_page.dart';
 import 'package:poemath/features/math/math_practice_request.dart';
 import 'package:poemath/features/math/practice_clock.dart';
 import 'package:poemath/features/math/providers/math_providers.dart';
+import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/math/widgets/number_keypad.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 import 'package:poemath/math_engine/models/vertical_attempt.dart';
@@ -17,6 +18,7 @@ import 'package:poemath/core/services/sound_service.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 
 import '../../helpers/hive_test_helper.dart';
+import '../../helpers/day_key_override.dart';
 
 void _practiceTest(
   String description,
@@ -300,6 +302,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            staticDayKeyOverride('2026-10-16'),
             mathSessionRepositoryProvider.overrideWithValue(sessions),
             soundServiceProvider.overrideWithValue(sound),
           ],
@@ -312,6 +315,10 @@ void main() {
     expect(find.text('练习已恢复，进度或结算暂未保存，请重试'), findsOneWidget);
     expect(find.text('查看成绩'), findsOneWidget);
     expect(sound.completions, 0, reason: '保存失败不播放完成音');
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MathPracticePage)),
+    );
+    expect(container.read(todayMathPracticeGroupsProvider), 0);
     expect(HiveBoxes.userStats.get('default_stats')!.mathTotalProblems, 1);
     await tester.runAsync(() async {
       await tester.tap(find.text('查看成绩'));
@@ -325,6 +332,7 @@ void main() {
     }
     final saved = HiveBoxes.mathSessions.values.single;
     expect(sound.completions, 1, reason: '重试成功只播放一次完成音');
+    expect(container.read(todayMathPracticeGroupsProvider), 1);
     expect(saved.durationSeconds, 60);
     expect(saved.finishedAt, DateTime(2026, 10, 16, 10, 1));
     expect(HiveBoxes.learningActivities.length, 1);

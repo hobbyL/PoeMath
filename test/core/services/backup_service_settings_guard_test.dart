@@ -94,6 +94,7 @@ Map<String, dynamic> _fullWhitelistSettings() => <String, dynamic>{
   'tts_voice': '{"name":"Xiaoxiao","locale":"zh-CN"}',
   'daily_poem_goal': 5,
   'daily_math_goal': 30,
+  'daily_math_group_goal': 3,
   'daily_goal_types': 'poem,math',
   'math_batch_size': 20,
   'math_check_in_accuracy_percent': 87,
@@ -149,6 +150,61 @@ void main() {
   Future<String> backupWithSettings(Map<String, dynamic> settings) async {
     return jsonEncode(<String, dynamic>{'version': 1, 'settings': settings});
   }
+
+  test('每日口算组数与每组题数独立备份和恢复', () async {
+    final settings = SettingsRepository();
+    await settings.setDailyMathGroupGoal(2);
+    await settings.setMathBatchSize(10);
+    final exported = await backupService.exportToJson();
+    final data = jsonDecode(exported) as Map<String, dynamic>;
+    expect((data['settings'] as Map)['daily_math_group_goal'], 2);
+    await settings.setDailyMathGroupGoal(5);
+    await settings.setMathBatchSize(20);
+    await backupService.restoreFromJson(exported);
+    expect(settings.dailyMathGroupGoal, 2);
+    expect(settings.mathBatchSize, 10);
+  });
+
+  test('旧备份每日15题、每组10题向上折算为2组，新组数优先', () async {
+    final settings = SettingsRepository();
+    await settings.setMathBatchSize(20);
+    await backupService.restoreFromJson(
+      await backupWithSettings({'daily_math_goal': 15, 'math_batch_size': 10}),
+    );
+    expect(settings.dailyMathGroupGoal, 2);
+    await settings.setMathBatchSize(20);
+    expect(settings.dailyMathGroupGoal, 2);
+    await backupService.restoreFromJson(
+      await backupWithSettings({
+        'daily_math_goal': 15,
+        'math_batch_size': 10,
+        'daily_math_group_goal': 3,
+      }),
+    );
+    expect(settings.dailyMathGroupGoal, 3);
+  });
+
+  test('部分旧备份用本机每组题数折算，缺失和无效新组数不覆盖本机', () async {
+    final settings = SettingsRepository();
+    await settings.setMathBatchSize(10);
+    await backupService.restoreFromJson(
+      await backupWithSettings({'daily_math_goal': 15}),
+    );
+    expect(settings.dailyMathGroupGoal, 2);
+    await backupService.restoreFromJson(
+      await backupWithSettings({'theme_mode': 'dark'}),
+    );
+    expect(settings.dailyMathGroupGoal, 2);
+    for (final bad in <Object>[0, 101, '3', true]) {
+      await backupService.restoreFromJson(
+        await backupWithSettings({
+          'daily_math_group_goal': bad,
+          'daily_math_goal': 50,
+        }),
+      );
+      expect(settings.dailyMathGroupGoal, 2);
+    }
+  });
 
   test('六种新增口算题型与兼容次数可通过真实备份导出恢复', () async {
     final settings = SettingsRepository();
