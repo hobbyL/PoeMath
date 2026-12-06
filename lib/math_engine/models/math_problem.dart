@@ -23,6 +23,39 @@ enum ProblemMode {
 
   /// 带括号运算：(3 + 5) × 2 = ?
   withBrackets,
+
+  /// 无括号混合运算，必须同时含加减与乘除。
+  mixedArithmetic,
+
+  /// 先算括号内加减，再参与乘除的混合运算。
+  bracketArithmetic,
+
+  /// 表内乘除法，可挖空操作数或结果。
+  tableFill,
+
+  /// 两个表内乘除算式比大小。
+  tableCompare,
+
+  /// 乘除不等式中满足条件的最大正整数。
+  maxMissing,
+
+  /// 乘除不等式中满足条件的最小正整数。
+  minMissing,
+}
+
+extension ProblemModeProperties on ProblemMode {
+  bool get isComparison =>
+      this == ProblemMode.compare || this == ProblemMode.tableCompare;
+  bool get isExtremum =>
+      this == ProblemMode.maxMissing || this == ProblemMode.minMissing;
+  bool get isMixedArithmetic =>
+      this == ProblemMode.mixedArithmetic ||
+      this == ProblemMode.bracketArithmetic;
+  bool get isOralPractice =>
+      isMixedArithmetic ||
+      isExtremum ||
+      this == ProblemMode.tableFill ||
+      this == ProblemMode.tableCompare;
 }
 
 /// 运算符。
@@ -103,6 +136,13 @@ class MathProblem {
   /// 比较目标值（仅 compare 模式使用）。
   final NumberValue? compareTarget;
 
+  /// 算式比大小的右侧结构；旧比较题仍使用单值 compareTarget。
+  final List<NumberValue> rightOperands;
+  final List<Operator> rightOperators;
+
+  /// 两边合计的运算次数，用于设置、题组配额与草稿恢复。
+  int get operationCount => operators.length + rightOperators.length;
+
   /// 括号范围（包括转换后的比较、挖空和求值题）。
   /// 表示 [start, end) 的操作数索引区间。
   final (int, int)? bracketRange;
@@ -127,37 +167,42 @@ class MathProblem {
     this.remainder,
     this.compareRelation,
     this.compareTarget,
+    this.rightOperands = const [],
+    this.rightOperators = const [],
     this.bracketRange,
     this.displayText,
     this.skillId,
     this.semester,
   });
 
-  MathProblem withContext(
-          {required String skillId, required String semester,}) =>
-      MathProblem(
-        operands: operands,
-        operators: operators,
-        result: result,
-        mode: mode,
-        grade: grade,
-        difficulty: difficulty,
-        resultForm: resultForm,
-        missingIndex: missingIndex,
-        expressionResult: expressionResult,
-        remainder: remainder,
-        compareRelation: compareRelation,
-        compareTarget: compareTarget,
-        bracketRange: bracketRange,
-        displayText: displayText,
-        skillId: skillId,
-        semester: semester,
-      );
+  MathProblem withContext({
+    required String skillId,
+    required String semester,
+  }) => MathProblem(
+    operands: operands,
+    operators: operators,
+    result: result,
+    mode: mode,
+    grade: grade,
+    difficulty: difficulty,
+    resultForm: resultForm,
+    missingIndex: missingIndex,
+    expressionResult: expressionResult,
+    remainder: remainder,
+    compareRelation: compareRelation,
+    compareTarget: compareTarget,
+    rightOperands: rightOperands,
+    rightOperators: rightOperators,
+    bracketRange: bracketRange,
+    displayText: displayText,
+    skillId: skillId,
+    semester: semester,
+  );
 
   static Map<String, int> _encodeNumber(NumberValue n) => {
-        'n': n.asFraction.numerator,
-        'd': n.asFraction.denominator,
-      };
+    'n': n.asFraction.numerator,
+    'd': n.asFraction.denominator,
+  };
 
   static NumberValue _decodeNumber(Object? value) {
     final map = value as Map<String, dynamic>;
@@ -170,30 +215,38 @@ class MathProblem {
   }
 
   Map<String, dynamic> toJson() => {
-        'operands': operands.map(_encodeNumber).toList(),
-        'operators': operators.map((o) => o.name).toList(),
-        'result': _encodeNumber(result),
-        'mode': mode.name,
-        'grade': grade,
-        'difficulty': difficulty,
-        'resultForm': resultForm.name,
-        'missingIndex': missingIndex,
-        'expressionResult':
-            expressionResult == null ? null : _encodeNumber(expressionResult!),
-        'remainder': remainder,
-        'compareRelation': compareRelation?.name,
-        'compareTarget':
-            compareTarget == null ? null : _encodeNumber(compareTarget!),
-        'bracketRange':
-            bracketRange == null ? null : [bracketRange!.$1, bracketRange!.$2],
-        'displayText': displayText,
-        'skillId': skillId,
-        'semester': semester,
-      };
+    'operands': operands.map(_encodeNumber).toList(),
+    'operators': operators.map((o) => o.name).toList(),
+    'result': _encodeNumber(result),
+    'mode': mode.name,
+    'grade': grade,
+    'difficulty': difficulty,
+    'resultForm': resultForm.name,
+    'missingIndex': missingIndex,
+    'expressionResult': expressionResult == null
+        ? null
+        : _encodeNumber(expressionResult!),
+    'remainder': remainder,
+    'compareRelation': compareRelation?.name,
+    'compareTarget': compareTarget == null
+        ? null
+        : _encodeNumber(compareTarget!),
+    if (rightOperands.isNotEmpty)
+      'rightOperands': rightOperands.map(_encodeNumber).toList(),
+    if (rightOperators.isNotEmpty)
+      'rightOperators': rightOperators.map((o) => o.name).toList(),
+    'bracketRange': bracketRange == null
+        ? null
+        : [bracketRange!.$1, bracketRange!.$2],
+    'displayText': displayText,
+    'skillId': skillId,
+    'semester': semester,
+  };
 
   factory MathProblem.fromJson(Map<String, dynamic> json) {
-    final operands =
-        (json['operands'] as List<dynamic>).map(_decodeNumber).toList();
+    final operands = (json['operands'] as List<dynamic>)
+        .map(_decodeNumber)
+        .toList();
     final operators = (json['operators'] as List<dynamic>)
         .map((v) => Operator.values.byName(v as String))
         .toList();
@@ -201,9 +254,20 @@ class MathProblem {
     final bracket = json['bracketRange'] as List<dynamic>?;
     final missing = json['missingIndex'] as int?;
     final semester = json['semester'] as String?;
+    final mode = ProblemMode.values.byName(json['mode'] as String);
+    final rightOperands = (json['rightOperands'] as List<dynamic>? ?? const [])
+        .map(_decodeNumber)
+        .toList();
+    final rightOperators =
+        (json['rightOperators'] as List<dynamic>? ?? const [])
+            .map((v) => Operator.values.byName(v as String))
+            .toList();
     if (operands.length < 2 ||
         operands.length > 8 ||
         operators.length != operands.length - 1 ||
+        (mode == ProblemMode.tableCompare
+            ? rightOperands.length != 2 || rightOperators.length != 1
+            : rightOperands.isNotEmpty || rightOperators.isNotEmpty) ||
         grade < 1 ||
         grade > 6 ||
         (semester != null && semester != '上' && semester != '下') ||
@@ -217,11 +281,11 @@ class MathProblem {
                 (bracket[0] as int) >= (bracket[1] as int)))) {
       throw const FormatException('题目结构无效');
     }
-    return MathProblem(
+    final problem = MathProblem(
       operands: operands,
       operators: operators,
       result: _decodeNumber(json['result']),
-      mode: ProblemMode.values.byName(json['mode'] as String),
+      mode: mode,
       grade: grade,
       difficulty: json['difficulty'] as int? ?? 1,
       resultForm: ResultForm.values.byName(json['resultForm'] as String),
@@ -236,20 +300,53 @@ class MathProblem {
       compareTarget: json['compareTarget'] == null
           ? null
           : _decodeNumber(json['compareTarget']),
-      bracketRange:
-          bracket == null ? null : (bracket[0] as int, bracket[1] as int),
+      rightOperands: rightOperands,
+      rightOperators: rightOperators,
+      bracketRange: bracket == null
+          ? null
+          : (bracket[0] as int, bracket[1] as int),
       displayText: json['displayText'] as String?,
       skillId: json['skillId'] as String?,
       semester: semester,
     );
+    if (mode.isExtremum &&
+        (operands.length != 2 ||
+            missing == null ||
+            !problem.result.isInteger ||
+            problem.result.asInteger <= 0 ||
+            operands[missing] != problem.result ||
+            problem.compareTarget == null ||
+            !problem.compareTarget!.isInteger ||
+            problem.compareTarget!.asInteger <= 0 ||
+            problem.compareRelation == null ||
+            problem.compareRelation == CompareRelation.equal ||
+            problem.expressionResult != null ||
+            problem.bracketRange != null ||
+            operators.single != Operator.multiply &&
+                operators.single != Operator.divide ||
+            operands.any((n) => !n.isInteger || n.asInteger <= 0))) {
+      throw const FormatException('极值题结构无效');
+    }
+    if ((mode == ProblemMode.tableCompare || mode == ProblemMode.tableFill) &&
+        (operands.length != 2 ||
+            operators.single != Operator.multiply &&
+                operators.single != Operator.divide ||
+            mode == ProblemMode.tableCompare &&
+                (problem.compareTarget == null ||
+                    problem.compareRelation == null ||
+                    missing != null ||
+                    bracket != null))) {
+      throw const FormatException('表内乘除题结构无效');
+    }
+    return problem;
   }
 
   /// 根据实际待答值推导输入形态，模式转换后不能沿用原结果形态。
   static ResultForm formFor(NumberValue value) => value.isInteger
       ? ResultForm.integer
       : value.toString().contains('/')
-          ? ResultForm.fraction
-          : ResultForm.decimal;
+      ? ResultForm.fraction
+      : ResultForm.decimal;
 
   /// 生成题目文本。
   String get problemText {
@@ -268,12 +365,24 @@ class MathProblem {
         return '${_expressionText()} = ?';
       case ProblemMode.withBrackets:
         return '${_bracketExpressionText()} = ?';
+      case ProblemMode.mixedArithmetic:
+      case ProblemMode.bracketArithmetic:
+        return '${_expressionText()} = ?';
+      case ProblemMode.tableFill:
+        return missingIndex == null
+            ? '${_expressionText()} = (?)'
+            : _missingProblemText();
+      case ProblemMode.tableCompare:
+        return '${_expressionText()} ○ ${rightOperands[0]} ${rightOperators.single.symbol} ${rightOperands[1]}';
+      case ProblemMode.maxMissing:
+      case ProblemMode.minMissing:
+        return '${mode == ProblemMode.maxMissing ? '最大' : '最小'}填几：${_renderExpression(hideMissing: true)} ${compareRelation?.symbol} $compareTarget';
     }
   }
 
   /// 生成正确答案文本。
   String get answerText {
-    if (mode == ProblemMode.compare) {
+    if (mode.isComparison) {
       return compareRelation?.symbol ?? '=';
     }
     if (resultForm == ResultForm.withRemainder) {
@@ -302,7 +411,7 @@ class MathProblem {
       }
       if (i == bracketRange?.$1) buffer.write('(');
       if (hideMissing && i == missingIndex) {
-        buffer.write('?');
+        buffer.write(mode.isOralPractice ? '(?)' : '?');
       } else {
         buffer.write(operands[i].toString());
       }

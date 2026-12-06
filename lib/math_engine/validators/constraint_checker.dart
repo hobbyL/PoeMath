@@ -7,13 +7,18 @@ import '../models/math_problem.dart';
 import '../models/math_skill.dart';
 import '../models/number_value.dart';
 import 'expression_evaluator.dart';
+import 'integer_inequality.dart';
 
 /// 约束校验器。
 class ConstraintChecker {
   const ConstraintChecker._();
 
   /// 自选次数的整数口算：约束实际运算步骤，不能仅检查最终答案。
-  static String? checkIntegerSteps(EvaluationTrace? trace, GradeConfig config) {
+  static String? checkIntegerSteps(
+    EvaluationTrace? trace,
+    GradeConfig config, {
+    bool tableDivisionOnly = true,
+  }) {
     if (trace == null) return '表达式无法求值';
     for (final step in trace.steps) {
       if (!config.allowedOperators.contains(step.operator)) {
@@ -39,7 +44,8 @@ class ConstraintChecker {
       if (step.operator == Operator.divide &&
           (b == 0 ||
               a.abs() > config.maxDividend ||
-              (config.grade == 2 &&
+              (tableDivisionOnly &&
+                  config.grade == 2 &&
                   (b.abs() > config.maxMultiplier ||
                       value.abs() > config.maxMultiplier)))) {
         return '除法超出范围';
@@ -102,6 +108,11 @@ class ConstraintChecker {
       return '题目模式未被允许 (${problem.mode.name})';
     }
 
+    if (problem.mode.isOralPractice) return _checkOralPractice(problem, config);
+    if (problem.rightOperands.isNotEmpty || problem.rightOperators.isNotEmpty) {
+      return '当前题型不支持右侧算式';
+    }
+
     // 7. 所有模式共享表达式语义，转换后也不能绕过核验。
     if (problem.resultForm != ResultForm.withRemainder) {
       final evaluated = ExpressionEvaluator.evaluate(
@@ -158,6 +169,173 @@ class ConstraintChecker {
     }
 
     return null;
+  }
+
+  static String? _checkOralPractice(MathProblem p, GradeConfig config) {
+    if (p.displayText != null ||
+        p.remainder != null ||
+        p.resultForm != ResultForm.integer ||
+        !p.result.isInteger ||
+        p.result.isNegative ||
+        p.operands.length < 2 ||
+        p.operands.length > 4 ||
+        p.operators.length != p.operands.length - 1 ||
+        p.operands.any((n) => !n.isInteger || n.isNegative) ||
+        p.operators.any((op) => !config.allowedOperators.contains(op))) {
+      return '口算题结构或数值无效';
+    }
+    if (p.mode != ProblemMode.tableCompare &&
+        (p.rightOperands.isNotEmpty || p.rightOperators.isNotEmpty)) {
+      return '当前题型不支持右侧算式';
+    }
+    final trace = ExpressionEvaluator.evaluateWithSteps(
+      p.operands,
+      p.operators,
+      bracketRange: p.bracketRange,
+    );
+    if (trace == null) return '表达式无法求值';
+    if (p.mode.isExtremum) {
+      if (!trace.value.isInteger || trace.value.numerator <= 0) {
+        return '除法的商必须为正整数';
+      }
+      final index = p.missingIndex;
+      final target = p.compareTarget;
+      final relation = p.compareRelation;
+      if (p.operators.length != 1 ||
+          index == null ||
+          index < 0 ||
+          index > 1 ||
+          p.bracketRange != null ||
+          p.expressionResult != null ||
+          p.operands.any((n) => n.asInteger <= 0) ||
+          p.operands[index] != p.result ||
+          target == null ||
+          !target.isInteger ||
+          target.asInteger <= 0 ||
+          relation == null) {
+        return '极值填空结构无效';
+      }
+      final answer = IntegerInequality.extremum(
+        operator: p.operators.single,
+        missingIndex: index,
+        known: p.operands[1 - index].asInteger,
+        target: target.asInteger,
+        relation: relation,
+        maximum: p.mode == ProblemMode.maxMissing,
+      );
+      if (answer == null || answer != p.result.asInteger) {
+        return '不是满足不等式的正整数极值';
+      }
+      return null;
+    }
+    final stepError = checkIntegerSteps(
+      trace,
+      config,
+      tableDivisionOnly: !p.mode.isMixedArithmetic,
+    );
+    if (stepError != null) return stepError;
+    if (trace.steps.any((s) => s.value.numerator < 0)) return '中间结果为负数';
+    if (trace.steps.any(
+      (s) => s.operator == Operator.divide && s.value.numerator <= 0,
+    )) {
+      return '除法的商必须为正整数';
+    }
+    if (p.mode.isMixedArithmetic) {
+      final low = p.operators.any(
+        (op) => op == Operator.add || op == Operator.subtract,
+      );
+      final high = p.operators.any(
+        (op) => op == Operator.multiply || op == Operator.divide,
+      );
+      if (!low ||
+          !high ||
+          p.operationCount < 2 ||
+          p.operationCount > 3 ||
+          p.missingIndex != null ||
+          p.compareTarget != null ||
+          p.compareRelation != null ||
+          p.expressionResult != null ||
+          trace.value != p.result.asFraction) {
+        return '混合运算结构或答案无效';
+      }
+      final br = p.bracketRange;
+      if (p.mode == ProblemMode.mixedArithmetic) {
+        return br == null ? null : '无括号题包含括号';
+      }
+      if (br == null ||
+          !p.operators
+              .sublist(br.$1, br.$2 - 1)
+              .any((op) => op == Operator.add || op == Operator.subtract) ||
+          ![
+            ...p.operators.sublist(0, br.$1),
+            ...p.operators.sublist(br.$2 - 1),
+          ].any((op) => op == Operator.multiply || op == Operator.divide)) {
+        return '括号未体现先加减后乘除';
+      }
+      return null;
+    }
+    if (!_isTableFact(p.operands, p.operators) || p.bracketRange != null) {
+      return '不是表内乘除算式';
+    }
+    if (p.mode == ProblemMode.tableFill) {
+      if (p.compareTarget != null || p.compareRelation != null) {
+        return '填空题含比较结构';
+      }
+      final index = p.missingIndex;
+      if (index == null) {
+        return p.expressionResult == null && trace.value == p.result.asFraction
+            ? null
+            : '结果填空答案不一致';
+      }
+      if (index < 0 ||
+          index > 1 ||
+          p.operands[index] != p.result ||
+          p.expressionResult?.asFraction != trace.value) {
+        return '操作数填空答案不一致';
+      }
+      return null;
+    }
+    if (p.missingIndex != null ||
+        p.expressionResult != null ||
+        !_isTableFact(p.rightOperands, p.rightOperators) ||
+        p.rightOperands.any(
+          (n) =>
+              n.asDouble < config.minOperand || n.asDouble > config.maxOperand,
+        ) ||
+        p.rightOperators.any((op) => !config.allowedOperators.contains(op))) {
+      return '右侧表内算式无效';
+    }
+    final right = ExpressionEvaluator.evaluateWithSteps(
+      p.rightOperands,
+      p.rightOperators,
+    );
+    final rightError = checkIntegerSteps(right, config);
+    if (rightError != null) return rightError;
+    if (p.result.asFraction != trace.value ||
+        p.compareTarget?.asFraction != right!.value) {
+      return '比较值与两侧算式不一致';
+    }
+    final relation = p.result > p.compareTarget!
+        ? CompareRelation.greaterThan
+        : p.result < p.compareTarget!
+        ? CompareRelation.lessThan
+        : CompareRelation.equal;
+    return p.compareRelation == relation ? null : '比较关系与两侧算式不一致';
+  }
+
+  static bool _isTableFact(List<NumberValue> values, List<Operator> ops) {
+    if (values.length != 2 ||
+        ops.length != 1 ||
+        values.any((n) => !n.isInteger || n.asInteger <= 0)) {
+      return false;
+    }
+    final a = values[0].asInteger;
+    final b = values[1].asInteger;
+    return switch (ops.single) {
+      Operator.multiply => a <= 9 && b <= 9,
+      Operator.divide => b <= 9 && a % b == 0 && a ~/ b <= 9,
+      _ => false,
+    };
   }
 }
 

@@ -1,4 +1,5 @@
 import 'math_problem.dart';
+import 'practice_modes.dart';
 
 /// 一组口算的运算次数。null（由调用方表示）为沿用自动出题。
 /// 拷贝并冻结输入，避免开始练习后设置变化修改本轮请求。
@@ -35,8 +36,15 @@ class OperationCounts {
   String get label => '${values.join('、')} 次运算';
 
   static Set<int> supportedForMode(ProblemMode? mode) => switch (mode) {
-    ProblemMode.chain || ProblemMode.withBrackets => const {2, 3},
-    ProblemMode.vertical => const {1},
+    ProblemMode.chain ||
+    ProblemMode.withBrackets ||
+    ProblemMode.mixedArithmetic ||
+    ProblemMode.bracketArithmetic => const {2, 3},
+    ProblemMode.tableCompare => const {2},
+    ProblemMode.vertical ||
+    ProblemMode.tableFill ||
+    ProblemMode.maxMissing ||
+    ProblemMode.minMissing => const {1},
     _ => const {1, 2, 3},
   };
 
@@ -45,6 +53,22 @@ class OperationCounts {
     final supported = supportedForMode(mode);
     final kept = values.where(supported.contains).toList();
     return OperationCounts(kept.isEmpty ? [supported.first] : kept);
+  }
+
+  static Set<int> supportedForModes(PracticeModes? modes) => modes == null
+      ? supportedForMode(null)
+      : {for (final mode in modes.values) ...supportedForMode(mode)};
+
+  /// 保留可用次数，并确保每个所选题型都有适用次数，不能静默丢弃题型。
+  OperationCounts forModes(PracticeModes? modes) {
+    if (modes == null) return forMode(null);
+    final supported = supportedForModes(modes);
+    final kept = values.where(supported.contains).toSet();
+    for (final mode in modes.values) {
+      final allowed = supportedForMode(mode);
+      if (!kept.any(allowed.contains)) kept.add(allowed.first);
+    }
+    return OperationCounts(kept);
   }
 
   @override

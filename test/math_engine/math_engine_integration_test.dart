@@ -56,9 +56,7 @@ void main() {
           count: 100,
           random: Random(200),
         );
-        final divisions = problems.where(
-          (p) => p.operators.single == Operator.divide,
-        );
+        final divisions = problems.where((p) => p.skillId == 'division');
         expect(divisions, isNotEmpty);
         for (final p in problems) {
           expect(p.result.asDouble.abs(), lessThanOrEqualTo(100));
@@ -232,10 +230,7 @@ void main() {
 
     test('假分数与带分数答案均可判对（AC5）', () {
       final p = MathProblem(
-        operands: [
-          NumberValue.fromFraction(1, 2),
-          NumberValue.fromInt(1),
-        ],
+        operands: [NumberValue.fromFraction(1, 2), NumberValue.fromInt(1)],
         operators: [Operator.add],
         result: NumberValue.fromFraction(3, 2),
         mode: ProblemMode.findResult,
@@ -250,10 +245,7 @@ void main() {
 
     test('负带分数答案解析', () {
       final p = MathProblem(
-        operands: [
-          NumberValue.fromFraction(1, 2),
-          NumberValue.fromInt(-2),
-        ],
+        operands: [NumberValue.fromFraction(1, 2), NumberValue.fromInt(-2)],
         operators: [Operator.add],
         result: NumberValue.fromFraction(-3, 2),
         mode: ProblemMode.findResult,
@@ -321,8 +313,7 @@ void main() {
           p.resultForm == ResultForm.withRemainder &&
               p.mode != ProblemMode.findResult,
           isFalse,
-          reason:
-              '余数题被转成 ${p.mode.name}：${p.problemText} = ${p.answerText}',
+          reason: '余数题被转成 ${p.mode.name}：${p.problemText} = ${p.answerText}',
         );
         // 转换成功或回退的题都必须可判定正确
         expect(
@@ -345,8 +336,7 @@ void main() {
           p.resultForm == ResultForm.withRemainder &&
               p.mode != ProblemMode.findResult,
           isFalse,
-          reason:
-              '余数题被转成 ${p.mode.name}：${p.problemText} = ${p.answerText}',
+          reason: '余数题被转成 ${p.mode.name}：${p.problemText} = ${p.answerText}',
         );
       }
     });
@@ -379,7 +369,8 @@ void main() {
           semester: '上',
           random: Random(seed),
         );
-        final isFractionDiv = p.resultForm == ResultForm.fraction &&
+        final isFractionDiv =
+            p.resultForm == ResultForm.fraction &&
             p.operators.length == 1 &&
             p.operators.first == Operator.divide &&
             !p.operands[1].isInteger;

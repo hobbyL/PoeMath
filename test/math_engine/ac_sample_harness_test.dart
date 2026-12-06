@@ -32,14 +32,18 @@ void main() {
             }
           }
           final j = MathEngine.judge(p, p.answerText);
-          expect(j.isCorrect, isTrue, reason: '${p.problemText} ans=${p.answerText}');
+          expect(
+            j.isCorrect,
+            isTrue,
+            reason: '${p.problemText} ans=${p.answerText}',
+          );
         }
       }
     }
     expect(violations, 0, reason: 'constraint violations=$violations');
     // ignore: avoid_print
     print('modes seen: $modesSeen');
-  }, timeout: const Timeout(Duration(minutes: 2)),);
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('五年级上 操作数不超过 maxOperand', () {
     for (var i = 0; i < 200; i++) {
@@ -68,7 +72,9 @@ void main() {
         final p = MathEngine.generate(
           grade: config.grade,
           semester: config.semester,
-          random: Random(config.grade * 7777 + config.semester.codeUnitAt(0) * 31 + i),
+          random: Random(
+            config.grade * 7777 + config.semester.codeUnitAt(0) * 31 + i,
+          ),
         );
         // 有余数除法按验算
         if (p.resultForm == ResultForm.withRemainder) {
@@ -81,20 +87,55 @@ void main() {
           );
           continue;
         }
-        final expected = _refEvaluate(p.operands, p.operators,
-            bracketRange: p.bracketRange,);
+        final expected = _refEvaluate(
+          p.operands,
+          p.operators,
+          bracketRange: p.bracketRange,
+        );
+        if (p.mode.isExtremum) {
+          expect(expected, isNotNull);
+          expect(expected!.isInteger, isTrue);
+          expect(expected.asInteger, greaterThan(0));
+          expect(p.operands[p.missingIndex!], p.result);
+          expect(p.result.isInteger && p.result.asInteger > 0, isTrue);
+          expect(
+            p.compareRelation == CompareRelation.lessThan
+                ? expected.asDouble < p.compareTarget!.asDouble
+                : expected.asDouble > p.compareTarget!.asDouble,
+            isTrue,
+          );
+          continue;
+        }
+        if (p.mode == ProblemMode.tableCompare) {
+          final right = _refEvaluate(p.rightOperands, p.rightOperators);
+          expect(right, isNotNull);
+          expect(right, p.compareTarget!.asFraction);
+          expect(
+            p.compareRelation,
+            expected!.asDouble < right!.asDouble
+                ? CompareRelation.lessThan
+                : expected.asDouble > right.asDouble
+                ? CompareRelation.greaterThan
+                : CompareRelation.equal,
+          );
+        }
         // findMissing 题 result 是缺失项答案，显示语义对应 expressionResult
         final target = (p.expressionResult ?? p.result).asFraction;
-        expect(expected, isNotNull, reason: '${config.label}: ${p.problemText}');
+        expect(
+          expected,
+          isNotNull,
+          reason: '${config.label}: ${p.problemText}',
+        );
         expect(
           expected!.numerator * target.denominator,
           target.numerator * expected.denominator,
-          reason: '${config.label}: ${p.problemText} '
+          reason:
+              '${config.label}: ${p.problemText} '
               '显示语义=${expected.toString()} 判分=${p.answerText}',
         );
       }
     }
-  }, timeout: const Timeout(Duration(minutes: 2)),);
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }
 
 /// 测试内独立编写的参考求值器（Fraction 模型 + 从左到右扫描折叠），
@@ -115,8 +156,10 @@ Fraction? _refEvaluate(
         return a * b;
       case Operator.divide:
         if (b.numerator == 0) return null;
-        return Fraction(a.numerator * b.denominator,
-            a.denominator * b.numerator,);
+        return Fraction(
+          a.numerator * b.denominator,
+          a.denominator * b.numerator,
+        );
     }
   }
 
@@ -132,11 +175,7 @@ Fraction? _refEvaluate(
       if (r == null) return null;
       acc = r;
     }
-    final folded = [
-      ...vals.sublist(0, br.$1),
-      acc,
-      ...vals.sublist(br.$2),
-    ];
+    final folded = [...vals.sublist(0, br.$1), acc, ...vals.sublist(br.$2)];
     final restOps = [...ops.sublist(0, br.$1), ...ops.sublist(br.$2 - 1)];
     return _foldPriority(folded, restOps, apply);
   }

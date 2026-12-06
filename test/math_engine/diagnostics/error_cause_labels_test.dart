@@ -9,15 +9,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:poemath/math_engine/diagnostics/error_cause_labels.dart';
 import 'package:poemath/math_engine/diagnostics/mistake_rule.dart';
 import 'package:poemath/math_engine/models/vertical_attempt.dart';
+import 'package:poemath/math_engine/models/answer_judgement.dart';
 
 void main() {
   group('键集一致性（单一来源闭环）', () {
     test('kErrorCauseLabels 覆盖诊断器规则和过程判分全部错因', () {
       expect(
         kErrorCauseLabels.keys.toSet(),
-        equals(
-          {...MistakeDiagnoser.categoryNames, VerticalAttempt.errorCategory},
-        ),
+        equals({
+          ...MistakeDiagnoser.categoryNames,
+          ...MistakeDiagnosis.directCategories,
+          VerticalAttempt.errorCategory,
+        }),
       );
     });
 
@@ -50,6 +53,10 @@ void main() {
       expect(errorCauseLabel('remainder_mistake'), '余数错误');
       expect(errorCauseLabel('decimal_alignment'), '小数对位错误');
       expect(errorCauseLabel(VerticalAttempt.errorCategory), '竖式过程错误');
+      expect(errorCauseLabel(MistakeDiagnosis.compareCategory), '大小比较错误');
+      expect(errorCauseLabel('compare_error'), '大小比较错误');
+      expect(errorCauseLabel(MistakeDiagnosis.extremumCategory), '最大最小填空错误');
+      expect(errorCauseLabel(MistakeDiagnosis.tableFillCategory), '乘除填空错误');
     });
 
     test('未命中回退英文原键（与页面现状一致）', () {

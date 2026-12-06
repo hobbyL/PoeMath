@@ -13,12 +13,14 @@ import 'models/math_skill.dart';
 import 'models/vertical_attempt.dart';
 import 'models/number_value.dart';
 import 'models/operation_counts.dart';
+import 'models/practice_modes.dart';
 import 'generators/base_generator.dart';
 import 'generators/addition_subtraction_gen.dart';
 import 'generators/multiplication_table_gen.dart';
 import 'generators/remainder_division_gen.dart';
 import 'generators/multi_digit_mul_div_gen.dart';
 import 'generators/mixed_operation_gen.dart';
+import 'generators/oral_arithmetic_gen.dart';
 import 'generators/law_of_operation_gen.dart';
 import 'generators/decimal_gen.dart';
 import 'generators/fraction_gen.dart';
@@ -66,8 +68,10 @@ class MathEngine {
           ),
           // 加减生成器目前只生成单步；混合生成器原生为 chain。
           MathSkill.operationOrder =>
-            generator is MixedOperationGen &&
-                config.allowedModes.contains(ProblemMode.chain),
+            (generator is MixedOperationGen &&
+                    config.allowedModes.contains(ProblemMode.chain)) ||
+                (generator is OralArithmeticGen &&
+                    generator.mode.isMixedArithmetic),
           MathSkill.equation => config.allowedModes.contains(
             ProblemMode.findMissing,
           ),
@@ -147,7 +151,16 @@ class MathEngine {
       throw ArgumentError.value(skillId, 'skillId', '未知知识点');
     }
     final generators =
-        (operationCount != null && operationCount > 1
+        (mode != null && mode.isOralPractice
+                ? <BaseGenerator>[
+                    OralArithmeticGen(
+                      config,
+                      random: rng,
+                      mode: mode,
+                      operationCount: operationCount,
+                    ),
+                  ]
+                : operationCount != null && operationCount > 1
                 ? <BaseGenerator>[
                     MixedOperationGen(
                       config,
@@ -156,7 +169,11 @@ class MathEngine {
                       requestedMode: mode,
                     ),
                   ]
-                : _buildGenerators(config, random: rng))
+                : _buildGenerators(
+                    config,
+                    random: rng,
+                    includeOralPractice: mode == null && operationCount == null,
+                  ))
             .where(
               (g) =>
                   requestedSkill == null ||
@@ -183,7 +200,7 @@ class MathEngine {
       final converted = _applyMode(problem, mode, config, generator);
       if (converted == null) continue; // 模式不兼容，重试
       if (operationCount != null &&
-          converted.operators.length != operationCount) {
+          converted.operationCount != operationCount) {
         continue;
       }
       // 综合属于普通方案；竖式只能由用户明确选择后进入。
@@ -215,6 +232,7 @@ class MathEngine {
     if (best != null) return best;
 
     if (requestedSkill != null ||
+        (mode?.isOralPractice ?? false) ||
         verticalProcessOnly ||
         (operationCount != null && operationCount > 1)) {
       throw StateError('无法生成满足当前册次、模式和知识点的专项题，请调整选择');
@@ -257,6 +275,7 @@ class MathEngine {
 
     // 已经是目标模式
     if (problem.mode == mode) return problem;
+    if (problem.mode.isOralPractice) return null;
 
     // 专题题面和未知数是所学内容的一部分，不能转成普通求值后继续贴专题标签。
     if (problem.displayText != null || generator is SimpleEquationGen) {
@@ -299,6 +318,12 @@ class MathEngine {
         );
       case ProblemMode.chain:
       case ProblemMode.withBrackets:
+      case ProblemMode.mixedArithmetic:
+      case ProblemMode.bracketArithmetic:
+      case ProblemMode.tableFill:
+      case ProblemMode.tableCompare:
+      case ProblemMode.maxMissing:
+      case ProblemMode.minMissing:
         return null;
     }
   }
@@ -309,6 +334,7 @@ class MathEngine {
     required String semester,
     int count = 10,
     ProblemMode? mode,
+    PracticeModes? modes,
     DifficultyLevel? difficulty,
     Random? random,
     String? skillId,
@@ -318,7 +344,25 @@ class MathEngine {
   }) {
     if (count < 0) throw RangeError.value(count, 'count');
     final rng = random ?? Random();
-    if (operationCounts == null) {
+    if (modes != null &&
+        (mode != null ||
+            skillId != null ||
+            curriculum != null ||
+            verticalProcessOnly)) {
+      throw ArgumentError('多选题型仅适用于普通口算练习');
+    }
+    if (modes != null &&
+        !modes.values.every(
+          supportedModes(
+            grade: grade,
+            semester: semester,
+            difficulty: difficulty,
+            explicitOperationCounts: operationCounts != null,
+          ).contains,
+        )) {
+      throw ArgumentError('所选题型不适用于当前年级或难度');
+    }
+    if (operationCounts == null && modes == null) {
       return _generateBatch(
         grade: grade,
         semester: semester,
@@ -331,33 +375,52 @@ class MathEngine {
         curriculum: curriculum,
       );
     }
-    if (skillId != null ||
-        curriculum != null ||
-        verticalProcessOnly ||
-        mode == ProblemMode.vertical ||
-        operationCounts.values.any(
-          (n) => !OperationCounts.supportedForMode(mode).contains(n),
-        )) {
+    if (operationCounts != null &&
+        (skillId != null ||
+            curriculum != null ||
+            verticalProcessOnly ||
+            mode == ProblemMode.vertical ||
+            operationCounts !=
+                (modes == null
+                    ? operationCounts.forMode(mode)
+                    : operationCounts.forModes(modes)))) {
       throw ArgumentError('运算次数与当前练习范围不兼容');
     }
-    final counts = operationCounts.values.toList()..shuffle(rng);
+    final List<ProblemMode?> selectedModes = modes?.values.toList() ?? [mode];
+    if (modes != null) selectedModes.shuffle(rng);
     final problems = <MathProblem>[];
     final compareCounts = <CompareRelation, int>{};
-    for (var i = 0; i < counts.length; i++) {
+    final expressions = <String>{};
+    final questions = <String>{};
+    for (var i = 0; i < selectedModes.length; i++) {
+      final selectedMode = selectedModes[i];
       final quota =
-          count ~/ counts.length + (i < count % counts.length ? 1 : 0);
-      problems.addAll(
-        _generateBatch(
-          grade: grade,
-          semester: semester,
-          count: quota,
-          mode: mode,
-          difficulty: difficulty,
-          random: rng,
-          operationCount: counts[i],
-          compareCounts: compareCounts,
-        ),
-      );
+          count ~/ selectedModes.length +
+          (i < count % selectedModes.length ? 1 : 0);
+      final List<int?> counts = operationCounts == null
+          ? [null]
+          : (operationCounts.values
+                .where(OperationCounts.supportedForMode(selectedMode).contains)
+                .toList()
+              ..shuffle(rng));
+      for (var j = 0; j < counts.length; j++) {
+        final countQuota =
+            quota ~/ counts.length + (j < quota % counts.length ? 1 : 0);
+        problems.addAll(
+          _generateBatch(
+            grade: grade,
+            semester: semester,
+            count: countQuota,
+            mode: selectedMode,
+            difficulty: difficulty,
+            random: rng,
+            operationCount: counts[j],
+            compareCounts: compareCounts,
+            expressionKeys: expressions,
+            questionTexts: questions,
+          ),
+        );
+      }
     }
     return problems..shuffle(rng);
   }
@@ -374,6 +437,8 @@ class MathEngine {
     GradeConfig? curriculum,
     int? operationCount,
     Map<CompareRelation, int>? compareCounts,
+    Set<String>? expressionKeys,
+    Set<String>? questionTexts,
   }) {
     if (count < 0) throw RangeError.value(count, 'count');
     if (count == 0) return [];
@@ -385,6 +450,11 @@ class MathEngine {
           difficulty ?? DifficultyLevel.medium,
         );
     final converter = AdditionSubtractionGen(config, random: rng);
+    final tableConverter = OralArithmeticGen(
+      config,
+      random: rng,
+      mode: ProblemMode.tableCompare,
+    );
     final pool = <String, MathProblem>{};
     for (var i = 0; i < count * 3 + 12; i++) {
       final problem = generate(
@@ -404,13 +474,22 @@ class MathEngine {
     final skills = <String?, int>{};
     final modes = <ProblemMode, int>{};
     final relations = compareCounts ?? <CompareRelation, int>{};
-    var remaining = pool.values.toList();
+    final seenQuestions = questionTexts ?? <String>{};
+    final seenExpressions = expressionKeys ?? <String>{};
+    var remaining = pool.entries
+        .where((entry) => !seenExpressions.contains(entry.key))
+        .map((entry) => entry.value)
+        .toList();
     for (var i = 0; i < count; i++) {
       // 小范围题库耗尽后才允许重复；重试始终有界，不能扩大课程范围补题。
       if (remaining.isEmpty) remaining = pool.values.toList();
       var selected = 0;
       int load(MathProblem p) =>
-          (skills[p.skillId] ?? 0) * 4 + (modes[p.mode] ?? 0);
+          (skills[p.skillId] ?? 0) * 4 +
+          (modes[p.mode] ?? 0) +
+          (mode == ProblemMode.tableCompare
+              ? (relations[p.compareRelation] ?? 0) * 100
+              : 0);
       for (var j = 1; j < remaining.length; j++) {
         if (load(remaining[j]) < load(remaining[selected])) selected = j;
       }
@@ -418,37 +497,51 @@ class MathEngine {
       if (problem.mode == ProblemMode.compare) {
         // 算式去重和知识点选择完成后再平衡答案，避免候选池缺少某种关系。
         problem = converter.toCompare(problem, relationCounts: relations);
+      } else if (problem.mode == ProblemMode.tableCompare) {
+        problem = tableConverter.balanceComparison(
+          problem,
+          relations,
+          usedQuestions: seenQuestions,
+        );
       }
       result.add(problem);
+      seenQuestions.add(problem.problemText);
+      seenExpressions.add(_expressionKey(problem));
       skills[problem.skillId] = (skills[problem.skillId] ?? 0) + 1;
       modes[problem.mode] = (modes[problem.mode] ?? 0) + 1;
-      if (problem.compareRelation case final relation?) {
+      if (problem.mode.isComparison && problem.compareRelation != null) {
+        final relation = problem.compareRelation!;
         relations[relation] = (relations[relation] ?? 0) + 1;
       }
     }
     // 平衡后的答案不能按固定的三题循环展示。
-    if (result.any((p) => p.mode == ProblemMode.compare)) result.shuffle(rng);
+    if (result.any((p) => p.mode.isComparison)) result.shuffle(rng);
     return result;
   }
 
   // 挖空位置/比较目标不同仍属于同一道计算结构，不用换题型掩盖重复。
   static String _expressionKey(MathProblem p) =>
       '${p.displayText ?? p.operands.join(',')}|${p.operators.join(',')}|'
-      '${p.bracketRange}|${p.remainder}';
+      '${p.bracketRange}|${p.remainder}|${p.mode == ProblemMode.tableCompare
+          ? '${p.rightOperands}|${p.rightOperators}'
+          : p.mode.isExtremum
+          ? '${p.mode.name}|${p.compareTarget}|${p.missingIndex}'
+          : ''}';
 
   /// 判定用户答案。
   static AnswerJudgement judge(MathProblem problem, String userAnswer) {
     final steps = StepSolver.solve(problem);
 
     // 解析用户答案
-    if (problem.mode == ProblemMode.compare) {
-      final isCorrect = userAnswer.trim() == problem.answerText;
+    if (problem.mode.isComparison) {
+      final isCorrect =
+          _normalizeComparison(userAnswer.trim()) == problem.answerText;
       return AnswerJudgement(
         isCorrect: isCorrect,
         diagnosis: isCorrect
             ? null
             : const MistakeDiagnosis(
-                category: 'compare_error',
+                category: MistakeDiagnosis.compareCategory,
                 template: '比较大小时要先算出左边的值，再和右边比较。',
               ),
         correctSteps: steps,
@@ -478,6 +571,16 @@ class MathEngine {
       isCorrect: isCorrect,
       diagnosis: isCorrect || userValue == null
           ? null
+          : problem.mode.isExtremum
+          ? const MistakeDiagnosis(
+              category: MistakeDiagnosis.extremumCategory,
+              template: '空格与除法的商都必须是正整数；既要满足不等式和整除要求，也要检验能否继续增大或减小。',
+            )
+          : problem.mode == ProblemMode.tableFill
+          ? const MistakeDiagnosis(
+              category: MistakeDiagnosis.tableFillCategory,
+              template: '用乘除法的关系求出空格中的数，再代回原算式验算。',
+            )
           : MistakeDiagnoser.diagnose(problem, userValue),
       correctSteps: steps,
     );
@@ -506,6 +609,15 @@ class MathEngine {
         RemainderDivisionGen() => {MathSkill.remainderDivision},
         MultiDigitMulDivGen() => {MathSkill.multiplication, MathSkill.division},
         MixedOperationGen() => {MathSkill.operationOrder},
+        OralArithmeticGen(:final mode) => {
+          switch (mode) {
+            ProblemMode.tableFill => MathSkill.tableFill,
+            ProblemMode.tableCompare => MathSkill.tableCompare,
+            ProblemMode.maxMissing ||
+            ProblemMode.minMissing => MathSkill.integerInequality,
+            _ => MathSkill.operationOrder,
+          },
+        },
         LawOfOperationGen() => {MathSkill.operationLaw},
         DecimalGen() => {MathSkill.decimal},
         FractionGen() => {MathSkill.fraction},
@@ -540,8 +652,17 @@ class MathEngine {
   static List<BaseGenerator> _buildGenerators(
     GradeConfig config, {
     Random? random,
+    bool includeOralPractice = true,
   }) {
     final generators = <BaseGenerator>[];
+
+    if (includeOralPractice) {
+      for (final mode in config.allowedModes.where(
+        (mode) => mode.isOralPractice,
+      )) {
+        generators.add(OralArithmeticGen(config, random: random, mode: mode));
+      }
+    }
 
     // 加减法（所有年级都有）
     if (config.allowedOperators.contains(Operator.add) ||
@@ -676,9 +797,12 @@ class MathEngine {
   }
 
   /// 用于只有答案快照的历史错题，保持与正式练习的数值判分一致。
+  static String _normalizeComparison(String value) =>
+      value.replaceAll('＞', '>').replaceAll('＜', '<').replaceAll('＝', '=');
+
   static bool answersEquivalent(String actual, String expected) {
-    final a = actual.trim().replaceAll('−', '-');
-    final b = expected.trim().replaceAll('−', '-');
+    final a = _normalizeComparison(actual.trim().replaceAll('−', '-'));
+    final b = _normalizeComparison(expected.trim().replaceAll('−', '-'));
     if (const ['<', '=', '>'].contains(b) || b.contains('…')) return a == b;
     final value = parseAnswer(a);
     final correct = parseAnswer(b);

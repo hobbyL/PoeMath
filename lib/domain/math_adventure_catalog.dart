@@ -18,6 +18,8 @@ enum MathAdventureRegion {
       MathSkill.multiplication,
       MathSkill.division,
       MathSkill.remainderDivision,
+      MathSkill.tableFill,
+      MathSkill.tableCompare,
     ],
   ),
   mystery(
@@ -47,7 +49,7 @@ enum MathAdventureRegion {
     '沿溪流向上，让未知变得清晰',
     '云端羽',
     '从高地带回的轻羽，纪念你找到未知数的时刻。',
-    [MathSkill.equation, MathSkill.ratio],
+    [MathSkill.equation, MathSkill.ratio, MathSkill.integerInequality],
   );
 
   const MathAdventureRegion(

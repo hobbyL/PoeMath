@@ -132,7 +132,7 @@ void main() {
         random: Random(20261128),
       );
       final counts = {for (final r in CompareRelation.values) r: 0};
-      for (final p in problems.where((p) => p.mode == ProblemMode.compare)) {
+      for (final p in problems.where((p) => p.mode.isComparison)) {
         counts[p.compareRelation!] = counts[p.compareRelation!]! + 1;
       }
       expect(counts.values, everyElement(greaterThanOrEqualTo(1)));
@@ -283,13 +283,21 @@ void main() {
         random: Random(723),
       );
       final expressions = problems
-          .map((p) => '${p.operands}|${p.operators}')
+          .map(
+            (p) =>
+                '${p.operands}|${p.operators}|${p.rightOperands}|${p.rightOperators}|${p.mode.isExtremum ? '${p.mode}|${p.compareTarget}|${p.missingIndex}' : ''}',
+          )
           .toSet();
       expect(expressions, hasLength(20));
       if (level != DifficultyLevel.easy) {
         final operators = {
           for (final op in Operator.values)
-            op: problems.where((p) => p.operators.single == op).length,
+            op: problems
+                .where(
+                  (p) =>
+                      p.operators.contains(op) || p.rightOperators.contains(op),
+                )
+                .length,
         };
         expect(operators.values, everyElement(greaterThanOrEqualTo(2)));
       }

@@ -24,6 +24,7 @@ import 'package:poemath/features/math/math_explain/math_explain_prompts.dart';
 import 'package:poemath/math_engine/diagnostics/error_cause_labels.dart';
 import 'package:poemath/math_engine/diagnostics/mistake_rule.dart';
 import 'package:poemath/math_engine/models/vertical_attempt.dart';
+import 'package:poemath/math_engine/models/answer_judgement.dart';
 
 import '../../../helpers/hive_test_helper.dart';
 import '../../../helpers/parent_access_test_helper.dart';
@@ -67,10 +68,10 @@ String _sseData(String content) {
 /// 控制器已切流式（explainStream），mock 必须回 `text/event-stream` 而非
 /// chat JSON；经 MockClient.send 以单 chunk 字节流交付，LineSplitter 照常解析。
 http.Response _sseResponse(String content) => http.Response.bytes(
-      utf8.encode('${_sseData(content)}data: [DONE]\n\n'),
-      200,
-      headers: const {'content-type': 'text/event-stream; charset=utf-8'},
-    );
+  utf8.encode('${_sseData(content)}data: [DONE]\n\n'),
+  200,
+  headers: const {'content-type': 'text/event-stream; charset=utf-8'},
+);
 
 void main() {
   late _MemoryCredentialStore store;
@@ -166,13 +167,10 @@ void main() {
     final container = containerWith(
       MockClient.streaming((_, __) async {
         calls++;
-        return http.StreamedResponse(
-          () async* {
-            yield utf8.encode(_sseData('已经生成的解析'));
-            throw http.ClientException('断开');
-          }(),
-          200,
-        );
+        return http.StreamedResponse(() async* {
+          yield utf8.encode(_sseData('已经生成的解析'));
+          throw http.ClientException('断开');
+        }(), 200);
       }),
     );
     await container
@@ -231,10 +229,9 @@ void main() {
       ),
     );
 
-    await container.read(mathExplainProvider.notifier).generate(
-          problemText: '27 + 35 = ?',
-          correctAnswer: '62',
-        );
+    await container
+        .read(mathExplainProvider.notifier)
+        .generate(problemText: '27 + 35 = ?', correctAnswer: '62');
 
     final state = container.read(mathExplainProvider);
     expect(state.status, MathExplainStatus.ready);
@@ -290,7 +287,9 @@ void main() {
       }),
     );
 
-    await container.read(mathExplainProvider.notifier).generate(
+    await container
+        .read(mathExplainProvider.notifier)
+        .generate(
           problemText: '27 + 35 = ?',
           correctAnswer: '62',
           userAnswer: '52',
@@ -320,10 +319,9 @@ void main() {
       }),
     );
 
-    await container.read(mathExplainProvider.notifier).generate(
-          problemText: '27 + 35 = ?',
-          correctAnswer: '62',
-        );
+    await container
+        .read(mathExplainProvider.notifier)
+        .generate(problemText: '27 + 35 = ?', correctAnswer: '62');
 
     final body = jsonDecode(captured.body) as Map<String, dynamic>;
     final userPrompt =
@@ -342,7 +340,9 @@ void main() {
       }),
     );
 
-    await container.read(mathExplainProvider.notifier).generate(
+    await container
+        .read(mathExplainProvider.notifier)
+        .generate(
           problemText: '27 + 35 = ?',
           correctAnswer: '62',
           userAnswer: '52',
@@ -366,10 +366,9 @@ void main() {
       }),
     );
 
-    await container.read(mathExplainProvider.notifier).generate(
-          problemText: '1 + 1 = ?',
-          correctAnswer: '2',
-        );
+    await container
+        .read(mathExplainProvider.notifier)
+        .generate(problemText: '1 + 1 = ?', correctAnswer: '2');
 
     final state = container.read(mathExplainProvider);
     expect(state.status, MathExplainStatus.unconfigured);
@@ -383,10 +382,9 @@ void main() {
       MockClient((_) async => http.Response.bytes(const [], 503)),
     );
 
-    await container.read(mathExplainProvider.notifier).generate(
-          problemText: '1 + 1 = ?',
-          correctAnswer: '2',
-        );
+    await container
+        .read(mathExplainProvider.notifier)
+        .generate(problemText: '1 + 1 = ?', correctAnswer: '2');
 
     final state = container.read(mathExplainProvider);
     expect(state.status, MathExplainStatus.error);
@@ -425,9 +423,7 @@ void main() {
   test('reset（关弹层）后晚到结果不覆盖状态', () async {
     await seedProviders();
     final completer = Completer<http.Response>();
-    final container = containerWith(
-      MockClient((_) async => completer.future),
-    );
+    final container = containerWith(MockClient((_) async => completer.future));
     final notifier = container.read(mathExplainProvider.notifier);
 
     final pending = notifier.generate(
@@ -459,10 +455,9 @@ void main() {
       }),
     );
 
-    await container.read(mathExplainProvider.notifier).generate(
-          problemText: '1 + 1 = ?',
-          correctAnswer: '2',
-        );
+    await container
+        .read(mathExplainProvider.notifier)
+        .generate(problemText: '1 + 1 = ?', correctAnswer: '2');
 
     expect(container.read(mathExplainProvider).isReady, isTrue);
     expect(
@@ -487,18 +482,14 @@ void main() {
       }),
     );
 
-    await container.read(mathExplainProvider.notifier).generate(
-          problemText: '1 + 1 = ?',
-          correctAnswer: '2',
-        );
+    await container
+        .read(mathExplainProvider.notifier)
+        .generate(problemText: '1 + 1 = ?', correctAnswer: '2');
 
     final body = jsonDecode(captured.body) as Map<String, dynamic>;
     final messages = body['messages'] as List<dynamic>;
     expect((messages[0] as Map<String, dynamic>)['role'], 'system');
-    expect(
-      (messages[0] as Map<String, dynamic>)['content'],
-      '我的自定义口算解析风格',
-    );
+    expect((messages[0] as Map<String, dynamic>)['content'], '我的自定义口算解析风格');
     // user prompt 不受覆盖影响（隐私载荷最小化契约保持）。
     final userPrompt = messages[1]['content'] as String;
     expect(userPrompt, contains('题目：1 + 1 = ?'));
@@ -514,10 +505,9 @@ void main() {
       }),
     );
 
-    await container.read(mathExplainProvider.notifier).generate(
-          problemText: '1 + 1 = ?',
-          correctAnswer: '2',
-        );
+    await container
+        .read(mathExplainProvider.notifier)
+        .generate(problemText: '1 + 1 = ?', correctAnswer: '2');
 
     final body = jsonDecode(captured.body) as Map<String, dynamic>;
     final messages = body['messages'] as List<dynamic>;
@@ -531,10 +521,7 @@ void main() {
     // 单一来源表：键集与诊断器规则 name 的一致性由
     // test/math_engine/diagnostics/error_cause_labels_test.dart 守卫，
     // 这里确认控制器消费的正是该表。
-    expect(
-      kErrorCauseLabels.keys,
-      containsAll(MistakeDiagnoser.categoryNames),
-    );
+    expect(kErrorCauseLabels.keys, containsAll(MistakeDiagnoser.categoryNames));
 
     // 键集 == 规则名 ∪ 过程判分错因。不能只比长度：标签表的权威定义
     // （error_cause_labels.dart 第 10 行）除了 6 条规则的 name，还包含
@@ -543,9 +530,11 @@ void main() {
     // 漏掉了过程判分错因，与权威守卫测试的定义冲突。
     expect(
       kErrorCauseLabels.keys.toSet(),
-      equals(
-        {...MistakeDiagnoser.categoryNames, VerticalAttempt.errorCategory},
-      ),
+      equals({
+        ...MistakeDiagnoser.categoryNames,
+        ...MistakeDiagnosis.directCategories,
+        VerticalAttempt.errorCategory,
+      }),
     );
   });
 

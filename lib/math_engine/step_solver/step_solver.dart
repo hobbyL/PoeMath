@@ -6,6 +6,7 @@ import '../models/answer_judgement.dart';
 import '../models/math_problem.dart';
 import '../models/number_value.dart';
 import '../validators/expression_evaluator.dart';
+import '../validators/integer_inequality.dart';
 
 /// 分步解答生成器。
 class StepSolver {
@@ -13,10 +14,104 @@ class StepSolver {
 
   /// 为给定题目生成分步解答。
   static List<SolutionStep> solve(MathProblem problem) {
+    if (problem.mode.isExtremum) return _solveExtremum(problem);
+    if (problem.mode == ProblemMode.tableCompare) {
+      return _solveTableCompare(problem);
+    }
+    if (problem.mode == ProblemMode.tableFill) {
+      return [
+        ..._solveSingleOp(problem),
+        SolutionStep(
+          description: '把 ${problem.answerText} 填入空格，代回算式验算。',
+          expression: problem.problemText.replaceFirst('?', problem.answerText),
+          resultHint: problem.answerText,
+        ),
+      ];
+    }
     if (problem.operators.length == 1) {
       return _solveSingleOp(problem);
     }
     return _solveMultiOp(problem);
+  }
+
+  static List<SolutionStep> _solveTableCompare(MathProblem p) {
+    final left =
+        '${p.operands[0]} ${p.operators.single.symbol} ${p.operands[1]}';
+    final right =
+        '${p.rightOperands[0]} ${p.rightOperators.single.symbol} ${p.rightOperands[1]}';
+    return [
+      SolutionStep(description: '先算左边', expression: '$left = ${p.result}'),
+      SolutionStep(
+        description: '再算右边',
+        expression: '$right = ${p.compareTarget}',
+      ),
+      SolutionStep(
+        description: '比较两边的结果',
+        expression: '${p.result} ${p.answerText} ${p.compareTarget}',
+        resultHint: p.answerText,
+      ),
+    ];
+  }
+
+  static List<SolutionStep> _solveExtremum(MathProblem p) {
+    final index = p.missingIndex!;
+    final known = p.operands[1 - index].asFraction;
+    final target = p.compareTarget!.asFraction;
+    final decreasing = p.operators.single == Operator.divide && index == 1;
+    final threshold = p.operators.single == Operator.multiply
+        ? target / known
+        : decreasing
+        ? known / target
+        : target * known;
+    final less = (p.compareRelation == CompareRelation.lessThan) != decreasing;
+    final sign = less ? '<' : '>';
+    final maximum = p.mode == ProblemMode.maxMissing;
+    final neighbor = IntegerInequality.adjacent(
+      operator: p.operators.single,
+      missingIndex: index,
+      known: known.asInteger,
+      answer: p.result.asInteger,
+      larger: maximum,
+    );
+    String format(Fraction f) =>
+        f.isInteger ? '${f.asInteger}' : f.toImproperString();
+    String expression(int n) {
+      final values = List<NumberValue>.of(p.operands)
+        ..[index] = NumberValue.fromInt(n);
+      final value = ExpressionEvaluator.evaluate(values, p.operators)!;
+      return '${values[0]} ${p.operators.single.symbol} ${values[1]} = ${format(value)}';
+    }
+
+    return [
+      const SolutionStep(
+        description: '空格填正整数；除法必须整除，商也必须是正整数。',
+        expression: '空格与商都取正整数',
+      ),
+      SolutionStep(
+        description: decreasing
+            ? '未知数作除数，用乘除法的关系确定范围，比较方向反转。'
+            : '用乘除法的关系确定空格的取值范围。',
+        expression: '空格 $sign ${format(threshold)}',
+      ),
+      SolutionStep(
+        description: '代入 ${p.answerText}，满足原不等式。',
+        expression: expression(p.result.asInteger),
+      ),
+      if (neighbor != null)
+        SolutionStep(
+          description:
+              '检验${maximum ? '下一个更大' : '上一个更小'}的${p.operators.single == Operator.divide ? '可整除的' : ''}正整数 $neighbor，已经不满足不等式；所以${maximum ? '最大' : '最小'}填 ${p.answerText}。',
+          expression: expression(neighbor),
+          resultHint: p.answerText,
+        )
+      else
+        SolutionStep(
+          description:
+              '满足${p.operators.single == Operator.divide ? '整除与正整数商' : '正整数'}要求的数中，已没有${maximum ? '更大' : '更小'}的可选值，所以${maximum ? '最大' : '最小'}填 ${p.answerText}。',
+          expression: '${maximum ? '最大' : '最小'}填 ${p.answerText}',
+          resultHint: p.answerText,
+        ),
+    ];
   }
 
   static List<SolutionStep> _solveSingleOp(MathProblem problem) {
@@ -174,18 +269,10 @@ class StepSolver {
     );
 
     if (isBracket) {
-      steps.add(
-        const SolutionStep(
-          description: '先算括号里的',
-          expression: '先算括号',
-        ),
-      );
+      steps.add(const SolutionStep(description: '先算括号里的', expression: '先算括号'));
     } else if (hasHighPriority && hasLowPriority) {
       steps.add(
-        const SolutionStep(
-          description: '先算乘除，后算加减',
-          expression: '先乘除后加减',
-        ),
+        const SolutionStep(description: '先算乘除，后算加减', expression: '先乘除后加减'),
       );
     }
 

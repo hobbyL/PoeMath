@@ -4,6 +4,15 @@
 
 /// 错因诊断。
 class MistakeDiagnosis {
+  static const compareCategory = 'comparison';
+  static const extremumCategory = 'integer_inequality';
+  static const tableFillCategory = 'table_fill';
+  static const directCategories = {
+    compareCategory,
+    extremumCategory,
+    tableFillCategory,
+  };
+
   /// 错因类别标识。
   final String category;
 

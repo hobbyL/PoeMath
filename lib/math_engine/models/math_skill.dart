@@ -17,7 +17,10 @@ enum MathSkill {
   percentage('percentage', '百分数'),
   equation('equation', '简易方程'),
   ratio('ratio', '比与比例'),
-  negative('negative', '正负数');
+  negative('negative', '正负数'),
+  tableFill('table_fill', '表内乘除法填空'),
+  tableCompare('table_compare', '表内乘除算式比大小'),
+  integerInequality('integer_inequality', '乘除法最大最小填空');
 
   const MathSkill(this.id, this.label);
   final String id;

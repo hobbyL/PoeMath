@@ -358,9 +358,7 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
     final operationCounts = _request!.operationCounts;
     if (operationCounts != null &&
         (problems.length != _request!.count ||
-            problems.any(
-              (p) => !operationCounts.contains(p.operators.length),
-            ))) {
+            problems.any((p) => !operationCounts.contains(p.operationCount)))) {
       throw const FormatException('草稿题目与运算次数不一致');
     }
     if (widget.adventureNode != null &&
@@ -1323,7 +1321,7 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
           final questionText = filledAnswer == null
               ? problem.problemText
               : problem.problemText.replaceFirst(
-                  problem.mode == ProblemMode.compare ? '○' : '?',
+                  problem.mode.isComparison ? '○' : '?',
                   filledAnswer,
                 );
           final questionContent = KeyedSubtree(
@@ -1416,7 +1414,7 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   question,
-                  if (_judgement == null && problem.mode != ProblemMode.compare)
+                  if (_judgement == null && !problem.mode.isComparison)
                     _buildAnswerInput(context),
                 ],
               ),
@@ -1699,7 +1697,7 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
 
     // 比大小模式：显示 > < = 三个按钮
     final problem = ref.watch(currentProblemProvider);
-    if (problem?.mode == ProblemMode.compare) {
+    if (problem?.mode.isComparison ?? false) {
       return SafeArea(
         top: false,
         minimum: const EdgeInsets.symmetric(

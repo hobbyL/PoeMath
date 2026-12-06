@@ -24,6 +24,16 @@ class GradePresets {
     ProblemMode.chain,
   };
 
+  // 定向口算仅在已开放四则运算的册次启用；简单难度仍沿用仅求值。
+  static const _oralModes = {
+    ProblemMode.mixedArithmetic,
+    ProblemMode.bracketArithmetic,
+    ProblemMode.tableFill,
+    ProblemMode.tableCompare,
+    ProblemMode.maxMissing,
+    ProblemMode.minMissing,
+  };
+
   /// 一年级上：10 以内加减法，无进退位。
   static const grade1a = GradeConfig(
     grade: 1,
@@ -63,7 +73,7 @@ class GradePresets {
       Operator.multiply,
       Operator.divide,
     },
-    allowedModes: _extendedModes,
+    allowedModes: {..._extendedModes, ..._oralModes},
     minOperand: 0,
     maxOperand: 100,
     maxResult: 100,
@@ -84,7 +94,7 @@ class GradePresets {
       Operator.multiply,
       Operator.divide,
     },
-    allowedModes: _extendedModes,
+    allowedModes: {..._extendedModes, ..._oralModes},
     minOperand: 0,
     maxOperand: 10000,
     maxResult: 10000,
@@ -106,7 +116,7 @@ class GradePresets {
       Operator.multiply,
       Operator.divide,
     },
-    allowedModes: _fullModes,
+    allowedModes: {..._fullModes, ..._oralModes},
     minOperand: 0,
     maxOperand: 10000,
     maxResult: 10000,
@@ -128,7 +138,7 @@ class GradePresets {
       Operator.multiply,
       Operator.divide,
     },
-    allowedModes: {..._fullModes, ProblemMode.withBrackets},
+    allowedModes: {..._fullModes, ProblemMode.withBrackets, ..._oralModes},
     minOperand: 0,
     maxOperand: 10000,
     maxResult: 100000,
@@ -151,7 +161,7 @@ class GradePresets {
       Operator.multiply,
       Operator.divide,
     },
-    allowedModes: {..._fullModes, ProblemMode.withBrackets},
+    allowedModes: {..._fullModes, ProblemMode.withBrackets, ..._oralModes},
     minOperand: 0,
     maxOperand: 1000000,
     maxResult: 1000000,
@@ -192,7 +202,7 @@ class GradePresets {
     },
     // Mixed 生成器在本学期注册（grade >= 3 且 operators >= 3），
     // chain 模式必须列入白名单，否则生成的 chain 题会被校验拒绝。
-    allowedModes: {..._extendedModes, ProblemMode.chain},
+    allowedModes: {..._extendedModes, ProblemMode.chain, ..._oralModes},
     minOperand: 0,
     maxOperand: 1000,
     maxResult: 100000,
@@ -233,7 +243,7 @@ class GradePresets {
     },
     // chain 补充原因见 grade5a；maxMultiplier/maxDividend 缺省时默认 9/81，
     // 会导致多位数乘法恒为 10 × n、除法大量退化为 x ÷ x = 1。
-    allowedModes: {..._extendedModes, ProblemMode.chain},
+    allowedModes: {..._extendedModes, ProblemMode.chain, ..._oralModes},
     minOperand: 0,
     maxOperand: 100,
     maxResult: 10000,
@@ -258,7 +268,7 @@ class GradePresets {
       Operator.multiply,
       Operator.divide,
     },
-    allowedModes: {..._extendedModes, ProblemMode.chain},
+    allowedModes: {..._extendedModes, ProblemMode.chain, ..._oralModes},
     minOperand: -100,
     maxOperand: 100,
     maxResult: 10000,
@@ -275,18 +285,22 @@ class GradePresets {
 
   /// 所有 12 学期预设（有序列表）。
   static const List<GradeConfig> all = [
-    grade1a, grade1b,
-    grade2a, grade2b,
-    grade3a, grade3b,
-    grade4a, grade4b,
-    grade5a, grade5b,
-    grade6a, grade6b,
+    grade1a,
+    grade1b,
+    grade2a,
+    grade2b,
+    grade3a,
+    grade3b,
+    grade4a,
+    grade4b,
+    grade5a,
+    grade5b,
+    grade6a,
+    grade6b,
   ];
 
   /// 按年级和学期查找配置。
   static GradeConfig get(int grade, String semester) {
-    return all.firstWhere(
-      (c) => c.grade == grade && c.semester == semester,
-    );
+    return all.firstWhere((c) => c.grade == grade && c.semester == semester);
   }
 }

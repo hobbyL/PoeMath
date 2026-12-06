@@ -70,7 +70,14 @@ void _verify(MathProblem p, GradeConfig config) {
     bracketRange: p.bracketRange,
   )!;
   expect(trace.steps, hasLength(p.operators.length));
-  expect(ConstraintChecker.checkIntegerSteps(trace, config), isNull);
+  expect(
+    ConstraintChecker.checkIntegerSteps(
+      trace,
+      config,
+      tableDivisionOnly: !p.mode.isMixedArithmetic,
+    ),
+    isNull,
+  );
   for (final step in trace.steps) {
     expect(step.value.isInteger, isTrue);
     expect(step.value.asInteger.abs(), lessThanOrEqualTo(config.maxResult));
@@ -153,12 +160,17 @@ void main() {
       });
 
       test('${base.label}/${level.name} 显式题型与两三步一致', () {
-        for (final mode in MathEngine.supportedModes(
-          grade: base.grade,
-          semester: base.semester,
-          difficulty: level,
-          explicitOperationCounts: true,
-        ).where((m) => m != ProblemMode.vertical)) {
+        for (final mode
+            in MathEngine.supportedModes(
+              grade: base.grade,
+              semester: base.semester,
+              difficulty: level,
+              explicitOperationCounts: true,
+            ).where(
+              (m) =>
+                  m != ProblemMode.vertical &&
+                  OperationCounts.supportedForMode(m).containsAll({2, 3}),
+            )) {
           final problems = MathEngine.generateBatch(
             grade: base.grade,
             semester: base.semester,

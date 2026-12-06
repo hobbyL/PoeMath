@@ -76,8 +76,12 @@ bool _auditSemester(GradeConfig config) {
     //     有余数除法按「除数×商+余数=被除数」验算）
     final allIntOperands = p.operands.every((o) => o.isInteger);
     final intermediates = <_Rat>[];
-    final expected = _refEvaluate(p.operands, p.operators,
-        bracketRange: p.bracketRange, intermediates: intermediates);
+    final expected = _refEvaluate(
+      p.operands,
+      p.operators,
+      bracketRange: p.bracketRange,
+      intermediates: intermediates,
+    );
     if (p.resultForm == ResultForm.withRemainder) {
       final dividend = p.operands[0].asInteger;
       final divisor = p.operands[1].asInteger;
@@ -88,26 +92,85 @@ bool _auditSemester(GradeConfig config) {
           remainder >= divisor) {
         consistencyErrors++;
         if (samples.length < 8) {
-          samples.add('[余数] ${p.problemText} 验算失败 '
-              '($divisor×$quotient+$remainder ≠ $dividend)');
+          samples.add(
+            '[余数] ${p.problemText} 验算失败 '
+            '($divisor×$quotient+$remainder ≠ $dividend)',
+          );
         }
+      }
+    } else if (p.mode.isExtremum) {
+      final target = p.compareTarget!.asInteger;
+      final index = p.missingIndex!;
+      final known = p.operands[1 - index].asInteger;
+      final solutions = <int>[];
+      // 乘法与被除数填空的有限边界；未知除数的正整数域不超过被除数。
+      final upper = max(known, known * (target + 1));
+      for (var value = 1; value <= upper; value++) {
+        final numbers = List<NumberValue>.of(p.operands)
+          ..[index] = NumberValue.fromInt(value);
+        final candidate = _refEvaluate(
+          numbers,
+          p.operators,
+          intermediates: <_Rat>[],
+        );
+        if (candidate == null ||
+            candidate.denominator != 1 ||
+            candidate.numerator <= 0)
+          continue;
+        if (p.compareRelation == CompareRelation.lessThan
+            ? candidate.numerator < target
+            : candidate.numerator > target)
+          solutions.add(value);
+      }
+      if (solutions.isEmpty ||
+          p.result.asInteger !=
+              (p.mode == ProblemMode.maxMissing
+                  ? solutions.last
+                  : solutions.first)) {
+        consistencyErrors++;
+        if (samples.length < 8) samples.add('[极值] ${p.problemText} 正整数整除极值错误');
       }
     } else {
       final expectedTarget = (p.expressionResult ?? p.result).asFraction;
       if (expected == null || !expected.equalsFraction(expectedTarget)) {
         consistencyErrors++;
         if (samples.length < 8) {
-          samples.add('[一致] ${p.problemText} 参考求值='
-              '${expected?.toString() ?? 'null'} 引擎判分=${p.answerText}');
+          samples.add(
+            '[一致] ${p.problemText} 参考求值='
+            '${expected?.toString() ?? 'null'} 引擎判分=${p.answerText}',
+          );
+        }
+      }
+      if (p.mode == ProblemMode.tableCompare) {
+        final right = _refEvaluate(
+          p.rightOperands,
+          p.rightOperators,
+          intermediates: <_Rat>[],
+        );
+        final relation = expected == null || right == null
+            ? null
+            : expected.numerator * right.denominator <
+                  right.numerator * expected.denominator
+            ? CompareRelation.lessThan
+            : expected.numerator * right.denominator >
+                  right.numerator * expected.denominator
+            ? CompareRelation.greaterThan
+            : CompareRelation.equal;
+        if (right == null ||
+            !right.equalsFraction(p.compareTarget!.asFraction) ||
+            relation != p.compareRelation) {
+          consistencyErrors++;
+          if (samples.length < 8)
+            samples.add('[双算式] ${p.problemText} 右侧或比较关系错误');
         }
       }
     }
 
     // 2. withBrackets 除法整除（整数操作数题的中间值全整数）
-    if (p.mode == ProblemMode.withBrackets) {
+    if (p.mode == ProblemMode.withBrackets ||
+        p.mode == ProblemMode.bracketArithmetic) {
       bracketCount++;
-      if (allIntOperands &&
-          !intermediates.every((r) => r.denominator == 1)) {
+      if (allIntOperands && !intermediates.every((r) => r.denominator == 1)) {
         bracketDivErrors++;
         if (samples.length < 8) {
           samples.add('[括号整除] ${p.problemText} 中间值含分数');
@@ -116,14 +179,13 @@ bool _auditSemester(GradeConfig config) {
     }
 
     // 3. 6a/6b 分布
-    if (config.grade == 6) {
+    if (config.grade == 6 && !p.mode.isOralPractice) {
       if (p.operators.length == 1 && p.operators[0] == Operator.multiply) {
         if (allIntOperands) {
           mulTotal++;
           multiplicands.add(p.operands[0].asInteger);
         }
-      } else if (p.operators.length == 1 &&
-          p.operators[0] == Operator.divide) {
+      } else if (p.operators.length == 1 && p.operators[0] == Operator.divide) {
         divTotal++;
         if (p.result.asInteger == 1) quotientOne++;
       }
@@ -147,14 +209,18 @@ bool _auditSemester(GradeConfig config) {
 
   // 输出统计
   final buf = StringBuffer()
-    ..write('${config.label}: 一致性错误=$consistencyErrors'
-        ' checker违规=$checkerViolations 括号题=$bracketCount'
-        ' 括号整除错误=$bracketDivErrors')
+    ..write(
+      '${config.label}: 一致性错误=$consistencyErrors'
+      ' checker违规=$checkerViolations 括号题=$bracketCount'
+      ' 括号整除错误=$bracketDivErrors',
+    )
     ..write(' 百分数=$percentForm 比例=$ratioForm 分数=$fractionForm');
   if (config.grade == 6) {
     final q1Rate = divTotal == 0 ? 0.0 : quotientOne / divTotal;
-    buf.write(' | 乘法题=$mulTotal 被乘数不同值=${multiplicands.length}'
-        ' 除法题=$divTotal 商=1占比=${(q1Rate * 100).toStringAsFixed(1)}%');
+    buf.write(
+      ' | 乘法题=$mulTotal 被乘数不同值=${multiplicands.length}'
+      ' 除法题=$divTotal 商=1占比=${(q1Rate * 100).toStringAsFixed(1)}%',
+    );
   }
   print(buf);
 
@@ -230,25 +296,29 @@ class _Rat {
     return _Rat._(n ~/ g, d ~/ g);
   }
 
-  _Rat plus(_Rat o) => _Rat(numerator * o.denominator + o.numerator * denominator,
-      denominator * o.denominator);
+  _Rat plus(_Rat o) => _Rat(
+    numerator * o.denominator + o.numerator * denominator,
+    denominator * o.denominator,
+  );
 
-  _Rat minus(_Rat o) =>
-      _Rat(numerator * o.denominator - o.numerator * denominator,
-          denominator * o.denominator);
+  _Rat minus(_Rat o) => _Rat(
+    numerator * o.denominator - o.numerator * denominator,
+    denominator * o.denominator,
+  );
 
-  _Rat times(_Rat o) => _Rat(numerator * o.numerator, denominator * o.denominator);
+  _Rat times(_Rat o) =>
+      _Rat(numerator * o.numerator, denominator * o.denominator);
 
   /// 除零抛出，由调用方转为 null。
-  _Rat div(_Rat o) => _Rat(numerator * o.denominator, denominator * o.numerator);
+  _Rat div(_Rat o) =>
+      _Rat(numerator * o.denominator, denominator * o.numerator);
 
   bool equalsFraction(Fraction f) =>
       numerator * f.denominator == f.numerator * denominator;
 
   @override
-  String toString() => denominator == 1
-      ? '$numerator'
-      : '$numerator/$denominator';
+  String toString() =>
+      denominator == 1 ? '$numerator' : '$numerator/$denominator';
 }
 
 class _DivZero implements Exception {

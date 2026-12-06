@@ -11,10 +11,8 @@ import 'package:poemath/features/math/widgets/number_keypad.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 
 /// 定位键盘上的按键（避免与答案显示区同文本冲突）。
-Finder key(String text) => find.descendant(
-      of: find.byType(NumberKeypad),
-      matching: find.text(text),
-    );
+Finder key(String text) =>
+    find.descendant(of: find.byType(NumberKeypad), matching: find.text(text));
 
 Future<void> pumpDialog(
   WidgetTester tester, {
@@ -66,6 +64,65 @@ Future<void> tapKeys(WidgetTester tester, List<String> keys) async {
 }
 
 void main() {
+  testWidgets('整除极值错题重练，40正确而44错误', (tester) async {
+    final problem = MathProblem(
+      operands: [NumberValue.fromInt(40), NumberValue.fromInt(5)],
+      operators: const [Operator.divide],
+      result: NumberValue.fromInt(40),
+      mode: ProblemMode.maxMissing,
+      grade: 2,
+      missingIndex: 0,
+      compareRelation: CompareRelation.lessThan,
+      compareTarget: NumberValue.fromInt(9),
+    );
+    for (final answer in ['40', '44']) {
+      bool? result;
+      await pumpDialog(
+        tester,
+        problemText: problem.problemText,
+        correctAnswer: problem.answerText,
+        problem: problem,
+        onResult: (value) => result = value,
+      );
+      await tapKeys(tester, answer.split(''));
+      await tester.tap(find.byIcon(Icons.check_rounded));
+      await tester.pump();
+      expect(find.text(answer == '40' ? '回答正确！' : '还是答错了'), findsOneWidget);
+      await tester.tap(find.text('关闭'));
+      await tester.pumpAndSettle();
+      expect(result, answer == '40');
+    }
+  });
+
+  testWidgets('双算式比较错题使用符号按钮并正确判分', (tester) async {
+    final problem = MathProblem(
+      operands: [NumberValue.fromInt(6), NumberValue.fromInt(1)],
+      operators: const [Operator.multiply],
+      rightOperands: [NumberValue.fromInt(54), NumberValue.fromInt(9)],
+      rightOperators: const [Operator.divide],
+      result: NumberValue.fromInt(6),
+      mode: ProblemMode.tableCompare,
+      grade: 2,
+      compareRelation: CompareRelation.equal,
+      compareTarget: NumberValue.fromInt(6),
+    );
+    bool? result;
+    await pumpDialog(
+      tester,
+      problemText: problem.problemText,
+      correctAnswer: problem.answerText,
+      problem: problem,
+      onResult: (value) => result = value,
+    );
+    expect(find.byType(NumberKeypad), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, '='));
+    await tester.pump();
+    expect(find.text('回答正确！'), findsOneWidget);
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+    expect(result, isTrue);
+  });
+
   for (final tens in ['7', '8']) {
     testWidgets('竖式重练仅填结果，十位 $tens 判分正确', (tester) async {
       final problem = MathProblem(
@@ -84,10 +141,7 @@ void main() {
         onResult: (value) => result = value,
       );
       expect(find.byKey(const ValueKey('vertical_regroup')), findsNothing);
-      for (final field in [
-        ('ones', '3'),
-        ('tens', tens),
-      ]) {
+      for (final field in [('ones', '3'), ('tens', tens)]) {
         await tester.tap(find.byKey(ValueKey('vertical_${field.$1}')));
         await tester.pump();
         await tapKeys(tester, [field.$2]);

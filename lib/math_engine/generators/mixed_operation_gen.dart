@@ -21,10 +21,14 @@ class MixedOperationGen extends BaseGenerator {
     super.random,
     this.operationCount,
     this.requestedMode,
+    this.tableDivisionOnly = true,
   });
 
   final int? operationCount;
   final ProblemMode? requestedMode;
+
+  /// 新的定向混合题允许如 (43 - 7) ÷ 2，区别于表内除法。
+  final bool tableDivisionOnly;
 
   /// 生成尝试上限（防御未来预设改动导致死循环）。
   static const _maxAttempts = 200;
@@ -110,7 +114,14 @@ class MixedOperationGen extends BaseGenerator {
       operators,
       bracketRange: bracketRange,
     );
-    if (ConstraintChecker.checkIntegerSteps(trace, config) != null) return null;
+    if (ConstraintChecker.checkIntegerSteps(
+          trace,
+          config,
+          tableDivisionOnly: tableDivisionOnly,
+        ) !=
+        null) {
+      return null;
+    }
     final problem = MathProblem(
       operands: operands,
       operators: operators,

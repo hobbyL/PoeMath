@@ -6,9 +6,13 @@
 // （test/math_engine/diagnostics/error_cause_labels_test.dart）必须红。
 
 import '../models/vertical_attempt.dart';
+import '../models/answer_judgement.dart';
 
 /// 错因 category → 中文标签，key 对齐 MistakeDiagnoser 规则的 name 及逐列过程判分的错因标识。
 const Map<String, String> kErrorCauseLabels = {
+  MistakeDiagnosis.compareCategory: '大小比较错误',
+  MistakeDiagnosis.extremumCategory: '最大最小填空错误',
+  MistakeDiagnosis.tableFillCategory: '乘除填空错误',
   'carry_omission': '进位遗漏',
   'borrow_omission': '退位遗漏',
   'multiplication_table': '口诀错误',
@@ -25,5 +29,9 @@ const Map<String, String> kErrorCauseLabels = {
 /// `errorType != null` 守卫内渲染）。
 String? errorCauseLabel(String? category) {
   if (category == null) return null;
+  // 旧比较错题继续显示中文；新记录使用统一的不带 _error 后缀的标识。
+  if (category == 'compare_error') {
+    return kErrorCauseLabels[MistakeDiagnosis.compareCategory];
+  }
   return kErrorCauseLabels[category] ?? category;
 }
