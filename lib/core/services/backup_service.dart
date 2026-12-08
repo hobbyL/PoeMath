@@ -8,13 +8,13 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:hive/hive.dart';
-
 import 'package:poemath/core/services/backup/backup_content_validation.dart'
     as backup_content;
 import 'package:poemath/core/services/backup/backup_json_codec.dart';
 import 'package:poemath/core/services/backup/backup_credential_transfer.dart';
 import 'package:poemath/core/services/backup/backup_record_transfer.dart';
+import 'package:poemath/core/services/backup/backup_textbook_transfer.dart';
+import 'package:poemath/core/services/backup/backup_picture_story_transfer.dart';
 import 'package:poemath/core/services/backup/backup_settings_policy.dart';
 import 'package:poemath/core/services/backup_payload_cipher.dart';
 import 'package:poemath/core/services/cache_activity.dart';
@@ -25,9 +25,7 @@ import 'package:poemath/core/utils/logger.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/assistant_conversation.dart';
 import 'package:poemath/data/models/assistant_message.dart';
-import 'package:poemath/data/models/english_progress.dart';
 import 'package:poemath/data/models/picture_story_practice_record.dart';
-import 'package:poemath/data/models/textbook_course.dart';
 import 'package:poemath/data/models/llm_provider_config.dart';
 import 'package:poemath/data/models/image_generation_config.dart';
 import 'package:poemath/data/repositories/activity_settlement_ledger.dart';
@@ -47,11 +45,6 @@ export 'package:poemath/core/services/backup/backup_credential_transfer.dart'
 /// 备份数据版本号，用于兼容性检查。
 const int _backupVersion = BackupJsonCodec.version;
 
-const String _textbookReadingPrefix = backup_content.textbookReadingPrefix;
-const String _textbookRecognitionPrefix =
-    backup_content.textbookRecognitionPrefix;
-const String _textbookWritingPrefix = backup_content.textbookWritingPrefix;
-const String _textbookExercisePrefix = backup_content.textbookExercisePrefix;
 const String _textbookMathPrefix = backup_content.textbookMathPrefix;
 const String _textbookEnglishPrefix = backup_content.textbookEnglishPrefix;
 
@@ -185,10 +178,10 @@ class BackupService {
       'userStats': BackupRecordTransfer.exportUserStats(),
       'challengeRecords': BackupRecordTransfer.exportChallengeRecords(),
       'learningActivities': BackupRecordTransfer.exportLearningActivities(),
-      'textbookLearning': _exportTextbookLearning(),
+      'textbookLearning': BackupTextbookTransfer.exportLearning(),
       'mathTextbookProgressVersion': 1,
       'englishProgressVersion': 1,
-      'pictureStoryPractice': _exportPictureStoryPractice(),
+      'pictureStoryPractice': BackupPictureStoryTransfer.exportPractice(),
       'llmProblems': BackupRecordTransfer.exportLlmProblems(),
       'conversations': [
         for (final c in HiveBoxes.conversations.values)
@@ -699,7 +692,7 @@ class BackupService {
       canonicalize: canonicalize,
     );
     if (data.containsKey('textbookLearning')) {
-      count += await _restoreTextbookLearning(
+      count += await BackupTextbookTransfer.restoreLearning(
         data['textbookLearning'] as Map<String, dynamic>,
         replaceMath:
             data['mathTextbookProgressVersion'] == 1 ||
@@ -714,7 +707,7 @@ class BackupService {
       );
     }
     if (data.containsKey('pictureStoryPractice')) {
-      count += await _restorePictureStoryPractice(data);
+      count += await BackupPictureStoryTransfer.restorePractice(data);
     }
     count += await BackupRecordTransfer.restoreLlmProblems(
       data['llmProblems'] as List<dynamic>? ?? [],
@@ -798,79 +791,7 @@ class BackupService {
 
   // ============ 导出 ============
 
-  Map<String, String> _exportTextbookLearning() => {
-    ..._exportTextbookProgressValues(HiveBoxes.settings, const [
-      _textbookReadingPrefix,
-      _textbookRecognitionPrefix,
-      _textbookWritingPrefix,
-      _textbookExercisePrefix,
-      _textbookMathPrefix,
-    ]),
-    for (final key in HiveBoxes.settings.keys.whereType<String>())
-      if (key.startsWith(_textbookEnglishPrefix))
-        key: jsonEncode(
-          EnglishProgress.fromJson(
-            jsonDecode(HiveBoxes.settings.get(key) as String),
-          ).toJson(portable: true),
-        ),
-  };
-
-  Map<String, String> _exportTextbookProgressValues(
-    Box<dynamic> box,
-    List<String> prefixes,
-  ) => {
-    for (final key in box.keys)
-      if (key is String &&
-          prefixes.any(key.startsWith) &&
-          box.get(key) is String)
-        key: box.get(key) as String,
-  };
-
   int _textbookLearningCount(Map<String, dynamic> learning) => learning.length;
-
-  List<Map<String, dynamic>> _exportPictureStoryPractice() => [
-    for (final record in HiveBoxes.pictureStoryPractice.values)
-      if (record.status == 'completed') _pictureStoryPracticeToJson(record),
-  ];
-
-  Map<String, dynamic> _pictureStoryPracticeToJson(
-    PictureStoryPracticeRecord record,
-  ) {
-    final decoded = jsonDecode(record.segmentsJson);
-    if (decoded is! List) {
-      throw const FormatException('看图表达分段记录无法备份');
-    }
-    final segments = <Map<String, dynamic>>[];
-    for (final raw in decoded) {
-      if (raw is! Map<String, dynamic>) {
-        throw const FormatException('看图表达分段记录无法备份');
-      }
-      final segment = Map<String, dynamic>.from(raw)
-        ..remove('audioPath')
-        ..remove('recognitionError');
-      segments.add(segment);
-    }
-    return {
-      'id': record.id,
-      'profileId': record.profileId,
-      'promptId': record.promptId,
-      'promptVersion': record.promptVersion,
-      'startedAt': record.startedAt.toIso8601String(),
-      'completedAt': (record.completedAt ?? record.startedAt).toIso8601String(),
-      'status': record.status,
-      'segmentsJson': jsonEncode(segments),
-      'answerText': record.answerText,
-      'feedbackJson': record.feedbackJson,
-      'totalDurationSeconds': record.totalDurationSeconds,
-      'usedHints': record.usedHints,
-      'revisionsJson': record.revisionsJson,
-      'revisionDraft': record.revisionDraft,
-      'feedbackRevision': record.feedbackRevision,
-      'petRewardIntentJson': record.petRewardIntentJson,
-      if (record.retellingState case final state?)
-        'retellingState': state.toJson(portable: true),
-    };
-  }
 
   Map<String, dynamic> _exportSettings() {
     final box = HiveBoxes.settings;
@@ -916,161 +837,6 @@ class BackupService {
   }
 
   // ============ 恢复 ============
-
-  Future<int> _restoreTextbookLearning(
-    Map<String, dynamic> data, {
-    required bool replaceMath,
-    required bool replaceEnglish,
-  }) async {
-    final settings = Map<String, String>.from(data);
-    // 同机恢复保留完全相同文字记录的本机录音关联；备份本身不携带这些标识。
-    for (final key
-        in settings.keys
-            .where((key) => key.startsWith(_textbookEnglishPrefix))
-            .toList()) {
-      final raw = HiveBoxes.settings.get(key);
-      if (raw is! String) continue;
-      try {
-        final old = EnglishProgress.fromJson(jsonDecode(raw));
-        final restored = EnglishProgress.fromJson(jsonDecode(settings[key]!));
-        final attempts = restored.attempts.map((attempt) {
-          final local = old.attempts
-              .where((a) => a.id == attempt.id)
-              .firstOrNull;
-          return local != null &&
-                  textbookContentDigest(local.toJson(portable: true)) ==
-                      textbookContentDigest(attempt.toJson(portable: true))
-              ? local
-              : attempt;
-        }).toList();
-        settings[key] = jsonEncode({
-          ...restored.toJson(),
-          'attempts': attempts.map((a) => a.toJson()).toList(),
-        });
-      } on Object {
-        /* 损坏的本机记录不能阻止有效备份恢复。 */
-      }
-    }
-    final progressPrefixes = [
-      _textbookReadingPrefix,
-      _textbookRecognitionPrefix,
-      _textbookWritingPrefix,
-      _textbookExercisePrefix,
-      if (replaceMath) _textbookMathPrefix,
-      if (replaceEnglish) _textbookEnglishPrefix,
-    ];
-    final oldSettingsKeys = HiveBoxes.settings.keys
-        .whereType<String>()
-        .where((key) => progressPrefixes.any(key.startsWith))
-        .toList();
-    await HiveBoxes.settings.deleteAll(oldSettingsKeys);
-    await HiveBoxes.settings.putAll(settings);
-    return settings.length;
-  }
-
-  Future<int> _restorePictureStoryPractice(Map<String, dynamic> data) async {
-    final items = data['pictureStoryPractice'] as List<dynamic>;
-    final box = HiveBoxes.pictureStoryPractice;
-    final previous = <String, PictureStoryPracticeRecord>{
-      for (final record in box.values)
-        '${record.profileId}_${record.id}': record,
-    };
-    await box.clear();
-    for (final raw in items) {
-      final item = raw as Map<String, dynamic>;
-      final id = item['id'] as String;
-      final profileId = item['profileId'] as String;
-      final promptId = item['promptId'] as String;
-      final promptVersion = item['promptVersion'] as int;
-      final old = previous['${profileId}_$id'];
-      final rawState = item['retellingState'];
-      final state = rawState == null
-          ? null
-          : PictureStoryRetellingState.fromJson(rawState, portable: true);
-      final localTakes =
-          old != null &&
-              old.promptId == promptId &&
-              old.promptVersion == promptVersion
-          ? old.takes
-          : const <PictureStoryTake>[];
-      final currentId = state?.currentId ?? '$id:first';
-      final localCurrent = localTakes
-          .where((take) => take.id == currentId)
-          .firstOrNull;
-      final sourceSegments = (jsonDecode(
-        item['segmentsJson'] as String,
-      ) as List).cast<Map<String, dynamic>>();
-      final segments = <Map<String, dynamic>>[];
-      for (final segment in sourceSegments) {
-        final local = localCurrent?.segments
-            .where((value) => value.id == segment['id'])
-            .firstOrNull;
-        var audioPath = '';
-        if (local != null &&
-            local.durationSeconds == segment['durationSeconds'] &&
-            local.transcript == segment['transcript'] &&
-            local.audioPath.isNotEmpty &&
-            await File(local.audioPath).exists()) {
-          audioPath = local.audioPath;
-        }
-        segments.add(
-          Map<String, dynamic>.from(segment)
-            ..remove('recognitionError')
-            ..['audioPath'] = audioPath,
-        );
-      }
-      final record = PictureStoryPracticeRecord(
-        id: id,
-        profileId: profileId,
-        promptId: promptId,
-        promptVersion: promptVersion,
-        startedAt: DateTime.parse(item['startedAt'] as String),
-        completedAt: DateTime.parse(item['completedAt'] as String),
-        status: item['status'] as String,
-        segmentsJson: jsonEncode(segments),
-        answerText: item['answerText'] as String,
-        feedbackJson: item['feedbackJson'] as String,
-        totalDurationSeconds: item['totalDurationSeconds'] as int,
-        usedHints: item['usedHints'] as bool,
-        revisionsJson: item['revisionsJson'] as String,
-        revisionDraft: item['revisionDraft'] as String?,
-        feedbackRevision: item['feedbackRevision'] as int,
-        petRewardIntentJson: item['petRewardIntentJson'] as String?,
-      );
-      if (state != null) {
-        final restoredTakes = <PictureStoryTake>[];
-        for (final take in state.archived) {
-          final local = localTakes.where((t) => t.id == take.id).firstOrNull;
-          final restoredSegments = <PictureStorySegment>[];
-          for (final segment in take.segments) {
-            final prior = local?.segments
-                .where((s) => s.id == segment.id)
-                .firstOrNull;
-            final canReuse =
-                prior != null &&
-                prior.transcript == segment.transcript &&
-                prior.durationSeconds == segment.durationSeconds &&
-                prior.audioPath.isNotEmpty &&
-                await File(prior.audioPath).exists();
-            restoredSegments.add(
-              segment.copyWith(audioPath: canReuse ? prior.audioPath : ''),
-            );
-          }
-          restoredTakes.add(take.withSegments(restoredSegments));
-        }
-        record.retellingStateJson = jsonEncode(
-          PictureStoryRetellingState(
-            archived: restoredTakes,
-            currentId: state.currentId,
-            currentStartedAt: state.currentStartedAt,
-            currentCompletedAt: state.currentCompletedAt,
-          ).toJson(),
-        );
-      }
-      await box.put('${record.profileId}_picture_story:${record.id}', record);
-    }
-    return items.length;
-  }
 
   Map<String, Object> _acceptedSettings(Map<String, dynamic> items) =>
       BackupSettingsPolicy.acceptedSettings(
