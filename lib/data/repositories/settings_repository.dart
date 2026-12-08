@@ -160,7 +160,7 @@ class SettingsRepository {
 
   // ============ KV 键名 ============
   // 注意：新增需要随备份迁移的 settings key 时，必须同步登记到
-  // backup_service.dart 的 _settingsValueType 白名单（并注明类型），
+  // backup/backup_settings_policy.dart 的 valueTypes 白名单（并注明类型），
   // 否则该 key 不会随备份导出/恢复；外部地址遵守恢复前确认策略，
   // 凭据仅通过安全存储与专用加密备份节处理。
   static const String _keyThemeMode =
@@ -797,7 +797,7 @@ class SettingsRepository {
   /// **晚于**本机上次同步时刻，说明另一台设备在本机之后又写过云端，直接
   /// 覆盖会让对方的数据消失 —— 此时先提醒用户。
   ///
-  /// 刻意**不**进 `_settingsValueType` 白名单：它是「本机与云端的相对时间线」，
+  /// 刻意**不**进备份设置白名单：它是「本机与云端的相对时间线」，
   /// 随备份迁到另一台设备会继承一台机器的时点，反而制造误报（对照：
   /// assistant_bubble_dx 同属设备绑定）。用测试锁定导出 JSON 不含该 key。
   DateTime? get lastSyncedAt {
