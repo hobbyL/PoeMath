@@ -28,7 +28,7 @@ import 'package:poemath/data/models/llm_problem.dart';
 import 'package:poemath/data/models/math_session.dart';
 import 'package:poemath/data/models/user_stats.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
-import 'package:poemath/domain/achievement_check_helper.dart';
+import 'package:poemath/data/providers/achievement_providers.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
 import 'package:poemath/domain/pet/pet_reward_policy.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
@@ -526,11 +526,9 @@ class _WordProblemPracticePageState
     }
 
     if (!mounted) return;
-    final newlyUnlocked = await checkAchievements(
-      ref,
-      latestSession: session,
-      mutation: _drafts,
-    );
+    final newlyUnlocked = await ref
+        .read(achievementServiceProvider)
+        .check(latestSession: session, mutation: _drafts);
     if (!mounted) return;
 
     ref.invalidate(userStatsProvider);

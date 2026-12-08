@@ -1,12 +1,9 @@
 // lib/domain/achievement_checker.dart
 //
-// 成就检查器：定义所有成就条件，根据用户统计和扩展数据自动解锁/更新进度。
+// 成就上下文与判定规则；数据聚合和持久化由 AchievementService 负责。
 
-import 'package:poemath/data/models/achievement.dart';
 import 'package:poemath/data/models/math_session.dart';
 import 'package:poemath/data/models/user_stats.dart';
-import 'package:poemath/data/repositories/achievement_repository.dart';
-import 'package:poemath/core/utils/profile_scope.dart';
 
 /// 成就检查上下文 — 聚合所有可用于成就判定的数据。
 class AchievementCheckContext {
@@ -482,57 +479,5 @@ class AchievementDefinitions {
     if (s == null) return 0.0;
     if (s.totalProblems >= minProblems && s.accuracy >= 1.0) return 1.0;
     return 0.0;
-  }
-}
-
-/// 成就检查器：遍历所有成就定义，更新进度并自动解锁。
-class AchievementChecker {
-  final AchievementRepository _repo;
-
-  AchievementChecker(this._repo);
-
-  /// 根据 [AchievementCheckContext] 检查所有成就，更新进度和解锁状态。
-  ///
-  /// 返回本次新解锁的成就列表（可用于弹出提示）。
-  Future<List<Achievement>> check(
-    AchievementCheckContext ctx, {
-    void Function()? ensureCurrent,
-  }) async {
-    final newlyUnlocked = <Achievement>[];
-
-    for (final def in AchievementDefinitions.all) {
-      ensureCurrent?.call();
-      final progress = def.progressFn(ctx);
-
-      // 确保成就记录存在
-      var achievement = _repo.getById(def.id);
-      if (achievement == null) {
-        achievement = Achievement(
-          id: def.id,
-          profileId: ProfileScope.currentId,
-          title: def.title,
-          description: def.description,
-          iconName: def.iconName,
-          progress: progress,
-        );
-        await _repo.save(achievement);
-        ensureCurrent?.call();
-      }
-
-      // 已解锁的不再更新
-      if (achievement.isUnlocked) continue;
-
-      // 更新进度
-      await _repo.updateProgress(def.id, progress);
-      ensureCurrent?.call();
-
-      // 检查是否刚解锁
-      final updated = _repo.getById(def.id);
-      if (updated != null && updated.isUnlocked) {
-        newlyUnlocked.add(updated);
-      }
-    }
-
-    return newlyUnlocked;
   }
 }

@@ -21,7 +21,8 @@ import 'package:poemath/data/models/achievement.dart';
 import 'package:poemath/data/models/poem.dart';
 import 'package:poemath/data/models/user_stats.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
-import 'package:poemath/domain/achievement_check_helper.dart';
+import 'package:poemath/data/providers/achievement_providers.dart';
+import 'package:poemath/data/repositories/practice_draft_repository.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/home/home_check_in_header.dart';
@@ -242,7 +243,9 @@ class _HomePageState extends ConsumerState<HomePage> {
               // 故只记日志不打断庆祝流程。
               var newlyUnlocked = <Achievement>[];
               try {
-                newlyUnlocked = await checkAchievements(ref);
+                newlyUnlocked = await ref
+                    .read(achievementServiceProvider)
+                    .check(mutation: PracticeDraftRepository());
               } on Object catch (error, stackTrace) {
                 AppLogger.e(
                   '打卡后成就检查失败',

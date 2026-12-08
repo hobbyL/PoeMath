@@ -19,7 +19,7 @@ import 'package:poemath/core/widgets/celebration_dialog.dart';
 import 'package:poemath/core/widgets/confetti_overlay.dart';
 import 'package:poemath/data/models/poem.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
-import 'package:poemath/domain/achievement_check_helper.dart';
+import 'package:poemath/data/providers/achievement_providers.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
 import 'package:poemath/domain/pet/pet_reward_policy.dart';
 import 'package:poemath/domain/poem_practice_details.dart';
@@ -480,7 +480,9 @@ class _PoemQuizPageState extends ConsumerState<PoemQuizPage> {
 
   Future<List<Achievement>> _checkAchievementsSafely() async {
     try {
-      return await checkAchievements(ref, mutation: _learningWrites);
+      return await ref
+          .read(achievementServiceProvider)
+          .check(mutation: _learningWrites);
     } on Object catch (error, stack) {
       AppLogger.e('成就检查失败', tag: 'PoemQuiz', error: error, stackTrace: stack);
       return const [];

@@ -10,7 +10,8 @@ import 'package:poemath/core/widgets/celebration_dialog.dart';
 import 'package:poemath/core/widgets/parent_access_boundary.dart';
 import 'package:poemath/data/models/poem_progress.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
-import 'package:poemath/domain/achievement_check_helper.dart';
+import 'package:poemath/data/providers/achievement_providers.dart';
+import 'package:poemath/data/repositories/practice_draft_repository.dart';
 import 'package:poemath/domain/today_plan.dart';
 import 'package:poemath/features/home/home_section.dart';
 import 'package:poemath/features/home/providers/home_providers.dart' as home;
@@ -187,7 +188,9 @@ class _TodayPlanSectionState extends ConsumerState<TodayPlanSection> {
             ref.invalidate(poem.dueReviewCountProvider);
             ref.invalidate(poem.poemProgressProvider(task.targetId));
             ref.invalidate(home.userStatsProvider);
-            final unlocked = await checkAchievements(ref);
+            final unlocked = await ref
+                .read(achievementServiceProvider)
+                .check(mutation: PracticeDraftRepository());
             if (!mounted) return;
             ref.invalidate(home.unlockedAchievementsCountProvider);
             if (unlocked.isNotEmpty) {

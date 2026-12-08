@@ -16,7 +16,7 @@ import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/core/widgets/celebration_dialog.dart';
 import 'package:poemath/data/models/poem_progress.dart';
 import 'package:poemath/data/models/review_schedule.dart';
-import 'package:poemath/domain/achievement_check_helper.dart';
+import 'package:poemath/data/providers/achievement_providers.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/poem/poem_practice_result.dart';
 import 'package:poemath/features/poem/poem_practice_score.dart';
@@ -467,10 +467,9 @@ class PoemReviewPage extends ConsumerWidget {
           ref.invalidate(userStatsProvider);
 
           // 成就自动检查
-          final newlyUnlocked = await checkAchievements(
-            ref,
-            mutation: learningWrites,
-          );
+          final newlyUnlocked = await ref
+              .read(achievementServiceProvider)
+              .check(mutation: learningWrites);
           ref.invalidate(unlockedAchievementsCountProvider);
 
           if (context.mounted && newlyUnlocked.isNotEmpty) {

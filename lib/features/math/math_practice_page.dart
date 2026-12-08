@@ -23,7 +23,7 @@ import 'package:poemath/data/models/math_session.dart';
 import 'package:poemath/data/models/achievement.dart';
 import 'package:poemath/data/models/user_stats.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
-import 'package:poemath/domain/achievement_check_helper.dart';
+import 'package:poemath/data/providers/achievement_providers.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
 import 'package:poemath/domain/pet/pet_reward_policy.dart';
@@ -1003,12 +1003,13 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
       );
       if (widget.adventureNode != null) {
         // 成就也是结算的一部分；失败时仍保留完成态草稿供重试。
-        adventureAchievements = await checkAchievements(
-          ref,
-          latestSession: session,
-          mutation: _drafts,
-          ensureCurrent: _assertAdventure,
-        );
+        adventureAchievements = await ref
+            .read(achievementServiceProvider)
+            .check(
+              latestSession: session,
+              mutation: _drafts,
+              ensureCurrent: _assertAdventure,
+            );
       }
       if (widget.adventureNode case final node?) {
         // 用完整的逐题记录判定；续练或结算重试也不能只凭计数解锁。
@@ -1078,7 +1079,9 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
     if (!mounted) return;
     final newlyUnlocked =
         adventureAchievements ??
-        await checkAchievements(ref, latestSession: session, mutation: _drafts);
+        await ref
+            .read(achievementServiceProvider)
+            .check(latestSession: session, mutation: _drafts);
     if (!mounted) return;
 
     // 刷新首页统计 providers
