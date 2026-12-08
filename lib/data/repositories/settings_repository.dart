@@ -1,45 +1,50 @@
 // lib/data/repositories/settings_repository.dart
 //
 // 层级：data/repositories
-// 职责：应用设置仓储。使用 settingsBox 作为 KV 存储。
+// 职责：应用设置兼容入口；云端朗读、语音识别和 WebDAV 委托给独立设置模块。
 
 import 'dart:convert';
 
 import 'package:poemath/core/prompts/generation_prompt_defaults.dart';
 import 'package:poemath/core/prompts/picture_story_feedback_prompt.dart';
-import 'package:poemath/core/services/parent_access_service.dart';
 import 'package:poemath/core/services/credential_configuration_access.dart';
-
-import 'package:crypto/crypto.dart';
-
 import 'package:poemath/core/services/llm/llm_client.dart';
 import 'package:poemath/core/services/llm/llm_config.dart';
 import 'package:poemath/core/services/llm/llm_scenario.dart';
+import 'package:poemath/core/services/parent_access_service.dart';
 import 'package:poemath/core/services/secure_credential_store.dart';
+import 'package:poemath/core/services/speech/speech_recognition_models.dart';
+import 'package:poemath/core/services/tts/fish_tts_client.dart';
+import 'package:poemath/core/services/tts/mimo_tts_client.dart';
+import 'package:poemath/core/services/tts/tts_models.dart';
 import 'package:poemath/core/utils/logger.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
-import 'package:poemath/core/services/speech/speech_recognition_models.dart';
-import 'package:poemath/core/services/tts/tts_models.dart';
-import 'package:poemath/core/services/tts/mimo_tts_client.dart';
-import 'package:poemath/core/services/tts/mimo_tts_catalog.dart';
-import 'package:poemath/core/services/tts/fish_tts_client.dart';
-import 'package:poemath/core/services/tts/fish_tts_catalog.dart';
-import 'package:poemath/core/services/tts/worker_tts_client.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
-import 'package:poemath/data/settings_constraints.dart';
-import 'package:poemath/data/models/llm_provider_config.dart';
 import 'package:poemath/data/models/image_generation_config.dart';
-import 'package:poemath/data/repositories/picture_story_repository.dart';
+import 'package:poemath/data/models/llm_provider_config.dart';
 import 'package:poemath/data/models/webdav_config.dart';
-import 'package:poemath/domain/math_entry_kind.dart';
+import 'package:poemath/data/repositories/picture_story_repository.dart';
+import 'package:poemath/data/repositories/settings/cloud_tts_settings.dart';
+import 'package:poemath/data/repositories/settings/credential_configuration_transaction.dart';
+import 'package:poemath/data/repositories/settings/speech_recognition_settings.dart';
+import 'package:poemath/data/repositories/settings/webdav_settings.dart';
+import 'package:poemath/data/settings_constraints.dart';
+import 'package:poemath/domain/answer_feedback_sound.dart';
+import 'package:poemath/domain/completion_sound.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
 import 'package:poemath/domain/math_check_in_eligibility.dart';
+import 'package:poemath/domain/math_entry_kind.dart';
 import 'package:poemath/domain/math_practice_goal.dart';
-import 'package:poemath/domain/completion_sound.dart';
-import 'package:poemath/domain/answer_feedback_sound.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 
 class SettingsRepository {
+  final SecureCredentialStore _credentialStore;
+  late final _cloudTtsSettings = CloudTtsSettings(_credentialStore);
+  late final _speechRecognitionSettings = SpeechRecognitionSettings(
+    _credentialStore,
+  );
+  late final _webDavSettings = WebDavSettings(_credentialStore);
+
   static final Set<Object> _pendingLlmSaves = {};
   bool get hasPendingLlmSave => _pendingLlmSaves.isNotEmpty;
   static int _imageGenerationRevision = 0;
@@ -527,92 +532,6 @@ class SettingsRepository {
     _llmProviderVersions[id] = (_llmProviderVersions[id] ?? 0) + 1;
   }
 
-  static String _credentialPendingKey(String kind, String id) =>
-      'credential_configuration_pending_${kind}_$id';
-
-  void _assertCredentialConsistent(String kind, String id) {
-    if (HiveBoxes.meta.get(_credentialPendingKey(kind, id)) == true) {
-      throw const FormatException('配置保存未完成，请家长重新填写凭据并保存');
-    }
-  }
-
-  /// 安全存储没有跨 Hive 事务：先落盘中断标记，再写凭据和配置。
-  /// 补偿不完整时保留标记，重启后仍拒绝使用可能错配的凭据。
-  Future<void> _changeCredentialConfiguration({
-    required String kind,
-    required String id,
-    required List<String> settingsKeys,
-    required Future<void> Function(
-      List<Future<void> Function()> undo,
-      void Function() authorize,
-    )
-    work,
-    bool requireParent = true,
-    bool replacesCredentials = true,
-  }) {
-    final authorize = requireParent
-        ? ParentAccessService.instance.captureAuthorization()
-        : () {};
-    return CredentialConfigurationAccess.exclusive(() async {
-      authorize();
-      final marker = _credentialPendingKey(kind, id);
-      final wasBlocked = HiveBoxes.meta.get(marker) == true;
-      if (wasBlocked && !replacesCredentials) {
-        _assertCredentialConsistent(kind, id);
-      }
-      final previous = {
-        for (final key in settingsKeys)
-          key: (
-            exists: HiveBoxes.settings.containsKey(key),
-            value: HiveBoxes.settings.get(key),
-          ),
-      };
-      final undo = <Future<void> Function()>[];
-      await HiveBoxes.meta.put(marker, true);
-      try {
-        authorize();
-        await work(undo, authorize);
-        authorize();
-        await HiveBoxes.meta.delete(marker);
-      } on Object {
-        var rollbackFailed = false;
-        for (final restore in undo.reversed) {
-          try {
-            await restore();
-          } on Object {
-            rollbackFailed = true;
-          }
-        }
-        for (final entry in previous.entries) {
-          try {
-            final old = entry.value;
-            if (old.exists) {
-              if (!HiveBoxes.settings.containsKey(entry.key) ||
-                  HiveBoxes.settings.get(entry.key) != old.value) {
-                await HiveBoxes.settings.put(entry.key, old.value);
-              }
-            } else if (HiveBoxes.settings.containsKey(entry.key)) {
-              await HiveBoxes.settings.delete(entry.key);
-            }
-          } on Object {
-            rollbackFailed = true;
-          }
-        }
-        if (!rollbackFailed && !wasBlocked) {
-          try {
-            await HiveBoxes.meta.delete(marker);
-          } on Object {
-            rollbackFailed = true;
-          }
-        }
-        if (rollbackFailed) {
-          throw const FormatException('配置保存与回滚失败，请重新填写凭据并保存');
-        }
-        rethrow;
-      }
-    });
-  }
-
   Future<void> _changeLlmKey(
     String id,
     String? key,
@@ -631,27 +550,6 @@ class SettingsRepository {
     } else {
       await _credentialStore.saveLlmApiKeyFor(id, key);
     }
-    authorize();
-  }
-
-  Future<void> _changeWebDavCredentials(
-    String id,
-    ({String username, String password})? credentials,
-    List<Future<void> Function()> undo,
-    void Function() authorize,
-  ) async {
-    final previous = await _credentialStore.readWebDavCredentials(id);
-    authorize();
-    Future<void> write(({String username, String password})? value) =>
-        value == null
-        ? _credentialStore.deleteWebDavCredentials(id)
-        : _credentialStore.saveWebDavCredentials(
-            configId: id,
-            username: value.username,
-            password: value.password,
-          );
-    undo.add(() => write(previous));
-    await write(credentials);
     authorize();
   }
 
@@ -680,11 +578,12 @@ class SettingsRepository {
   static const String _keySoundEnabled = 'sound_enabled';
   static const String _keyHapticEnabled = 'haptic_enabled';
   static const String pageAnimationsEnabledKey = 'page_animations_enabled';
-  static const String speechRecognitionModeKey = 'speech_recognition_mode';
-  // 家长对各在线后端的确认仅保留在本机，不进入设置备份白名单。
+  static const String speechRecognitionModeKey =
+      SpeechRecognitionSettings.speechRecognitionModeKey;
   static const String speechRecognitionConsentPrefix =
-      'speech_recognition_consent_';
-  static const int speechRecognitionConsentVersion = 1;
+      SpeechRecognitionSettings.speechRecognitionConsentPrefix;
+  static const int speechRecognitionConsentVersion =
+      SpeechRecognitionSettings.speechRecognitionConsentVersion;
   static const String _keySelectedGrade = 'selected_grade';
   static const String _keySelectedSemester = 'selected_semester';
   static const String _keyTtsSpeed = 'tts_speed';
@@ -693,7 +592,6 @@ class SettingsRepository {
   static const String _keyDailyPoemGoal = 'daily_poem_goal';
   static const String _keyDailyMathGoal = 'daily_math_goal';
   static const String _keyDailyGoalTypes = 'daily_goal_types';
-  static const String _keyWebDavConfigs = 'webdav_configs';
   static const String _keyMathBatchSize = 'math_batch_size';
   static const String _keyMathCheckInAccuracyPercent =
       'math_check_in_accuracy_percent';
@@ -702,32 +600,6 @@ class SettingsRepository {
   static const String _keyMathOperationCounts = 'math_operation_counts';
   static const String _keyMathEntryKinds = 'math_entry_kinds';
   static const String _keyHasOnboarded = 'has_onboarded';
-  static const String _keyTencentAsrCredentialFingerprint =
-      'tencent_asr_credential_fingerprint';
-  static const String _keyTencentAsrVerifiedAt = 'tencent_asr_verified_at';
-  // 依赖本机安全存储中的 APPID，不单独随普通备份迁移。
-  static const String _keyTencentAsrPreferRealtime =
-      'tencent_asr_prefer_realtime';
-  // 设备本地语音后端选择，不进入普通备份。
-  static const String _keyTtsCloudEnabled = 'tts_cloud_enabled';
-  static const String _keyTtsCloudBaseUrl = 'tts_cloud_base_url';
-  static const String _keyTtsCloudVoice = 'tts_cloud_voice';
-  static const String _keyTtsCloudStyle = 'tts_cloud_style';
-  static const String _keyTtsBackend = 'tts_backend';
-  static const String _keyFishTtsBaseUrl = 'fish_tts_base_url';
-  static const String _keyFishTtsModel = 'fish_tts_model';
-  static const String _keyFishTtsChineseVoice = 'fish_tts_chinese_voice';
-  static const String _keyFishTtsEnglishVoice = 'fish_tts_english_voice_v1';
-  static const String _keyFishTtsVerifiedFingerprint =
-      'fish_tts_verified_fingerprint';
-  static const String _keyMimoTtsBaseUrl = 'mimo_tts_base_url';
-  static const String _keyMimoTtsModel = 'mimo_tts_model';
-  static const String _keyMimoTtsChineseVoice = 'mimo_tts_chinese_voice';
-  static const String _keyMimoTtsEnglishVoice = 'mimo_tts_english_voice_v1';
-  static const String _keyWorkerTtsVerifiedFingerprint =
-      'worker_tts_verified_fingerprint';
-  static const String _keyMimoTtsVerifiedFingerprint =
-      'mimo_tts_verified_fingerprint';
   static const String _keyLlmBaseUrl = 'llm_base_url';
   static const String _keyLlmModel = 'llm_model';
   static const String _keyLlmProviderName = 'llm_provider_name';
@@ -948,559 +820,93 @@ class SettingsRepository {
     }
   }
 
-  // ============ 自建 Worker 云端朗读（可选） ============
+  // ============ 云端朗读设置 ============
+  // 现有调用入口保留；配置、验证和补偿由独立模块负责。
 
-  /// 云端朗读开关，默认关闭；开启需自建服务已验证。
-  bool get ttsCloudEnabled =>
-      HiveBoxes.settings.get(_keyTtsCloudEnabled, defaultValue: false) as bool;
+  bool get ttsCloudEnabled => _cloudTtsSettings.ttsCloudEnabled;
+  Future<void> setTtsCloudEnabled(bool enabled) =>
+      _cloudTtsSettings.setTtsCloudEnabled(enabled);
+  TtsBackend get ttsBackend => _cloudTtsSettings.ttsBackend;
+  Future<void> setTtsBackend(TtsBackend backend) =>
+      _cloudTtsSettings.setTtsBackend(backend);
+  String get ttsCloudBaseUrl => _cloudTtsSettings.ttsCloudBaseUrl;
+  Future<void> setTtsCloudBaseUrl(String baseUrl) =>
+      _cloudTtsSettings.setTtsCloudBaseUrl(baseUrl);
+  String get ttsCloudVoice => _cloudTtsSettings.ttsCloudVoice;
+  Future<void> setTtsCloudVoice(String voice) =>
+      _cloudTtsSettings.setTtsCloudVoice(voice);
+  String get ttsCloudStyle => _cloudTtsSettings.ttsCloudStyle;
+  Future<void> setTtsCloudStyle(String style) =>
+      _cloudTtsSettings.setTtsCloudStyle(style);
 
-  Future<void> setTtsCloudEnabled(bool enabled) async {
-    ParentAccessService.instance.assertAllowed();
-    await HiveBoxes.settings.put(_keyTtsCloudEnabled, enabled);
-  }
-
-  /// 活动云 TTS 后端。旧安装缺失时继续使用 Worker。
-  TtsBackend get ttsBackend =>
-      switch (HiveBoxes.settings.get(_keyTtsBackend, defaultValue: 'worker')) {
-        'mimo' => TtsBackend.mimo,
-        'fish' => TtsBackend.fish,
-        'none' => TtsBackend.none,
-        _ => TtsBackend.worker,
-      };
-
-  Future<void> setTtsBackend(TtsBackend backend) async {
-    final authorize = ParentAccessService.instance.captureAuthorization();
-    authorize();
-    if (backend == TtsBackend.mimo && !await isMimoTtsVerified()) {
-      throw StateError('请先保存并验证 MiMo 服务');
-    }
-    if (backend == TtsBackend.fish && !await isFishTtsVerified()) {
-      throw StateError('请先保存并验证 Fish Audio 服务');
-    }
-    authorize();
-    await HiveBoxes.settings.put(_keyTtsBackend, backend.name);
-  }
-
-  /// 云端朗读服务地址（Hive 非敏感存储），默认自建 Worker 地址。
-  String get ttsCloudBaseUrl => HiveBoxes.settings.get(
-    _keyTtsCloudBaseUrl,
-    defaultValue: kDefaultWorkerBaseUrl,
-  ) as String;
-
-  Future<void> setTtsCloudBaseUrl(String baseUrl) async {
-    ParentAccessService.instance.assertAllowed();
-    await HiveBoxes.settings.put(_keyTtsCloudBaseUrl, baseUrl);
-  }
-
-  /// 云端朗读音色（Worker shortName），默认晓晓。
-  String get ttsCloudVoice => HiveBoxes.settings.get(
-    _keyTtsCloudVoice,
-    defaultValue: kDefaultWorkerVoice,
-  ) as String;
-
-  Future<void> setTtsCloudVoice(String voice) async {
-    ParentAccessService.instance.assertAllowed();
-    await HiveBoxes.settings.put(_keyTtsCloudVoice, voice);
-  }
-
-  /// 云端朗读风格，默认诗词范读。
-  String get ttsCloudStyle =>
-      HiveBoxes.settings.get(_keyTtsCloudStyle, defaultValue: 'poetry-reading')
-          as String;
-
-  Future<void> setTtsCloudStyle(String style) async {
-    ParentAccessService.instance.assertAllowed();
-    await HiveBoxes.settings.put(_keyTtsCloudStyle, style);
-  }
-
-  String get fishTtsBaseUrl => HiveBoxes.settings.get(
-    _keyFishTtsBaseUrl,
-    defaultValue: FishTtsClient.defaultBaseUrl,
-  ) as String;
-
-  String get fishTtsModel => HiveBoxes.settings.get(
-    _keyFishTtsModel,
-    defaultValue: kDefaultFishTtsModel,
-  ) as String;
-
-  String get fishTtsChineseVoice =>
-      HiveBoxes.settings.get(_keyFishTtsChineseVoice, defaultValue: '')
-          as String;
-
-  String get fishTtsEnglishVoice => HiveBoxes.settings.get(
-    ProfileScope.key(_keyFishTtsEnglishVoice),
-    defaultValue: '',
-  ) as String;
-
+  String get fishTtsBaseUrl => _cloudTtsSettings.fishTtsBaseUrl;
+  String get fishTtsModel => _cloudTtsSettings.fishTtsModel;
+  String get fishTtsChineseVoice => _cloudTtsSettings.fishTtsChineseVoice;
+  String get fishTtsEnglishVoice => _cloudTtsSettings.fishTtsEnglishVoice;
   String? get fishTtsChineseVoiceName =>
-      _fishVoiceName(_keyFishTtsChineseVoice, fishTtsChineseVoice);
-
-  String? get fishTtsEnglishVoiceName => _fishVoiceName(
-    ProfileScope.key(_keyFishTtsEnglishVoice),
-    fishTtsEnglishVoice,
-  );
-
-  String? _fishVoiceName(String key, String id) {
-    final value = HiveBoxes.settings.get('${key}_details');
-    return value is Map && value['id'] == id && value['name'] is String
-        ? value['name'] as String
-        : null;
-  }
-
+      _cloudTtsSettings.fishTtsChineseVoiceName;
+  String? get fishTtsEnglishVoiceName =>
+      _cloudTtsSettings.fishTtsEnglishVoiceName;
   Future<void> setFishTtsVoice(
     String referenceId, {
     bool english = false,
     String? name,
-  }) async {
-    ParentAccessService.instance.assertAllowed();
-    final key = english
-        ? ProfileScope.key(_keyFishTtsEnglishVoice)
-        : _keyFishTtsChineseVoice;
-    await HiveBoxes.settings.putAll({
-      key: referenceId.trim(),
-      '${key}_details': {'id': referenceId.trim(), 'name': name?.trim()},
-    });
-  }
-
+  }) => _cloudTtsSettings.setFishTtsVoice(
+    referenceId,
+    english: english,
+    name: name,
+  );
   Future<FishTtsConfig?> readFishTtsConfig() =>
-      CredentialConfigurationAccess.exclusive(() async {
-        _assertCredentialConsistent('fish_tts', 'default');
-        final key = await _credentialStore.readFishTtsApiKey();
-        if (key == null || key.isEmpty) return null;
-        return FishTtsConfig(
-          base: FishTtsClient.normalizeBaseUrl(fishTtsBaseUrl),
-          apiKey: key,
-          model: fishTtsModel,
-        );
-      });
-
-  Future<void> _changeFishTtsKey(
-    String? key,
-    List<Future<void> Function()> undo,
-    void Function() authorize,
-  ) async {
-    final previous = await _credentialStore.readFishTtsApiKey();
-    authorize();
-    undo.add(
-      () => previous == null
-          ? _credentialStore.deleteFishTtsApiKey()
-          : _credentialStore.saveFishTtsApiKey(previous),
-    );
-    if (key == null) {
-      await _credentialStore.deleteFishTtsApiKey();
-    } else {
-      await _credentialStore.saveFishTtsApiKey(key);
-    }
-    authorize();
-  }
-
+      _cloudTtsSettings.readFishTtsConfig();
   Future<void> saveFishTtsConfig({
     required String baseUrl,
     required String apiKey,
     required String model,
-  }) async {
-    final base = FishTtsClient.normalizeBaseUrl(baseUrl);
-    final key = apiKey.trim();
-    if (key.isEmpty) throw const FormatException('API Key 不能为空');
-    if (!isFishTtsModelId(model)) {
-      throw const FormatException('请选择有效的语音模型');
-    }
-    await _changeCredentialConfiguration(
-      kind: 'fish_tts',
-      id: 'default',
-      settingsKeys: [
-        _keyFishTtsBaseUrl,
-        _keyFishTtsModel,
-        _keyFishTtsVerifiedFingerprint,
-      ],
-      work: (undo, authorize) async {
-        await _changeFishTtsKey(key, undo, authorize);
-        await HiveBoxes.settings.put(_keyFishTtsBaseUrl, base.toString());
-        authorize();
-        await HiveBoxes.settings.put(_keyFishTtsModel, model);
-        authorize();
-        await HiveBoxes.settings.delete(_keyFishTtsVerifiedFingerprint);
-      },
-    );
-  }
-
-  Future<bool> isFishTtsVerified() =>
-      CredentialConfigurationAccess.exclusive(() async {
-        final config = await readFishTtsConfig();
-        return config != null &&
-            isFishTtsModelId(config.model) &&
-            HiveBoxes.settings.get(_keyFishTtsVerifiedFingerprint) ==
-                _fishTtsConfigFingerprint(config);
-      });
-
-  Future<void> markFishTtsVerified({required FishTtsConfig expectedConfig}) =>
-      _changeCredentialConfiguration(
-        kind: 'fish_tts',
-        id: 'default',
-        replacesCredentials: false,
-        settingsKeys: [_keyFishTtsVerifiedFingerprint],
-        work: (_, authorize) async {
-          final key = await _credentialStore.readFishTtsApiKey();
-          final config = key == null
-              ? null
-              : FishTtsConfig(
-                  base: FishTtsClient.normalizeBaseUrl(fishTtsBaseUrl),
-                  apiKey: key,
-                  model: fishTtsModel,
-                );
-          authorize();
-          if (config == null ||
-              _fishTtsConfigFingerprint(config) !=
-                  _fishTtsConfigFingerprint(expectedConfig)) {
-            throw const FormatException('Fish Audio 配置已改变，请重新验证');
-          }
-          await HiveBoxes.settings.put(
-            _keyFishTtsVerifiedFingerprint,
-            _fishTtsConfigFingerprint(config),
-          );
-        },
-      );
-
-  Future<void> deleteFishTtsConfig() => _changeCredentialConfiguration(
-    kind: 'fish_tts',
-    id: 'default',
-    settingsKeys: [
-      _keyFishTtsBaseUrl,
-      _keyFishTtsModel,
-      _keyFishTtsVerifiedFingerprint,
-      _keyTtsBackend,
-      _keyTtsCloudEnabled,
-    ],
-    work: (undo, authorize) async {
-      await _changeFishTtsKey(null, undo, authorize);
-      for (final key in [
-        _keyFishTtsBaseUrl,
-        _keyFishTtsModel,
-        _keyFishTtsVerifiedFingerprint,
-      ]) {
-        authorize();
-        await HiveBoxes.settings.delete(key);
-      }
-      if (ttsBackend == TtsBackend.fish) {
-        authorize();
-        await HiveBoxes.settings.put(_keyTtsBackend, 'none');
-        authorize();
-        await HiveBoxes.settings.put(_keyTtsCloudEnabled, false);
-      }
-    },
+  }) => _cloudTtsSettings.saveFishTtsConfig(
+    baseUrl: baseUrl,
+    apiKey: apiKey,
+    model: model,
   );
+  Future<bool> isFishTtsVerified() => _cloudTtsSettings.isFishTtsVerified();
+  Future<void> markFishTtsVerified({required FishTtsConfig expectedConfig}) =>
+      _cloudTtsSettings.markFishTtsVerified(expectedConfig: expectedConfig);
+  Future<void> deleteFishTtsConfig() => _cloudTtsSettings.deleteFishTtsConfig();
 
-  static String _fishTtsConfigFingerprint(FishTtsConfig config) => sha256
-      .convert(
-        utf8.encode(
-          jsonEncode([config.base.toString(), config.apiKey, config.model]),
-        ),
-      )
-      .toString();
-
-  String get mimoTtsBaseUrl => HiveBoxes.settings.get(
-    _keyMimoTtsBaseUrl,
-    defaultValue: MimoTtsClient.defaultBaseUrl,
-  ) as String;
-
-  String get mimoTtsModel => HiveBoxes.settings.get(
-    _keyMimoTtsModel,
-    defaultValue: kDefaultMimoTtsModel,
-  ) as String;
-
-  String get mimoTtsChineseVoice => HiveBoxes.settings.get(
-    _keyMimoTtsChineseVoice,
-    defaultValue: kMimoChineseVoices.first.shortName,
-  ) as String;
-
-  String get mimoTtsEnglishVoice => HiveBoxes.settings.get(
-    ProfileScope.key(_keyMimoTtsEnglishVoice),
-    defaultValue: kMimoEnglishVoices.first.shortName,
-  ) as String;
-
-  Future<void> setMimoTtsChineseVoice(String voice) async {
-    ParentAccessService.instance.assertAllowed();
-    if (!kMimoChineseVoices.any((item) => item.shortName == voice)) {
-      throw ArgumentError.value(voice, 'voice', '不是 MiMo 中文预置音色');
-    }
-    await HiveBoxes.settings.put(_keyMimoTtsChineseVoice, voice);
-  }
-
-  Future<void> setMimoTtsEnglishVoice(String voice) async {
-    ParentAccessService.instance.assertAllowed();
-    if (!kMimoEnglishVoices.any((item) => item.shortName == voice)) {
-      throw ArgumentError.value(voice, 'voice', '不是 MiMo 英文预置音色');
-    }
-    await HiveBoxes.settings.put(
-      ProfileScope.key(_keyMimoTtsEnglishVoice),
-      voice,
-    );
-  }
-
+  String get mimoTtsBaseUrl => _cloudTtsSettings.mimoTtsBaseUrl;
+  String get mimoTtsModel => _cloudTtsSettings.mimoTtsModel;
+  String get mimoTtsChineseVoice => _cloudTtsSettings.mimoTtsChineseVoice;
+  String get mimoTtsEnglishVoice => _cloudTtsSettings.mimoTtsEnglishVoice;
+  Future<void> setMimoTtsChineseVoice(String voice) =>
+      _cloudTtsSettings.setMimoTtsChineseVoice(voice);
+  Future<void> setMimoTtsEnglishVoice(String voice) =>
+      _cloudTtsSettings.setMimoTtsEnglishVoice(voice);
   Future<MimoTtsConfig?> readMimoTtsConfig() =>
-      CredentialConfigurationAccess.exclusive(() async {
-        _assertCredentialConsistent('mimo_tts', 'default');
-        final apiKey = await _credentialStore.readMimoTtsApiKey();
-        if (apiKey == null || apiKey.isEmpty) return null;
-        final base = MimoTtsClient.normalizeBaseUrl(mimoTtsBaseUrl);
-        return MimoTtsConfig(base: base, apiKey: apiKey, model: mimoTtsModel);
-      });
-
-  Future<void> _changeMimoTtsKey(
-    String? key,
-    List<Future<void> Function()> undo,
-    void Function() authorize,
-  ) async {
-    final previous = await _credentialStore.readMimoTtsApiKey();
-    authorize();
-    undo.add(
-      () => previous == null
-          ? _credentialStore.deleteMimoTtsApiKey()
-          : _credentialStore.saveMimoTtsApiKey(previous),
-    );
-    if (key == null) {
-      await _credentialStore.deleteMimoTtsApiKey();
-    } else {
-      await _credentialStore.saveMimoTtsApiKey(key);
-    }
-    authorize();
-  }
-
+      _cloudTtsSettings.readMimoTtsConfig();
   Future<void> saveMimoTtsConfig({
     required String baseUrl,
     required String apiKey,
     String model = kDefaultMimoTtsModel,
-  }) async {
-    final normalized = MimoTtsClient.normalizeBaseUrl(baseUrl);
-    final key = apiKey.trim();
-    if (key.isEmpty) throw ArgumentError('API Key 不能为空');
-    if (!isMimoTtsModelId(model)) {
-      throw const FormatException('请选择或输入有效的 MiMo 语音模型 ID');
-    }
-    await _changeCredentialConfiguration(
-      kind: 'mimo_tts',
-      id: 'default',
-      settingsKeys: [
-        _keyMimoTtsBaseUrl,
-        _keyMimoTtsModel,
-        _keyMimoTtsVerifiedFingerprint,
-      ],
-      work: (undo, authorize) async {
-        await _changeMimoTtsKey(key, undo, authorize);
-        await HiveBoxes.settings.put(_keyMimoTtsBaseUrl, normalized.toString());
-        authorize();
-        await HiveBoxes.settings.put(_keyMimoTtsModel, model);
-        authorize();
-        await HiveBoxes.settings.delete(_keyMimoTtsVerifiedFingerprint);
-      },
-    );
-  }
-
-  Future<bool> isMimoTtsVerified() =>
-      CredentialConfigurationAccess.exclusive(() async {
-        final config = await readMimoTtsConfig();
-        if (config == null) return false;
-        final stored =
-            HiveBoxes.settings.get(_keyMimoTtsVerifiedFingerprint) as String?;
-        if (stored == _mimoTtsConfigFingerprint(config)) return true;
-        // Old verification only covered base/key because the model was fixed.
-        // Accept it solely when no explicit model has ever been saved.
-        return !HiveBoxes.settings.containsKey(_keyMimoTtsModel) &&
-            config.model == kDefaultMimoTtsModel &&
-            stored == _mimoTtsConfigFingerprint(config, legacy: true);
-      });
-
-  Future<void> markMimoTtsVerified({MimoTtsConfig? expectedConfig}) {
-    return _changeCredentialConfiguration(
-      kind: 'mimo_tts',
-      id: 'default',
-      settingsKeys: [_keyMimoTtsVerifiedFingerprint],
-      replacesCredentials: false,
-      work: (_, authorize) async {
-        final key = await _credentialStore.readMimoTtsApiKey();
-        authorize();
-        if (key == null || key.isEmpty) throw StateError('尚未保存 MiMo 服务配置');
-        final config = MimoTtsConfig(
-          base: MimoTtsClient.normalizeBaseUrl(mimoTtsBaseUrl),
-          apiKey: key,
-          model: mimoTtsModel,
-        );
-        final fingerprint = _mimoTtsConfigFingerprint(config);
-        if (expectedConfig != null &&
-            fingerprint != _mimoTtsConfigFingerprint(expectedConfig)) {
-          throw const FormatException('MiMo 配置已改变，请重新验证');
-        }
-        await HiveBoxes.settings.put(
-          _keyMimoTtsVerifiedFingerprint,
-          fingerprint,
-        );
-      },
-    );
-  }
-
-  Future<void> deleteMimoTtsConfig() => _changeCredentialConfiguration(
-    kind: 'mimo_tts',
-    id: 'default',
-    settingsKeys: [
-      _keyMimoTtsVerifiedFingerprint,
-      _keyMimoTtsBaseUrl,
-      _keyMimoTtsModel,
-      _keyMimoTtsChineseVoice,
-    ],
-    work: (undo, authorize) async {
-      await _changeMimoTtsKey(null, undo, authorize);
-      for (final key in [
-        _keyMimoTtsVerifiedFingerprint,
-        _keyMimoTtsBaseUrl,
-        _keyMimoTtsModel,
-        _keyMimoTtsChineseVoice,
-      ]) {
-        authorize();
-        await HiveBoxes.settings.delete(key);
-      }
-    },
+  }) => _cloudTtsSettings.saveMimoTtsConfig(
+    baseUrl: baseUrl,
+    apiKey: apiKey,
+    model: model,
   );
+  Future<bool> isMimoTtsVerified() => _cloudTtsSettings.isMimoTtsVerified();
+  Future<void> markMimoTtsVerified({MimoTtsConfig? expectedConfig}) =>
+      _cloudTtsSettings.markMimoTtsVerified(expectedConfig: expectedConfig);
+  Future<void> deleteMimoTtsConfig() => _cloudTtsSettings.deleteMimoTtsConfig();
 
-  /// 读取自建服务完整配置；API Key 缺失时返回 null。
   Future<WorkerTtsConfig?> readWorkerTtsConfig() =>
-      CredentialConfigurationAccess.exclusive(() async {
-        _assertCredentialConsistent('worker_tts', 'default');
-        final apiKey = await _credentialStore.readWorkerTtsApiKey();
-        if (apiKey == null || apiKey.isEmpty) return null;
-        final base = WorkerTtsClient.normalizeBaseUrl(ttsCloudBaseUrl);
-        return WorkerTtsConfig(base: base, apiKey: apiKey);
-      });
-
-  Future<void> _changeWorkerTtsKey(
-    String? key,
-    List<Future<void> Function()> undo,
-    void Function() authorize,
-  ) async {
-    final previous = await _credentialStore.readWorkerTtsApiKey();
-    authorize();
-    undo.add(
-      () => previous == null
-          ? _credentialStore.deleteWorkerTtsApiKey()
-          : _credentialStore.saveWorkerTtsApiKey(previous),
-    );
-    if (key == null) {
-      await _credentialStore.deleteWorkerTtsApiKey();
-    } else {
-      await _credentialStore.saveWorkerTtsApiKey(key);
-    }
-    authorize();
-  }
-
-  /// 地址、密钥和验证状态一起保存；失败恢复原配置。
+      _cloudTtsSettings.readWorkerTtsConfig();
   Future<void> saveWorkerTtsConfig({
     required String baseUrl,
     required String apiKey,
-  }) async {
-    final normalized = WorkerTtsClient.normalizeBaseUrl(baseUrl);
-    final key = apiKey.trim();
-    if (key.isEmpty) throw ArgumentError('API Key 不能为空');
-    await _changeCredentialConfiguration(
-      kind: 'worker_tts',
-      id: 'default',
-      settingsKeys: [_keyTtsCloudBaseUrl, _keyWorkerTtsVerifiedFingerprint],
-      work: (undo, authorize) async {
-        await _changeWorkerTtsKey(key, undo, authorize);
-        await HiveBoxes.settings.put(
-          _keyTtsCloudBaseUrl,
-          normalized.toString(),
-        );
-        authorize();
-        await HiveBoxes.settings.delete(_keyWorkerTtsVerifiedFingerprint);
-      },
-    );
-  }
-
-  Future<bool> isWorkerTtsVerified() =>
-      CredentialConfigurationAccess.exclusive(() async {
-        final config = await readWorkerTtsConfig();
-        if (config == null) return false;
-        final stored =
-            HiveBoxes.settings.get(_keyWorkerTtsVerifiedFingerprint) as String?;
-        return stored == _workerTtsConfigFingerprint(config);
-      });
-
-  /// 验证结果只能标记实际探测的配置，不能标记等待期间被替换的配置。
-  Future<void> markWorkerTtsVerified({WorkerTtsConfig? expectedConfig}) {
-    return _changeCredentialConfiguration(
-      kind: 'worker_tts',
-      id: 'default',
-      settingsKeys: [_keyWorkerTtsVerifiedFingerprint],
-      replacesCredentials: false,
-      work: (_, authorize) async {
-        // 此处已在配置事务中，pending 标记由本次标记操作持有。
-        final key = await _credentialStore.readWorkerTtsApiKey();
-        authorize();
-        if (key == null || key.isEmpty) throw StateError('尚未保存自建语音服务配置');
-        final config = WorkerTtsConfig(
-          base: WorkerTtsClient.normalizeBaseUrl(ttsCloudBaseUrl),
-          apiKey: key,
-        );
-        final fingerprint = _workerTtsConfigFingerprint(config);
-        if (expectedConfig != null &&
-            fingerprint != _workerTtsConfigFingerprint(expectedConfig)) {
-          throw const FormatException('服务配置已改变，请重新验证');
-        }
-        await HiveBoxes.settings.put(
-          _keyWorkerTtsVerifiedFingerprint,
-          fingerprint,
-        );
-      },
-    );
-  }
-
-  /// 删除失败恢复原配置与云端开关。
-  Future<void> deleteWorkerTtsConfig() => _changeCredentialConfiguration(
-    kind: 'worker_tts',
-    id: 'default',
-    settingsKeys: [
-      _keyWorkerTtsVerifiedFingerprint,
-      _keyTtsCloudBaseUrl,
-      _keyTtsCloudVoice,
-      _keyTtsCloudStyle,
-      _keyTtsCloudEnabled,
-    ],
-    work: (undo, authorize) async {
-      await _changeWorkerTtsKey(null, undo, authorize);
-      for (final key in [
-        _keyWorkerTtsVerifiedFingerprint,
-        _keyTtsCloudBaseUrl,
-        _keyTtsCloudVoice,
-        _keyTtsCloudStyle,
-      ]) {
-        authorize();
-        await HiveBoxes.settings.delete(key);
-      }
-      if (ttsBackend == TtsBackend.worker) {
-        authorize();
-        await HiveBoxes.settings.put(_keyTtsCloudEnabled, false);
-      }
-    },
-  );
-
-  static String _workerTtsConfigFingerprint(WorkerTtsConfig config) {
-    final canonical = jsonEncode(<String>[
-      config.base.toString(),
-      config.apiKey,
-    ]);
-    return sha256.convert(utf8.encode(canonical)).toString();
-  }
-
-  static String _mimoTtsConfigFingerprint(
-    MimoTtsConfig config, {
-    bool legacy = false,
-  }) {
-    final canonical = jsonEncode(<String>[
-      config.base.toString(),
-      config.apiKey,
-      if (!legacy) config.model,
-    ]);
-    return sha256.convert(utf8.encode(canonical)).toString();
-  }
+  }) => _cloudTtsSettings.saveWorkerTtsConfig(baseUrl: baseUrl, apiKey: apiKey);
+  Future<bool> isWorkerTtsVerified() => _cloudTtsSettings.isWorkerTtsVerified();
+  Future<void> markWorkerTtsVerified({WorkerTtsConfig? expectedConfig}) =>
+      _cloudTtsSettings.markWorkerTtsVerified(expectedConfig: expectedConfig);
+  Future<void> deleteWorkerTtsConfig() =>
+      _cloudTtsSettings.deleteWorkerTtsConfig();
 
   // ============ LLM 应用题生成设置（可选，多厂商配置） ============
 
@@ -1677,7 +1083,7 @@ class SettingsRepository {
     required LlmScenario scenario,
     String? modelOverride,
   }) async {
-    _assertCredentialConsistent('llm', id);
+    CredentialConfigurationTransaction.assertReadable('llm', id);
     final providers = llmProviders;
     if (!providers.any((p) => p.id == id)) return null;
     final target = providers.firstWhere((p) => p.id == id);
@@ -1823,7 +1229,7 @@ class SettingsRepository {
     _pendingLlmSaves.add(operation);
     try {
       final key = apiKey.trim();
-      await _changeCredentialConfiguration(
+      await CredentialConfigurationTransaction.run(
         kind: 'llm',
         id: id,
         settingsKeys: [_keyLlmProviders, _keyLlmActiveProviderId],
@@ -1880,7 +1286,7 @@ class SettingsRepository {
   Future<void> deleteLlmProviderConfig(String id) async {
     ParentAccessService.instance.assertAllowed();
     _markLlmProviderWrite(id);
-    await _changeCredentialConfiguration(
+    await CredentialConfigurationTransaction.run(
       kind: 'llm',
       id: id,
       settingsKeys: [
@@ -1929,7 +1335,7 @@ class SettingsRepository {
   /// 读取指定配置的已存 Key（页面回退判断用）。
   Future<String?> readLlmApiKeyFor(String id) {
     return CredentialConfigurationAccess.exclusive(() {
-      _assertCredentialConsistent('llm', id);
+      CredentialConfigurationTransaction.assertReadable('llm', id);
       return _credentialStore.readLlmApiKeyFor(id);
     });
   }
@@ -1939,7 +1345,7 @@ class SettingsRepository {
   Future<void> clearLlmApiKey(String id) {
     ParentAccessService.instance.assertAllowed();
     _markLlmProviderWrite(id);
-    return _changeCredentialConfiguration(
+    return CredentialConfigurationTransaction.run(
       kind: 'llm',
       id: id,
       settingsKeys: const [],
@@ -1973,7 +1379,7 @@ class SettingsRepository {
     if (providers.isNotEmpty || legacyBase.trim().isEmpty) return;
 
     final id = LlmProviderConfig.generateId();
-    await _changeCredentialConfiguration(
+    await CredentialConfigurationTransaction.run(
       kind: 'llm',
       id: id,
       requireParent: false,
@@ -2415,382 +1821,58 @@ class SettingsRepository {
 
   // ============ 语音识别设置 ============
 
-  SpeechRecognitionMode get speechRecognitionMode {
-    return switch (HiveBoxes.settings.get(speechRecognitionModeKey)) {
-      'offline' => SpeechRecognitionMode.offline,
-      'doubao' => SpeechRecognitionMode.doubao,
-      'wetype' => SpeechRecognitionMode.wetype,
-      'tencent' => SpeechRecognitionMode.tencent,
-      null => SpeechRecognitionMode.doubao,
-      _ => SpeechRecognitionMode.doubao,
-    };
-  }
-
-  Future<void> setSpeechRecognitionMode(SpeechRecognitionMode mode) async {
-    ParentAccessService.instance.assertAllowed();
-    await HiveBoxes.settings.put(speechRecognitionModeKey, mode.name);
-  }
-
-  bool hasSpeechRecognitionConsent(SpeechRecognitionMode mode) {
-    if (mode == SpeechRecognitionMode.offline) return true;
-    final value = HiveBoxes.settings.get(
-      '$speechRecognitionConsentPrefix${mode.name}',
-    );
-    return value is int && value == speechRecognitionConsentVersion;
-  }
-
-  Future<void> approveSpeechRecognition(SpeechRecognitionMode mode) async {
-    ParentAccessService.instance.assertAllowed();
-    if (mode == SpeechRecognitionMode.offline) return;
-    await HiveBoxes.settings.put(
-      '$speechRecognitionConsentPrefix${mode.name}',
-      speechRecognitionConsentVersion,
-    );
-  }
-
-  DateTime? get tencentAsrVerifiedAt {
-    final value = HiveBoxes.settings.get(_keyTencentAsrVerifiedAt);
-    if (value is! int) return null;
-    return DateTime.fromMillisecondsSinceEpoch(value);
-  }
-
-  Future<TencentAsrCredentials?> readTencentAsrCredentials() {
-    return _credentialStore.readTencentAsrCredentials();
-  }
-
+  SpeechRecognitionMode get speechRecognitionMode =>
+      _speechRecognitionSettings.speechRecognitionMode;
+  Future<void> setSpeechRecognitionMode(SpeechRecognitionMode mode) =>
+      _speechRecognitionSettings.setSpeechRecognitionMode(mode);
+  bool hasSpeechRecognitionConsent(SpeechRecognitionMode mode) =>
+      _speechRecognitionSettings.hasSpeechRecognitionConsent(mode);
+  Future<void> approveSpeechRecognition(SpeechRecognitionMode mode) =>
+      _speechRecognitionSettings.approveSpeechRecognition(mode);
+  DateTime? get tencentAsrVerifiedAt =>
+      _speechRecognitionSettings.tencentAsrVerifiedAt;
+  Future<TencentAsrCredentials?> readTencentAsrCredentials() =>
+      _speechRecognitionSettings.readTencentAsrCredentials();
   Future<SpeechRecognitionSettingsSnapshot>
-  loadSpeechRecognitionSettingsSnapshot() async {
-    final credentials = await readTencentAsrCredentials();
-    final settings = await _resolveSpeechRecognitionSettings(credentials);
-    return SpeechRecognitionSettingsSnapshot(
-      credentials: credentials,
-      settings: settings,
-    );
-  }
-
-  Future<SpeechRecognitionSettingsState> loadSpeechRecognitionSettings() async {
-    final snapshot = await loadSpeechRecognitionSettingsSnapshot();
-    return snapshot.settings;
-  }
-
-  Future<SpeechRecognitionSettingsState> _resolveSpeechRecognitionSettings(
-    TencentAsrCredentials? credentials,
-  ) async {
-    final storedFingerprint =
-        HiveBoxes.settings.get(_keyTencentAsrCredentialFingerprint) as String?;
-    final verifiedAt = tencentAsrVerifiedAt;
-    final isVerified =
-        credentials != null &&
-        storedFingerprint == _credentialFingerprint(credentials) &&
-        verifiedAt != null;
-
-    return SpeechRecognitionSettingsState(
-      hasCredentials: credentials != null,
-      isVerified: isVerified,
-      verifiedAt: isVerified ? verifiedAt : null,
-      mode: speechRecognitionMode,
-      // 已配置 APPID 的旧用户保留实时优先；未配置时始终使用一句话。
-      preferRealtime:
-          credentials?.hasRealtimeCredentials == true &&
-          HiveBoxes.settings.get(
-                _keyTencentAsrPreferRealtime,
-                defaultValue: true,
-              ) ==
-              true,
-    );
-  }
-
-  Future<void> setTencentAsrPreferRealtime(bool value) async {
-    ParentAccessService.instance.assertAllowed();
-    final credentials = await readTencentAsrCredentials();
-    await HiveBoxes.settings.put(
-      _keyTencentAsrPreferRealtime,
-      value && credentials?.hasRealtimeCredentials == true,
-    );
-  }
-
+  loadSpeechRecognitionSettingsSnapshot() =>
+      _speechRecognitionSettings.loadSpeechRecognitionSettingsSnapshot();
+  Future<SpeechRecognitionSettingsState>
+  loadSpeechRecognitionSettings() async =>
+      (await loadSpeechRecognitionSettingsSnapshot()).settings;
+  Future<void> setTencentAsrPreferRealtime(bool value) =>
+      _speechRecognitionSettings.setTencentAsrPreferRealtime(value);
   Future<void> saveTencentAsrCredentials({
     required String secretId,
     required String secretKey,
-  }) async {
-    ParentAccessService.instance.assertAllowed();
-    final normalizedId = secretId.trim();
-    final normalizedKey = secretKey.trim();
-    if (normalizedId.isEmpty || normalizedKey.isEmpty) {
-      throw ArgumentError('SecretId 和 SecretKey 不能为空');
-    }
-    final existing = await readTencentAsrCredentials();
-    final keysUnchanged =
-        existing?.secretId == normalizedId &&
-        existing?.secretKey == normalizedKey;
-    final credentials = TencentAsrCredentials(
-      secretId: normalizedId,
-      secretKey: normalizedKey,
-      appId: keysUnchanged ? existing!.appId : '',
-    );
-    final changed =
-        existing == null ||
-        _credentialFingerprint(existing) != _credentialFingerprint(credentials);
-    if (changed) {
-      await invalidateTencentAsrVerification();
-    }
-    if (!keysUnchanged) {
-      await HiveBoxes.settings.put(_keyTencentAsrPreferRealtime, false);
-    }
-    await _credentialStore.saveTencentAsrCredentials(credentials);
-  }
-
-  Future<void> saveTencentAsrAppId(String appId) async {
-    ParentAccessService.instance.assertAllowed();
-    final current = await readTencentAsrCredentials();
-    if (current == null) {
-      throw StateError('请先保存 SecretId 和 SecretKey');
-    }
-    final updated = TencentAsrCredentials(
-      secretId: current.secretId,
-      secretKey: current.secretKey,
-      appId: appId.trim(),
-    );
-    if (_credentialFingerprint(current) != _credentialFingerprint(updated)) {
-      await invalidateTencentAsrVerification();
-    }
-    if (!updated.hasRealtimeCredentials) {
-      await HiveBoxes.settings.put(_keyTencentAsrPreferRealtime, false);
-    }
-    await _credentialStore.saveTencentAsrCredentials(updated);
-  }
-
+  }) => _speechRecognitionSettings.saveTencentAsrCredentials(
+    secretId: secretId,
+    secretKey: secretKey,
+  );
+  Future<void> saveTencentAsrAppId(String appId) =>
+      _speechRecognitionSettings.saveTencentAsrAppId(appId);
   Future<void> markTencentAsrCredentialsVerified({
     required TencentAsrCredentials testedCredentials,
     DateTime? verifiedAt,
-  }) async {
-    ParentAccessService.instance.assertAllowed();
-    final current = await readTencentAsrCredentials();
-    if (current == null ||
-        _credentialFingerprint(current) !=
-            _credentialFingerprint(testedCredentials)) {
-      await invalidateTencentAsrVerification();
-      throw StateError('腾讯云密钥已发生变化，请重新测试');
-    }
+  }) => _speechRecognitionSettings.markTencentAsrCredentialsVerified(
+    testedCredentials: testedCredentials,
+    verifiedAt: verifiedAt,
+  );
+  Future<void> invalidateTencentAsrVerification() =>
+      _speechRecognitionSettings.invalidateTencentAsrVerification();
+  Future<void> deleteTencentAsrCredentials() =>
+      _speechRecognitionSettings.deleteTencentAsrCredentials();
 
-    await HiveBoxes.settings.put(
-      _keyTencentAsrCredentialFingerprint,
-      _credentialFingerprint(current),
-    );
-    await HiveBoxes.settings.put(
-      _keyTencentAsrVerifiedAt,
-      (verifiedAt ?? DateTime.now()).millisecondsSinceEpoch,
-    );
-  }
+  // ============ WebDAV 配置 ============
 
-  Future<void> invalidateTencentAsrVerification() async {
-    await HiveBoxes.settings.delete(_keyTencentAsrCredentialFingerprint);
-    await HiveBoxes.settings.delete(_keyTencentAsrVerifiedAt);
-  }
-
-  Future<void> deleteTencentAsrCredentials() async {
-    ParentAccessService.instance.assertAllowed();
-    await invalidateTencentAsrVerification();
-    await HiveBoxes.settings.put(_keyTencentAsrPreferRealtime, false);
-    await _credentialStore.deleteTencentAsrCredentials();
-  }
-
-  static String _credentialFingerprint(TencentAsrCredentials credentials) {
-    // 保留旧版本未配置 APPID 时的指纹格式，避免升级后让既有用户重新测试。
-    final canonical = jsonEncode(<String>[
-      credentials.secretId,
-      credentials.secretKey,
-      if (credentials.appId.trim().isNotEmpty) credentials.appId,
-    ]);
-    return sha256.convert(utf8.encode(canonical)).toString();
-  }
-
-  // ============ WebDAV 配置（移至底部） ============
-
-  final SecureCredentialStore _credentialStore;
-
-  /// 所有 WebDAV 同步配置（不含凭据，仅用于列表展示）。
   List<WebDavConfig> get webDavConfigs => webDavConfigsDetailed.configs;
-
-  /// 所有 WebDAV 同步配置 + 因不合法被忽略的条数（供列表页提示）。
-  ///
-  /// `skipped` 只统计逐条非法的条目；整串 JSON 损坏时记 0（按「无配置」
-  /// 处理，那是存储项损坏而非「有 N 条不合法」）。凭据为空**不**算非法，
-  /// 详见 `WebDavConfig.tryCreate`。
-  ({List<WebDavConfig> configs, int skipped}) get webDavConfigsDetailed {
-    final json = HiveBoxes.settings.get(_keyWebDavConfigs) as String?;
-    final result = WebDavConfig.decodeListDetailed(json);
-    return (configs: result.configs, skipped: result.skipped);
-  }
-
-  /// 配置列表的**可变副本**，供 `saveWebDavConfig` / `deleteWebDavConfig`
-  /// 就地增删改。
-  ///
-  /// 不能直接改 [webDavConfigs] 的返回值：那来自 `decodeListDetailed` 内部的
-  /// 累加列表，且 `const WebDavConfigDecodeResult([], 0)` 在「无配置」时返回的
-  /// 是**编译期常量空列表**，对它 `add` 会抛
-  /// `Unsupported operation: Cannot add to an unmodifiable list`。
-  /// 也就是说，「保存第一条配置」这条路径此前必然崩溃。
-  List<WebDavConfig> _mutableConfigs() => List<WebDavConfig>.of(webDavConfigs);
-
-  /// 一次性迁移：把 Hive 中仍带明文凭据的配置搬进安全存储并置空。
-  ///
-  /// 启动时对所有配置跑一遍（`saveWebDavConfig` 只覆盖此后写入的配置，
-  /// 历史版本留下的明文凭据需要这里兜底）。
-  ///
-  /// **顺序必须是「先写安全存储成功，再清 Hive」**：任一条写失败就保留该条
-  /// 原值（明文留在 Hive 里仍可被读取，比直接丢失凭据安全），并只记日志、
-  /// 不中断整批迁移。每条独立提交，空凭据配置无需写入。
+  ({List<WebDavConfig> configs, int skipped}) get webDavConfigsDetailed =>
+      _webDavSettings.webDavConfigsDetailed;
   Future<void> migratePlaintextWebDavCredentials() =>
-      CredentialConfigurationAccess.exclusive(
-        _migratePlaintextWebDavCredentials,
-      );
-
-  Future<void> _migratePlaintextWebDavCredentials() async {
-    final raw = HiveBoxes.settings.get(_keyWebDavConfigs) as String?;
-    final result = WebDavConfig.decodeListDetailed(raw);
-    if (result.configs.isEmpty) return;
-
-    for (final config in result.configs) {
-      if (config.username.isEmpty && config.password.isEmpty) {
-        continue;
-      }
-      try {
-        await _migrateWebDavConfig(config);
-      } on Object {
-        AppLogger.e('WebDAV 凭据迁移失败，保留 Hive 原值', tag: 'Startup');
-      }
-    }
-  }
-
-  Future<void> _migrateWebDavConfig(WebDavConfig config) =>
-      _changeCredentialConfiguration(
-        kind: 'webdav',
-        id: config.id,
-        requireParent: false,
-        settingsKeys: [_keyWebDavConfigs],
-        work: (undo, authorize) async {
-          await _changeWebDavCredentials(
-            config.id,
-            (username: config.username, password: config.password),
-            undo,
-            authorize,
-          );
-          await _saveConfigsToHive(
-            webDavConfigs.map((c) {
-              if (c.id != config.id) return c;
-              return WebDavConfig(
-                id: c.id,
-                name: c.name,
-                url: c.url,
-                username: '',
-                password: '',
-                remotePath: c.remotePath,
-              );
-            }).toList(),
-          );
-        },
-      );
-
-  /// 加载完整的 WebDAV 配置（含凭据）。
-  ///
-  /// 若安全存储中无凭据，尝试从 Hive 迁移旧明文凭据。
+      _webDavSettings.migratePlaintextWebDavCredentials();
   Future<WebDavConfig> loadWebDavConfigWithCredentials(WebDavConfig config) =>
-      CredentialConfigurationAccess.exclusive(
-        () => _loadWebDavConfigWithCredentials(config),
-      );
-
-  Future<WebDavConfig> _loadWebDavConfigWithCredentials(
-    WebDavConfig requested,
-  ) async {
-    _assertCredentialConsistent('webdav', requested.id);
-    final config = webDavConfigs.where((c) => c.id == requested.id).firstOrNull;
-    if (config == null) throw const FormatException('网盘配置已删除，请重新选择');
-    // 先尝试从安全存储读取
-    final creds = await _credentialStore.readWebDavCredentials(config.id);
-    if (creds != null) {
-      return WebDavConfig(
-        id: config.id,
-        name: config.name,
-        url: config.url,
-        username: creds.username,
-        password: creds.password,
-        remotePath: config.remotePath,
-      );
-    }
-
-    // 安全存储无数据，检查 Hive 中是否有旧明文凭据（迁移）
-    if (config.username.isNotEmpty && config.password.isNotEmpty) {
-      await _migrateWebDavConfig(config);
-      return config; // 原始 config 已含凭据
-    }
-
-    return config;
-  }
-
-  /// 保存（新增或更新）一条 WebDAV 配置。
-  ///
-  /// 凭据存入安全存储，非敏感信息存入 Hive。
-  Future<void> saveWebDavConfig(WebDavConfig config) async {
-    ParentAccessService.instance.assertAllowed();
-    await _changeCredentialConfiguration(
-      kind: 'webdav',
-      id: config.id,
-      settingsKeys: [_keyWebDavConfigs],
-      work: (undo, authorize) async {
-        // 凭据 → 安全存储
-        await _changeWebDavCredentials(
-          config.id,
-          (username: config.username, password: config.password),
-          undo,
-          authorize,
-        );
-
-        // 非敏感信息 → Hive（凭据字段**刻意**置空）。
-        //
-        // 凭据不落盘是本模块的设计不变量：Hive 中的配置形状永远不含凭据，读取
-        // 时由 loadWebDavConfigWithCredentials 从安全存储重新注入。不要「优化」
-        // 成把 config 原样写入（例如复用同一个对象、或补上 username/password），
-        // 那会让明文密码永久留在未加密的 settings box 里。
-        final stripped = WebDavConfig(
-          id: config.id,
-          name: config.name,
-          url: config.url,
-          username: '',
-          password: '',
-          remotePath: config.remotePath,
-        );
-        final list = _mutableConfigs();
-        final index = list.indexWhere((c) => c.id == config.id);
-        if (index >= 0) {
-          list[index] = stripped;
-        } else {
-          list.add(stripped);
-        }
-        await _saveConfigsToHive(list);
-      },
-    );
-  }
-
-  /// 删除一条 WebDAV 配置。
-  Future<void> deleteWebDavConfig(String id) async {
-    ParentAccessService.instance.assertAllowed();
-    await _changeCredentialConfiguration(
-      kind: 'webdav',
-      id: id,
-      settingsKeys: [_keyWebDavConfigs],
-      work: (undo, authorize) async {
-        await _changeWebDavCredentials(id, null, undo, authorize);
-        final list = _mutableConfigs()..removeWhere((c) => c.id == id);
-        await _saveConfigsToHive(list);
-      },
-    );
-  }
-
-  Future<void> _saveConfigsToHive(List<WebDavConfig> configs) async {
-    await HiveBoxes.settings.put(
-      _keyWebDavConfigs,
-      WebDavConfig.encodeList(configs),
-    );
-  }
+      _webDavSettings.loadWebDavConfigWithCredentials(config);
+  Future<void> saveWebDavConfig(WebDavConfig config) =>
+      _webDavSettings.saveWebDavConfig(config);
+  Future<void> deleteWebDavConfig(String id) =>
+      _webDavSettings.deleteWebDavConfig(id);
 }
