@@ -1,16 +1,23 @@
-// lib/features/home/learning_calendar_page.dart
-//
-// 层级：features/home
-// 职责：学习日历 — 月度热力图展示每日学习情况，直观呈现打卡记录。
-
+// 学习与打卡日历：按当前目标核对历史记录，补记已完成但忘记打卡的日期。
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
+import 'package:poemath/core/utils/logger.dart';
+import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/data/models/check_in.dart';
-import 'package:poemath/data/providers/repository_providers.dart';
-import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/data/providers/achievement_providers.dart';
+import 'package:poemath/data/repositories/check_in_repository.dart';
+import 'package:poemath/data/repositories/daily_goal_repository.dart';
+import 'package:poemath/data/repositories/practice_draft_repository.dart';
+import 'package:poemath/domain/daily_goal_activity.dart';
+import 'package:poemath/domain/daily_goal_progress.dart';
+import 'package:poemath/features/profile/providers/stats_chart_providers.dart';
+import 'package:poemath/features/home/check_in_calendar_grid.dart';
+import 'package:poemath/features/home/providers/check_in_calendar_providers.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 
 class LearningCalendarPage extends ConsumerStatefulWidget {
@@ -23,447 +30,436 @@ class LearningCalendarPage extends ConsumerStatefulWidget {
 
 class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
   late DateTime _currentMonth;
-  Map<int, ({int count, int seconds})> _englishDays = {};
+  late DateTime _selectedDay;
+  late final PracticeDraftRepository _mutation;
+  bool _saving = false;
 
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
-    _currentMonth = DateTime(now.year, now.month);
+    _selectedDay = ref.read(checkInRepoProvider).today;
+    _currentMonth = DateTime(_selectedDay.year, _selectedDay.month);
+    _mutation = PracticeDraftRepository();
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    ref.watch(dayKeyProvider);
+    ref.watch(checkInCalendarRevisionProvider);
     final repo = ref.watch(checkInRepoProvider);
+    final goalsRepo = ref.watch(dailyGoalRepositoryProvider);
+    final history = ref.watch(calendarGoalHistoryProvider);
     final records = repo.getByMonth(_currentMonth.year, _currentMonth.month);
-    final streak = ref.watch(streakProvider);
-    ref.watch(todayLearningActivityCountsProvider);
-    final english = ref
-        .watch(learningActivityRepositoryProvider)
-        .completedBetween(
-          _currentMonth,
-          DateTime(_currentMonth.year, _currentMonth.month + 1),
-        )
-        .where(
-          (a) =>
-              a.typeOrNull == LearningActivityType.englishPractice ||
-              a.typeOrNull == LearningActivityType.englishSpeaking,
-        );
-    _englishDays = {};
-    for (final a in english) {
-      final day = a.completedAt.day, old = _englishDays[a.completedAt.day];
-      _englishDays[day] = (
-        count: (old?.count ?? 0) + 1,
-        seconds: (old?.seconds ?? 0) + a.durationSeconds,
-      );
-    }
-
-    // 构建日期 → 打卡记录映射
-    final checkInMap = <int, CheckIn>{};
-    for (final r in records) {
-      final parts = r.date.split('-');
-      if (parts.length == 3) {
-        checkInMap[int.parse(parts[2])] = r;
-      }
-    }
-
-    final monthLabel = '${_currentMonth.year}年${_currentMonth.month}月';
+    final checkIns = {
+      for (final record in records) DateTime.parse(record.date).day: record,
+    };
+    final dailyStats = buildDailyStats(
+      days: DateUtils.getDaysInMonth(_currentMonth.year, _currentMonth.month),
+      now: DateTime(_currentMonth.year, _currentMonth.month + 1, 0),
+    );
+    final today = repo.today;
+    final days = [
+      for (
+        var day = 1;
+        day <=
+            DateUtils.getDaysInMonth(_currentMonth.year, _currentMonth.month);
+        day++
+      )
+        CheckInCalendarDay(
+          date: DateTime(_currentMonth.year, _currentMonth.month, day),
+          today: today,
+          checkedIn: checkIns[day]?.isCheckedIn ?? false,
+          goals: goalsRepo.forDay(
+            DateTime(_currentMonth.year, _currentMonth.month, day),
+            history: history,
+          ),
+        ),
+    ];
+    final selected = days[_selectedDay.day - 1];
+    final checkedCount = days
+        .where((day) => day.checkedIn && !day.isFuture)
+        .length;
+    final availableCount = days.where((day) => day.canMakeUp).length;
+    final statsHeight =
+        _textHeight(context, '0', theme.textTheme.titleLarge) +
+        _textHeight(context, '连续打卡', theme.textTheme.labelSmall) +
+        SpacingTokens.xs +
+        SpacingTokens.sm * 2;
 
     return AppScaffold(
       appBar: AppBar(
+        toolbarHeight: statsHeight < kToolbarHeight
+            ? kToolbarHeight
+            : statsHeight,
         centerTitle: true,
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              onPressed: _previousMonth,
-              icon: const Icon(Icons.chevron_left),
-              tooltip: '上个月',
-            ),
-            Flexible(
-              child: AutoFitLine(
-                child: Text(
-                  monthLabel,
-                  maxLines: 1,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+        titleSpacing: SpacingTokens.xs,
+        title: AutoFitLine(
+          child: Row(
+            key: const ValueKey('learning-calendar-navigation-stats'),
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _stat(theme, '${repo.calculateStreak()}', '连续打卡'),
+              const SizedBox(width: SpacingTokens.sm),
+              _stat(theme, '${_learningDays(history, records)}', '本月学习'),
+              const SizedBox(width: SpacingTokens.sm),
+              _stat(
+                theme,
+                '${dailyStats.fold<int>(0, (sum, day) => sum + day.starsEarned)}',
+                '本月星星',
               ),
-            ),
-            IconButton(
-              onPressed: _isCurrentMonth ? null : _nextMonth,
-              icon: const Icon(Icons.chevron_right),
-              tooltip: '下个月',
-            ),
-          ],
+            ],
+          ),
         ),
-        // 与左侧返回按钮保持对称，月份导航在页面中间显示。
-        actions: const [SizedBox(width: kToolbarHeight)],
       ),
       body: SafeArea(
+        top: false,
         child: AnimatedPageBody(
-          padding: const EdgeInsets.fromLTRB(
-            SpacingTokens.lg,
-            SpacingTokens.sm,
-            SpacingTokens.lg,
-            SpacingTokens.lg,
+          // 320dp 下保留七个至少 44dp 的日期点击区。
+          padding: const EdgeInsets.symmetric(
+            horizontal: SpacingTokens.xs,
+            vertical: SpacingTokens.sm,
           ),
           children: [
-            // 统计概览
             ColoredCard(
               color: theme.colorScheme.primary,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
+              padding: const EdgeInsets.symmetric(vertical: SpacingTokens.sm),
+              child: Column(
                 children: [
-                  Expanded(
-                    child: _buildStat(
-                      theme,
-                      Icons.local_fire_department_rounded,
-                      '$streak',
-                      '连续打卡',
-                      theme.colorScheme.error,
-                    ),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final labelMaxWidth =
+                          (constraints.maxWidth -
+                                  kMinInteractiveDimension * 2 -
+                                  SpacingTokens.sm)
+                              .clamp(0.0, double.infinity);
+                      return Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          IconButton(
+                            onPressed: _saving ? null : () => _changeMonth(-1),
+                            tooltip: '上个月',
+                            icon: const Icon(Icons.chevron_left),
+                          ),
+                          const SizedBox(width: SpacingTokens.xs),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: labelMaxWidth,
+                            ),
+                            child: AutoFitLine(
+                              child: Text(
+                                '${_currentMonth.year}年${_currentMonth.month}月',
+                                style: theme.textTheme.titleMedium,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: SpacingTokens.xs),
+                          IconButton(
+                            onPressed:
+                                _saving ||
+                                    (_currentMonth.year == today.year &&
+                                        _currentMonth.month == today.month)
+                                ? null
+                                : () => _changeMonth(1),
+                            tooltip: '下个月',
+                            icon: const Icon(Icons.chevron_right),
+                          ),
+                        ],
+                      );
+                    },
                   ),
-                  Expanded(
-                    child: _buildStat(
-                      theme,
-                      Icons.event_available,
-                      '${{...checkInMap.keys, ..._englishDays.keys}.length}',
-                      '本月学习',
-                      theme.colorScheme.primary,
-                    ),
+                  CheckInCalendarGrid(
+                    days: days,
+                    selected: _selectedDay,
+                    onSelected: _saving
+                        ? null
+                        : (date) => setState(() => _selectedDay = date),
                   ),
-                  Expanded(
-                    child: _buildStat(
-                      theme,
-                      Icons.star_rounded,
-                      '${records.fold<int>(0, (s, r) => s + r.starsEarned)}',
-                      '本月星星',
-                      theme.semantic.caution,
+                  const SizedBox(height: SpacingTokens.sm),
+                  Wrap(
+                    spacing: SpacingTokens.md,
+                    runSpacing: SpacingTokens.xs,
+                    children: [
+                      _legend(theme, Icons.check_circle_outline, '已打卡'),
+                      _legend(theme, Icons.add_circle_outline, '可补卡'),
+                      _legend(theme, Icons.radio_button_unchecked, '未完成'),
+                    ],
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: SpacingTokens.sm),
+                    child: Text(
+                      '本月已打卡 $checkedCount 天 · 可补卡 $availableCount 天',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelSmall,
                     ),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: SpacingTokens.md),
-
-            // 日历网格
-            _buildCalendarGrid(theme, checkInMap),
-            const SizedBox(height: SpacingTokens.md),
-
-            // 热力图图例
-            _buildLegend(theme),
-            const SizedBox(height: SpacingTokens.lg),
+            _dayDetail(theme, selected, dailyStats[selected.date.day - 1]),
           ],
         ),
       ),
     );
   }
 
-  bool get _isCurrentMonth {
-    final now = DateTime.now();
-    return _currentMonth.year == now.year && _currentMonth.month == now.month;
-  }
-
-  void _previousMonth() {
+  void _changeMonth(int offset) {
+    final today = ref.read(checkInRepoProvider).today;
     setState(() {
-      _currentMonth = DateTime(_currentMonth.year, _currentMonth.month - 1);
+      _currentMonth = DateTime(
+        _currentMonth.year,
+        _currentMonth.month + offset,
+      );
+      final last = DateUtils.getDaysInMonth(
+        _currentMonth.year,
+        _currentMonth.month,
+      );
+      var day = _selectedDay.day.clamp(1, last);
+      if (_currentMonth.year == today.year &&
+          _currentMonth.month == today.month) {
+        day = day.clamp(1, today.day);
+      }
+      _selectedDay = DateTime(_currentMonth.year, _currentMonth.month, day);
     });
   }
 
-  void _nextMonth() {
-    setState(() {
-      _currentMonth = DateTime(_currentMonth.year, _currentMonth.month + 1);
-    });
+  int _learningDays(DailyGoalHistory history, List<CheckIn> records) {
+    final dates = <int>{
+      for (final record in records) DateTime.parse(record.date).day,
+    };
+    void include(DateTime? value) {
+      if (value == null) return;
+      final day = value.toLocal();
+      if (day.year == _currentMonth.year && day.month == _currentMonth.month) {
+        dates.add(day.day);
+      }
+    }
+
+    for (final activity in history.activities) {
+      include(activity.completedAt);
+    }
+    for (final session in history.sessions) {
+      if (session.isComplete) include(session.finishedAt);
+    }
+    for (final challenge in history.challenges) {
+      include(challenge.createdAt);
+    }
+    for (final poem in history.poems) {
+      include(poem.firstStudiedAt);
+      include(poem.lastStudiedAt);
+    }
+    return dates.length;
   }
 
-  Widget _buildCalendarGrid(ThemeData theme, Map<int, CheckIn> checkInMap) {
-    final daysInMonth = DateUtils.getDaysInMonth(
-      _currentMonth.year,
-      _currentMonth.month,
-    );
-    // 月初是周几（1=周一, 7=周日）
-    final firstWeekday = DateTime(
-      _currentMonth.year,
-      _currentMonth.month,
-    ).weekday;
-    final today = DateTime.now();
-    final isThisMonth =
-        _currentMonth.year == today.year && _currentMonth.month == today.month;
-
-    const weekLabels = ['一', '二', '三', '四', '五', '六', '日'];
-
-    return Column(
-      children: [
-        // 星期标题行
-        Row(
-          children: weekLabels.map((label) {
-            return Expanded(
-              child: Center(
-                child: Text(
-                  label,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-        const SizedBox(height: SpacingTokens.xs),
-
-        // 日期格子
-        ...List.generate(_rowCount(daysInMonth, firstWeekday), (week) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: SpacingTokens.xs),
-            child: Row(
-              children: List.generate(7, (col) {
-                final dayIndex = week * 7 + col - (firstWeekday - 1);
-                if (dayIndex < 1 || dayIndex > daysInMonth) {
-                  return const Expanded(child: SizedBox(height: 44));
-                }
-                final checkIn = checkInMap[dayIndex];
-                final isToday = isThisMonth && dayIndex == today.day;
-                return Expanded(
-                  child: _buildDayCell(theme, dayIndex, checkIn, isToday),
-                );
-              }),
-            ),
-          );
-        }),
-      ],
-    );
+  double _textHeight(BuildContext context, String text, TextStyle? style) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    return painter.height;
   }
 
-  int _rowCount(int daysInMonth, int firstWeekday) {
-    return ((daysInMonth + firstWeekday - 1) / 7).ceil();
-  }
-
-  Widget _buildDayCell(
-    ThemeData theme,
-    int day,
-    CheckIn? checkIn,
-    bool isToday,
-  ) {
-    final level = _activityLevel(checkIn, _englishDays[day]?.count ?? 0);
-    final bgColor = _levelColor(theme, level);
-
-    return GestureDetector(
-      onTap: checkIn != null || _englishDays.containsKey(day)
-          ? () => _showDayDetail(day, checkIn)
-          : null,
-      child: Container(
-        height: 44,
-        margin: const EdgeInsets.all(2),
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(SpacingTokens.radiusSmall),
-          border: isToday
-              ? Border.all(color: theme.colorScheme.primary, width: 2)
-              : null,
-        ),
-        alignment: Alignment.center,
-        child: AutoFitLine(
-          child: Text(
-            '$day',
-            maxLines: 1,
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontWeight: isToday ? FontWeight.bold : null,
-              color: level >= 3
-                  ? theme.colorScheme.onPrimary
-                  : theme.colorScheme.onSurface,
-            ),
-          ),
+  Widget _stat(ThemeData theme, String value, String label) => Column(
+    mainAxisSize: MainAxisSize.min,
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      AutoFitLine(child: Text(value, style: theme.textTheme.titleLarge)),
+      AutoFitLine(
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.labelSmall,
         ),
       ),
-    );
-  }
+    ],
+  );
 
-  /// 活跃等级：0=无，1=少量，2=中等，3=活跃，4=非常活跃
-  int _activityLevel(CheckIn? checkIn, int englishCount) {
-    final total =
-        (checkIn?.poemCount ?? 0) +
-        (checkIn?.legacyCompatibleMathTotalCount ?? 0) +
-        englishCount;
-    if (total == 0) return 0;
-    if (total <= 3) return 1;
-    if (total <= 10) return 2;
-    if (total <= 20) return 3;
-    return 4;
-  }
+  Widget _legend(ThemeData theme, IconData icon, String label) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(icon, size: SpacingTokens.md, color: theme.colorScheme.primary),
+      const SizedBox(width: SpacingTokens.xs),
+      Text(label, style: theme.textTheme.labelSmall),
+    ],
+  );
 
-  Color _levelColor(ThemeData theme, int level) {
-    final primary = theme.colorScheme.primary;
-    return switch (level) {
-      0 => theme.colorScheme.surfaceContainerHighest,
-      1 => primary.withValues(alpha: 0.2),
-      2 => primary.withValues(alpha: 0.4),
-      // 中高活跃度需要足够实的底色，才能承载 onPrimary 日期文字。
-      3 => primary.withValues(alpha: 0.92),
-      _ => primary,
-    };
-  }
-
-  Widget _buildLegend(ThemeData theme) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+  Widget _dayDetail(ThemeData theme, CheckInCalendarDay day, DailyStat stats) {
+    final englishCount =
+        stats.englishPracticeCount + stats.englishSpeakingCount;
+    final showStatusCard =
+        day.checkedIn || day.canMakeUp || (day.isToday && day.complete);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          '少',
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(width: SpacingTokens.xs),
-        for (int i = 0; i <= 4; i++) ...[
-          Container(
-            width: 16,
-            height: 16,
-            margin: const EdgeInsets.symmetric(horizontal: 2),
-            decoration: BoxDecoration(
-              color: _levelColor(theme, i),
-              borderRadius: BorderRadius.circular(3),
-            ),
-          ),
-        ],
-        const SizedBox(width: SpacingTokens.xs),
-        Text(
-          '多',
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
-    );
-  }
-
-  void _showDayDetail(int day, CheckIn? checkIn) {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (ctx) {
-        final theme = Theme.of(ctx);
-        final minutes =
-            ((checkIn?.durationSeconds ?? 0) +
-                (_englishDays[day]?.seconds ?? 0)) ~/
-            60;
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(SpacingTokens.lg),
+        if (showStatusCard) ...[
+          ColoredCard(
+            color: theme.colorScheme.primary,
             child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  '${_currentMonth.month} 月 $day 日学习记录',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
+                  '${day.date.month}月${day.date.day}日 · ${day.status}',
+                  style: theme.textTheme.titleMedium,
+                ),
+                const SizedBox(height: SpacingTokens.sm),
+                Text(
+                  day.checkedIn
+                      ? '这一天的打卡已记录。'
+                      : day.canMakeUp
+                      ? '这一天已完成打卡目标，可以补卡。'
+                      : '今天的目标已完成，去首页打卡吧。',
+                ),
+                if (day.canMakeUp) ...[
+                  const SizedBox(height: SpacingTokens.md),
+                  FilledButton.icon(
+                    onPressed: _saving ? null : () => _makeUp(day.date),
+                    icon: const Icon(Icons.event_available_outlined),
+                    label: Text(_saving ? '正在补卡…' : '补卡'),
                   ),
-                ),
-                const SizedBox(height: SpacingTokens.md),
-                _buildDetailRow(
-                  theme,
-                  Icons.menu_book_rounded,
-                  '诗词学习',
-                  '${checkIn?.poemCount ?? 0} 首',
-                  theme.colorScheme.primary,
-                ),
-                const SizedBox(height: SpacingTokens.sm),
-                _buildDetailRow(
-                  theme,
-                  Icons.calculate_rounded,
-                  '口算答题',
-                  '${checkIn?.mathCorrectCount ?? 0}/'
-                      '${checkIn?.legacyCompatibleMathTotalCount ?? 0} 题',
-                  theme.semantic.secondaryForeground,
-                ),
-                const SizedBox(height: SpacingTokens.sm),
-                _buildDetailRow(
-                  theme,
-                  Icons.star_rounded,
-                  '获得星星',
-                  '${checkIn?.starsEarned ?? 0}',
-                  theme.semantic.caution,
-                ),
-                const SizedBox(height: SpacingTokens.sm),
-                _buildDetailRow(
-                  theme,
-                  Icons.timer_outlined,
-                  '学习时长',
-                  '$minutes 分钟',
-                  theme.colorScheme.tertiary,
-                ),
-                if (_englishDays.containsKey(day)) ...[
-                  const SizedBox(height: SpacingTokens.sm),
-                  _buildDetailRow(
-                    theme,
-                    Icons.translate_outlined,
-                    '英语练习与跟读',
-                    '${_englishDays[day]!.count} 次',
-                    theme.colorScheme.primary,
+                ] else if (day.isToday && !day.checkedIn) ...[
+                  const SizedBox(height: SpacingTokens.md),
+                  TextButton(
+                    onPressed: () => context.go(AppRoutes.home),
+                    child: const Text('去首页打卡'),
                   ),
                 ],
-                const SizedBox(height: SpacingTokens.md),
               ],
             ),
           ),
+          const SizedBox(height: SpacingTokens.md),
+        ],
+        AppTileGroup(
+          children: [
+            for (final goal in day.goals)
+              AppTile(
+                icon: goal.isComplete
+                    ? Icons.check_circle_outline
+                    : Icons.radio_button_unchecked,
+                iconColor: theme.colorScheme.primary,
+                title: goal.title,
+                titleWrap: true,
+                subtitle: _goalDescription(goal),
+                trailing: const SizedBox.shrink(),
+              ),
+          ],
+        ),
+        const SizedBox(height: SpacingTokens.md),
+        ColoredCard(
+          color: theme.colorScheme.primary,
+          child: Wrap(
+            spacing: SpacingTokens.md,
+            runSpacing: SpacingTokens.sm,
+            children: [
+              Text('学习诗词 ${stats.poemCount} 首'),
+              Text('口算答对 ${stats.mathCorrect}/${stats.mathTotal} 题'),
+              Text('获得星星 ${stats.starsEarned}'),
+              Text('学习时长 ${stats.durationMinutes} 分钟'),
+              if (englishCount > 0) Text('英语练习与跟读 $englishCount 次'),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _goalDescription(DailyGoalProgress goal) => switch (goal.type) {
+    DailyGoalActivity.math =>
+      '至少一组正确率达到 ${ref.read(dailyGoalRepositoryProvider).settings.mathCheckInAccuracyPercent}%：'
+          '${goal.additionalRequirementMet ? '已满足' : '未满足'}',
+    DailyGoalActivity.poem ||
+    DailyGoalActivity.pictureStoryExpression => '同一内容五天内只计入一天',
+    _ => goal.isComplete ? '目标已完成' : '尚未完成',
+  };
+
+  Future<void> _makeUp(DateTime date) async {
+    if (_saving) return;
+    final repo = ref.read(checkInRepoProvider);
+    final goals = ref.read(dailyGoalRepositoryProvider);
+    final stats = ref.read(userStatsRepoProvider);
+    final achievements = ref.read(achievementServiceProvider);
+    final profileId = ProfileScope.currentId, revision = ProfileScope.revision;
+    void ensureCurrent() {
+      _mutation.assertCurrent();
+      if (profileId != ProfileScope.currentId ||
+          revision != ProfileScope.revision) {
+        throw StateError('档案已切换，请重新查看打卡日历');
+      }
+    }
+
+    var saved = false;
+    setState(() => _saving = true);
+    try {
+      await _mutation.guard(() async {
+        ensureCurrent();
+        await repo.makeUpForDate(
+          date,
+          isEligible: () => goals.canCheckIn(date),
         );
-      },
-    );
+        saved = true;
+        if (mounted) {
+          ref.read(dayKeyProvider.notifier).refresh(now: repo.today);
+          ref.invalidate(checkInCalendarRevisionProvider);
+          ref.invalidate(streakProvider);
+          ref.invalidate(todayCheckInProvider);
+          ref.invalidate(isCheckedInProvider);
+        }
+        try {
+          ensureCurrent();
+          await stats.updateCheckInStreaks(
+            currentStreak: repo.calculateStreak(),
+            longestStreak: repo.calculateLongestStreak(),
+          );
+        } on Object catch (error, stackTrace) {
+          AppLogger.e(
+            '补卡已保存，连续天数统计更新失败',
+            tag: 'CheckInCalendar',
+            error: error,
+            stackTrace: stackTrace,
+          );
+          return;
+        }
+        try {
+          await achievements.check(
+            mutation: _mutation,
+            ensureCurrent: ensureCurrent,
+          );
+        } on Object catch (error, stackTrace) {
+          AppLogger.e(
+            '补卡后成就检查失败',
+            tag: 'CheckInCalendar',
+            error: error,
+            stackTrace: stackTrace,
+          );
+        }
+      });
+      if (mounted) _message('${date.month}月${date.day}日补卡成功');
+    } on CheckInNotEligibleException {
+      if (mounted) _message('这一天尚未完成当前打卡目标，请查看下方进度');
+    } on ArgumentError {
+      if (mounted) _message('只能补卡今天以前的日期');
+    } on Object catch (error, stackTrace) {
+      AppLogger.e(
+        '补卡处理失败',
+        tag: 'CheckInCalendar',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) _message(saved ? '补卡已保存' : '补卡失败，请稍后重试');
+    } finally {
+      if (mounted) {
+        ref.invalidate(checkInCalendarRevisionProvider);
+        ref.invalidate(userStatsProvider);
+        ref.invalidate(unlockedAchievementsCountProvider);
+        setState(() => _saving = false);
+      }
+    }
   }
 
-  Widget _buildDetailRow(
-    ThemeData theme,
-    IconData icon,
-    String label,
-    String value,
-    Color color,
-  ) {
-    return Row(
-      children: [
-        Icon(icon, size: 20, color: color),
-        const SizedBox(width: SpacingTokens.sm),
-        Text(label, style: theme.textTheme.bodyMedium),
-        const Spacer(),
-        Text(
-          value,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            fontWeight: FontWeight.w600,
-            color: color,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStat(
-    ThemeData theme,
-    IconData icon,
-    String value,
-    String label,
-    Color color,
-  ) {
-    return Column(
-      children: [
-        Icon(icon, color: color, size: 20),
-        const SizedBox(height: SpacingTokens.xs),
-        Text(
-          value,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.bold,
-            color: color,
-          ),
-        ),
-        Text(
-          label,
-          textAlign: TextAlign.center,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
-    );
-  }
+  void _message(String text) => ScaffoldMessenger.of(context)
+    ..removeCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
 }

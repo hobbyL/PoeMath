@@ -410,12 +410,48 @@ class _MathPracticeViewState extends State<MathPracticeView> {
     );
   }
 
+  bool _shouldShowStepResultHint(
+    SolutionStep step, {
+    required int index,
+    required int stepCount,
+    required String answerText,
+  }) {
+    final resultHint = step.resultHint.trim();
+    if (resultHint.isEmpty) return false;
+    final resultAlreadyInEquation = RegExp(
+      '(?:=|＝)\\s*${RegExp.escape(resultHint)}\$',
+    ).hasMatch(_stepDescription(step).trim());
+    return !resultAlreadyInEquation &&
+        !(index == stepCount - 1 && resultHint == answerText);
+  }
+
+  String _stepDescription(SolutionStep step) {
+    final description = step.description.trimRight();
+    final resultHint = step.resultHint.trim();
+    final equalsIndex = step.expression.lastIndexOf('=');
+    if (resultHint.isEmpty || equalsIndex < 0) return step.description;
+
+    final expressionResult = step.expression.substring(equalsIndex + 1).trim();
+    if (expressionResult != resultHint) return step.description;
+    final expression = step.expression.substring(0, equalsIndex).trimRight();
+    if (!description.endsWith(expression)) return step.description;
+    return '$description = $resultHint';
+  }
+
   Widget _buildStepsSection(
     BuildContext context, {
     bool showNextProblemButton = false,
   }) {
     final judgement = _state.judgement!;
     final theme = Theme.of(context);
+    final answerText = _state.currentProblem!.answerText;
+    final steps = judgement.correctSteps
+        .where(
+          (step) =>
+              step.description.trim() != '最终结果' ||
+              step.resultHint.trim() != answerText,
+        )
+        .toList(growable: false);
     final hasSteps = judgement.correctSteps.isNotEmpty;
 
     return Column(
@@ -444,7 +480,7 @@ class _MathPracticeViewState extends State<MathPracticeView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (var i = 0; i < judgement.correctSteps.length; i++) ...[
+                  for (var i = 0; i < steps.length; i++) ...[
                     if (i > 0) const SizedBox(height: SpacingTokens.sm),
                     Row(
                       mainAxisSize: MainAxisSize.min,
@@ -475,20 +511,19 @@ class _MathPracticeViewState extends State<MathPracticeView> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                judgement.correctSteps[i].description,
+                                _stepDescription(steps[i]),
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: theme.colorScheme.onSurface,
                                 ),
                               ),
-                              if (judgement
-                                      .correctSteps[i]
-                                      .resultHint
-                                      .isNotEmpty &&
-                                  !(i == judgement.correctSteps.length - 1 &&
-                                      judgement.correctSteps[i].resultHint ==
-                                          _state.currentProblem!.answerText))
+                              if (_shouldShowStepResultHint(
+                                steps[i],
+                                index: i,
+                                stepCount: steps.length,
+                                answerText: answerText,
+                              ))
                                 Text(
-                                  judgement.correctSteps[i].resultHint,
+                                  steps[i].resultHint,
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: theme.colorScheme.primary,
                                     fontWeight: FontWeight.w600,
@@ -507,7 +542,7 @@ class _MathPracticeViewState extends State<MathPracticeView> {
                     children: [
                       Container(
                         key: ValueKey(
-                          'math-practice-step-marker-${judgement.correctSteps.length + 1}',
+                          'math-practice-step-marker-${steps.length + 1}',
                         ),
                         width: 24,
                         height: 24,
@@ -517,7 +552,7 @@ class _MathPracticeViewState extends State<MathPracticeView> {
                         ),
                         alignment: Alignment.center,
                         child: Text(
-                          '${judgement.correctSteps.length + 1}',
+                          '${steps.length + 1}',
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: theme.colorScheme.onPrimary,
                             fontWeight: FontWeight.bold,
@@ -526,7 +561,7 @@ class _MathPracticeViewState extends State<MathPracticeView> {
                       ),
                       const SizedBox(width: SpacingTokens.sm),
                       Text(
-                        '最终结果：${_state.currentProblem!.answerText}',
+                        '最终结果：$answerText',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.primary,
                           fontWeight: FontWeight.w600,

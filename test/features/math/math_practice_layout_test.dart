@@ -43,7 +43,11 @@ void main() {
     );
   }
 
-  Future<void> openPractice(WidgetTester tester, ProblemMode mode) async {
+  Future<void> openPractice(
+    WidgetTester tester,
+    ProblemMode mode, {
+    MathProblem? problemOverride,
+  }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(914, 411);
     tester.view.padding = const FakeViewPadding(top: 28, bottom: 24);
@@ -52,20 +56,22 @@ void main() {
       await SettingsRepository().setSoundEnabled(false);
       await SettingsRepository().setHapticEnabled(false);
     });
-    final problem = MathProblem(
-      operands: [NumberValue.fromInt(23), NumberValue.fromInt(14)],
-      operators: [Operator.add],
-      result: NumberValue.fromInt(37),
-      grade: 2,
-      semester: '上',
-      mode: mode,
-      compareRelation: mode == ProblemMode.compare
-          ? CompareRelation.lessThan
-          : null,
-      compareTarget: mode == ProblemMode.compare
-          ? NumberValue.fromInt(40)
-          : null,
-    );
+    final problem =
+        problemOverride ??
+        MathProblem(
+          operands: [NumberValue.fromInt(23), NumberValue.fromInt(14)],
+          operators: [Operator.add],
+          result: NumberValue.fromInt(37),
+          grade: 2,
+          semester: '上',
+          mode: mode,
+          compareRelation: mode == ProblemMode.compare
+              ? CompareRelation.lessThan
+              : null,
+          compareTarget: mode == ProblemMode.compare
+              ? NumberValue.fromInt(40)
+              : null,
+        );
     await tester.runAsync(
       () => PracticeDraftRepository().save('math', {
         'sessionId': 'layout-practice',
@@ -254,6 +260,107 @@ void main() {
       finalResultMarker.center.dy,
       closeTo(tester.getRect(finalResult).center.dy, 1),
     );
+    expect(tester.takeException(), isNull);
+    await closePractice(tester);
+  });
+
+  testWidgets('括号混合运算步骤不重复显示等式结果和最终结果', (tester) async {
+    final problem = MathProblem(
+      operands: [
+        NumberValue.fromInt(25),
+        NumberValue.fromInt(35),
+        NumberValue.fromInt(5),
+      ],
+      operators: [Operator.add, Operator.divide],
+      result: NumberValue.fromInt(12),
+      grade: 3,
+      semester: '上',
+      mode: ProblemMode.withBrackets,
+      bracketRange: (0, 2),
+    );
+    await openPractice(
+      tester,
+      ProblemMode.withBrackets,
+      problemOverride: problem,
+    );
+
+    await tester.tap(find.text('1'));
+    await tester.pump();
+    await tester.tap(find.text('2'));
+    await tester.pump();
+    await tester.runAsync(() async {
+      await tester.tap(find.byIcon(Icons.check_rounded));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pump();
+    for (var i = 0; i < 30; i++) {
+      final button = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, '查看成绩'),
+      );
+      if (button.onPressed != null) break;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    await tester.tap(find.widgetWithText(TextButton, '查看解题步骤'));
+    await tester.pump();
+
+    expect(find.text('(25 + 35) = 60'), findsOneWidget);
+    expect(find.text('60 ÷ 5 = 12'), findsOneWidget);
+    expect(find.text('60'), findsNothing);
+    expect(find.text('12'), findsNothing);
+    expect(find.text('最终结果'), findsNothing);
+    expect(find.text('最终结果：12'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('math-practice-step-marker-4')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('math-practice-step-marker-5')),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+    await closePractice(tester);
+  });
+
+  testWidgets('表内乘法结果并入运算步骤而不单独成行', (tester) async {
+    final problem = MathProblem(
+      operands: [NumberValue.fromInt(1), NumberValue.fromInt(5)],
+      operators: [Operator.multiply],
+      result: NumberValue.fromInt(5),
+      grade: 2,
+      semester: '上',
+      mode: ProblemMode.tableFill,
+    );
+    await openPractice(tester, ProblemMode.tableFill, problemOverride: problem);
+
+    await tester.tap(find.text('5'));
+    await tester.pump();
+    await tester.runAsync(() async {
+      await tester.tap(find.byIcon(Icons.check_rounded));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pump();
+    for (var i = 0; i < 30; i++) {
+      final button = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, '查看成绩'),
+      );
+      if (button.onPressed != null) break;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    await tester.tap(find.widgetWithText(TextButton, '查看解题步骤'));
+    await tester.pump();
+
+    expect(find.text('计算 1 × 5 = 5'), findsOneWidget);
+    expect(find.text('5'), findsNothing);
+    expect(find.text('把 5 填入空格，代回算式验算。'), findsOneWidget);
+    expect(find.text('最终结果：5'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await closePractice(tester);
   });

@@ -124,19 +124,42 @@ void main() {
         final summary = tester.getRect(
           find.byKey(const ValueKey('home-check-in-summary')),
         );
-        final action = tester.getRect(find.byType(FilledButton));
+        final actionGroup = tester.getRect(
+          find.byKey(const ValueKey('home-check-in-actions')),
+        );
+        final calendar = find.byKey(const ValueKey('home-check-in-calendar'));
+        final calendarRect = tester.getRect(calendar);
+        final calendarGlyph = tester.getRect(
+          find.descendant(
+            of: calendar,
+            matching: find.byIcon(Icons.calendar_month_outlined),
+          ),
+        );
+        final streakValue = tester.getRect(
+          find.byKey(const ValueKey('home-check-in-streak-value')),
+        );
+        expect(
+          calendarRect.right,
+          lessThanOrEqualTo(streakValue.left),
+          reason: 'calendar=$calendarRect, streak=$streakValue',
+        );
+        expect(
+          streakValue.left - calendarGlyph.right,
+          lessThanOrEqualTo(SpacingTokens.md),
+        );
+        expect(find.text('打卡日历'), findsNothing);
         expect(
           content.center.dx,
           closeTo(header.center.dx + (landscape ? 4 : 0), 1),
         );
         expect(summary.left, closeTo(content.left, 1));
         if (landscape || scale == 1) {
-          expect(action.left, greaterThan(summary.right));
-          expect(action.right, closeTo(content.right, 1));
-          expect(action.center.dy, closeTo(summary.center.dy, 1));
+          expect(actionGroup.left, greaterThan(summary.right));
+          expect(actionGroup.right, closeTo(content.right, 1));
+          expect(actionGroup.center.dy, closeTo(summary.center.dy, 1));
         } else {
-          expect(action.top, greaterThan(summary.bottom));
-          expect(action.center.dx, closeTo(content.center.dx, 1));
+          expect(actionGroup.top, greaterThan(summary.bottom));
+          expect(actionGroup.center.dx, closeTo(content.center.dx, 1));
         }
         final goalTitle = tester.getRect(find.text('今日学习目标 · 完成后可打卡'));
         // 预留底部导航后仍能看见目标区域；大字号标题允许自然换行。
@@ -280,7 +303,7 @@ void main() {
     expect(card.borderRadius, BorderRadius.zero);
     expect(card.boxShadow, isNull);
     expect(
-      tester.getCenter(find.byType(FilledButton)).dy,
+      tester.getCenter(find.byKey(const ValueKey('home-check-in-actions'))).dy,
       closeTo(
         tester
             .getCenter(find.byKey(const ValueKey('home-check-in-summary')))
@@ -376,7 +399,9 @@ void main() {
             (background.top + safeTop + background.bottom) / 2;
         expect(tester.getCenter(content).dy, closeTo(contentCenter, .01));
         expect(
-          tester.getCenter(button).dy,
+          tester
+              .getCenter(find.byKey(const ValueKey('home-check-in-actions')))
+              .dy,
           closeTo(tester.getCenter(summary).dy, .01),
         );
         expect(tester.getSize(content), contentSize);
@@ -529,7 +554,9 @@ void main() {
         expect(button.hitTestable(), findsOneWidget);
         if (landscape || scale == 1) {
           expect(
-            rect.center.dy,
+            tester
+                .getCenter(find.byKey(const ValueKey('home-check-in-actions')))
+                .dy,
             closeTo(
               tester
                   .getCenter(

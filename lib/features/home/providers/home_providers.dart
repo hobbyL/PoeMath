@@ -4,7 +4,6 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:poemath/core/utils/calendar_dates.dart';
 import 'package:poemath/data/models/check_in.dart';
 import 'package:poemath/data/models/poem.dart';
 import 'package:poemath/data/models/user_stats.dart';
@@ -15,8 +14,7 @@ import 'package:poemath/data/repositories/achievement_repository.dart';
 import 'package:poemath/data/repositories/check_in_repository.dart';
 import 'package:poemath/data/repositories/user_stats_repository.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
-import 'package:poemath/domain/math_check_in_eligibility.dart';
-import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/domain/daily_goal_progress.dart';
 
 export 'package:poemath/data/providers/daily_practice_providers.dart'
     show DayKeyNotifier, dayKeyProvider;
@@ -92,21 +90,12 @@ final todayMathCountProvider = Provider<int>((ref) {
 /// 今日已完成的口算组数；一次有作答的挑战也计 1 组。
 /// 按结算记录计数，不用当前每组题数反推历史组数。
 final todayMathPracticeGroupsProvider = Provider<int>((ref) {
-  final bounds = localDayBounds(DateTime.parse(ref.watch(dayKeyProvider)));
-  final sessions = ref.watch(mathSessionRepositoryProvider).getAll();
-  final challenges = ref.watch(challengeRecordRepositoryProvider).getAll();
-  final sessionGroups = sessions.where((session) {
-    if (!session.countsAsOralPracticeGroup) return false;
-    final finishedAt = session.finishedAt!;
-    return !finishedAt.isBefore(bounds.start) &&
-        finishedAt.isBefore(bounds.end);
-  }).length;
-  final challengeGroups = challenges.where((record) {
-    return record.totalAnswered > 0 &&
-        !record.createdAt.isBefore(bounds.start) &&
-        record.createdAt.isBefore(bounds.end);
-  }).length;
-  return sessionGroups + challengeGroups;
+  return mathPracticeProgress(
+    sessions: ref.watch(mathSessionRepositoryProvider).getAll(),
+    challenges: ref.watch(challengeRecordRepositoryProvider).getAll(),
+    day: DateTime.parse(ref.watch(dayKeyProvider)),
+    minimumAccuracyPercent: 0,
+  ).groups;
 });
 
 final mathCheckInAccuracyPercentProvider = Provider<int>((ref) {
@@ -116,86 +105,24 @@ final mathCheckInAccuracyPercentProvider = Provider<int>((ref) {
 /// 今日是否完成过一组可满足口算打卡正确率要求的练习。
 /// 普通练习与挑战可达标；应用题和数学教材练习只计入原题量。
 final todayMathCheckInAccuracyMetProvider = Provider<bool>((ref) {
-  final day = DateTime.parse(ref.watch(dayKeyProvider));
-  final bounds = localDayBounds(day);
-  final minimumAccuracyPercent = ref.watch(mathCheckInAccuracyPercentProvider);
-  final sessionRepo = ref.watch(mathSessionRepositoryProvider);
-  final hasQualifiedSession = sessionRepo.getAll().any((session) {
-    if (!session.countsAsOralPracticeGroup) return false;
-    final finishedAt = session.finishedAt;
-    if (finishedAt == null ||
-        finishedAt.isBefore(bounds.start) ||
-        !finishedAt.isBefore(bounds.end)) {
-      return false;
-    }
-    return MathCheckInEligibility.meetsAccuracy(
-      correctCount: session.correctCount,
-      totalCount: session.totalProblems,
-      minimumAccuracyPercent: minimumAccuracyPercent,
-    );
-  });
-  if (hasQualifiedSession) return true;
-
-  final challengeRepo = ref.watch(challengeRecordRepositoryProvider);
-  return challengeRepo.getAll().any((record) {
-    if (record.createdAt.isBefore(bounds.start) ||
-        !record.createdAt.isBefore(bounds.end)) {
-      return false;
-    }
-    return MathCheckInEligibility.meetsAccuracy(
-      correctCount: record.correctCount,
-      totalCount: record.totalAnswered,
-      minimumAccuracyPercent: minimumAccuracyPercent,
-    );
-  });
+  return mathPracticeProgress(
+    sessions: ref.watch(mathSessionRepositoryProvider).getAll(),
+    challenges: ref.watch(challengeRecordRepositoryProvider).getAll(),
+    day: DateTime.parse(ref.watch(dayKeyProvider)),
+    minimumAccuracyPercent: ref.watch(mathCheckInAccuracyPercentProvider),
+  ).accuracyMet;
 });
 
-class TodayLearningActivityCounts {
-  const TodayLearningActivityCounts({
-    this.textbookRecognition = 0,
-    this.textbookWriting = 0,
-    this.pictureStoryExpression = 0,
-    this.english = 0,
-  });
-
-  final int textbookRecognition;
-  final int textbookWriting;
-  final int pictureStoryExpression;
-  final int english;
-}
+typedef TodayLearningActivityCounts = DailyLearningActivityCounts;
 
 final todayLearningActivityCountsProvider =
     Provider<TodayLearningActivityCounts>((ref) {
-      final today = DateTime.parse(ref.watch(dayKeyProvider));
-      final tomorrow = DateTime(today.year, today.month, today.day + 1);
-      final activities = ref.watch(learningActivityHistoryProvider);
-      var recognition = 0;
-      var writing = 0;
-      var english = 0;
-      for (final activity in activities) {
-        if (activity.completedAt.isBefore(today) ||
-            !activity.completedAt.isBefore(tomorrow)) {
-          continue;
-        }
-        switch (activity.typeOrNull) {
-          case LearningActivityType.textbookRecognition:
-            recognition++;
-          case LearningActivityType.textbookWriting:
-            writing++;
-          case LearningActivityType.englishPractice ||
-              LearningActivityType.englishSpeaking:
-            english++;
-          default:
-            break;
-        }
-      }
-      return TodayLearningActivityCounts(
-        textbookRecognition: recognition,
-        textbookWriting: writing,
-        pictureStoryExpression: ref
+      return learningActivityCountsForDay(
+        activities: ref.watch(learningActivityHistoryProvider),
+        day: DateTime.parse(ref.watch(dayKeyProvider)),
+        pictureStoryCount: ref
             .watch(pictureStoryDailyPracticeSpacingProvider)
             .countedToday,
-        english: english,
       );
     });
 

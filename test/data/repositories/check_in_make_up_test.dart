@@ -1,0 +1,345 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:poemath/core/utils/profile_scope.dart';
+import 'package:poemath/data/hive/hive_boxes.dart';
+import 'package:poemath/data/models/check_in.dart';
+import 'package:poemath/data/models/learning_activity.dart';
+import 'package:poemath/data/models/math_session.dart';
+import 'package:poemath/data/models/picture_story_practice_record.dart';
+import 'package:poemath/data/models/user_stats.dart';
+import 'package:poemath/data/repositories/activity_settlement_ledger.dart';
+import 'package:poemath/data/repositories/check_in_repository.dart';
+import 'package:poemath/data/repositories/daily_goal_repository.dart';
+import 'package:poemath/data/repositories/math_session_repository.dart';
+import 'package:poemath/data/repositories/settings_repository.dart';
+import 'package:poemath/data/repositories/user_stats_repository.dart';
+import 'package:poemath/domain/daily_goal_activity.dart';
+import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/features/home/providers/check_in_calendar_providers.dart';
+import 'package:poemath/features/home/providers/home_providers.dart';
+
+import '../../helpers/day_key_override.dart';
+import '../../helpers/hive_test_helper.dart';
+
+void main() {
+  final today = DateTime(2026, 12, 8);
+  final day = DateTime(2026, 12, 7);
+  late CheckInRepository checkIns;
+  late DailyGoalRepository goals;
+  late SettingsRepository settings;
+  late ProviderContainer container;
+
+  setUp(() async {
+    await setUpHiveForTesting();
+    ProfileScope.reset();
+    container = ProviderContainer(
+      overrides: [staticDayKeyOverride('2026-12-08')],
+    );
+    checkIns = CheckInRepository(clock: () => today);
+    goals = container.read(dailyGoalRepositoryProvider);
+    settings = goals.settings;
+    await settings.setDailyGoalTypes({DailyGoalActivity.math});
+  });
+  tearDown(() async {
+    container.dispose();
+    ProfileScope.reset();
+    await tearDownHiveForTesting();
+  });
+
+  Future<void> math(
+    String id,
+    DateTime date, {
+    int correct = 20,
+    int total = 20,
+    String type = 'mixed',
+    bool complete = true,
+  }) => MathSessionRepository().save(
+    MathSession(
+      id: id,
+      profileId: ProfileScope.currentId,
+      grade: 1,
+      problemType: type,
+      totalProblems: total,
+      correctCount: correct,
+      startedAt: date,
+      finishedAt: date,
+      isComplete: complete,
+    ),
+  );
+
+  Future<void> activity(
+    String id,
+    DateTime date,
+    LearningActivityType type, {
+    String? poemId,
+  }) => HiveBoxes.learningActivities.put(
+    ProfileScope.key(id),
+    LearningActivity(
+      id: id,
+      profileId: ProfileScope.currentId,
+      activityType: type.name,
+      totalItems: 1,
+      successfulItems: 1,
+      starsEarned: 0,
+      durationSeconds: 60,
+      completedAt: date,
+      poemId: poemId,
+    ),
+  );
+
+  Future<void> picture(String id, DateTime date) =>
+      HiveBoxes.pictureStoryPractice.put(
+        ProfileScope.key('picture_story:$id'),
+        PictureStoryPracticeRecord(
+          id: id,
+          profileId: ProfileScope.currentId,
+          promptId: 'same-prompt',
+          promptVersion: 1,
+          startedAt: date,
+          completedAt: date,
+          status: 'completed',
+          segmentsJson: '[]',
+          answerText: '完成表达',
+          totalDurationSeconds: 60,
+        ),
+      );
+
+  Future<CheckIn> makeUp(DateTime date) =>
+      checkIns.makeUpForDate(date, isEligible: () => goals.canCheckIn(date));
+
+  test('历史资格使用当前目标与真实日期，不改变首页日键或提前创建打卡', () async {
+    await math('yesterday', day, correct: 19);
+    expect(goals.canCheckIn(day), isTrue);
+    expect(goals.canCheckIn(today), isFalse);
+    expect(container.read(dayKeyProvider), '2026-12-08');
+    expect(HiveBoxes.checkIns.values, isEmpty);
+
+    await settings.setDailyMathGroupGoal(2);
+    expect(goals.canCheckIn(day), isFalse);
+    await settings.setDailyMathGroupGoal(1);
+    await settings.setMathCheckInAccuracyPercent(100);
+    expect(goals.canCheckIn(day), isFalse);
+    await settings.setMathCheckInAccuracyPercent(95);
+    expect(goals.canCheckIn(day), isTrue);
+  });
+
+  test('全部六类目标逐项核对，看图活动漏写仍能使用已完成记录', () async {
+    await settings.setDailyGoalTypes(DailyGoalActivity.values);
+    await math('math', day);
+    await activity(
+      'poem',
+      day,
+      LearningActivityType.poemRecitation,
+      poemId: 'poem-a',
+    );
+    await activity(
+      'recognition',
+      day,
+      LearningActivityType.textbookRecognition,
+    );
+    await activity('writing', day, LearningActivityType.textbookWriting);
+    await activity('english', day, LearningActivityType.englishSpeaking);
+    expect(goals.canCheckIn(day), isFalse);
+    await picture('expression', day);
+    expect(goals.forDay(day).map((goal) => goal.count), [1, 1, 1, 1, 1, 1]);
+    expect(
+      goals.forDay(day).map((goal) => goal.isComplete),
+      everyElement(isTrue),
+    );
+    expect(goals.canCheckIn(day), isTrue);
+    expect(HiveBoxes.learningActivities.length, 4);
+    expect(HiveBoxes.checkIns.values, isEmpty);
+  });
+
+  test('历史补卡仍遵守诗词和看图五天间隔，不用之后的完成记录补足之前', () async {
+    await settings.setDailyGoalTypes({
+      DailyGoalActivity.poem,
+      DailyGoalActivity.pictureStoryExpression,
+    });
+    for (var offset = 0; offset <= 5; offset++) {
+      final date = DateTime(2026, 12, 1 + offset);
+      await activity(
+        'poem-$offset',
+        date,
+        LearningActivityType.poemQuiz,
+        poemId: 'same-poem',
+      );
+      await picture('picture-$offset', date);
+    }
+    expect(goals.forDay(DateTime(2026, 12, 1)).map((goal) => goal.count), [
+      1,
+      1,
+    ]);
+    expect(goals.forDay(DateTime(2026, 12, 2)).map((goal) => goal.count), [
+      0,
+      0,
+    ]);
+    expect(goals.forDay(DateTime(2026, 12, 6)).map((goal) => goal.count), [
+      1,
+      1,
+    ]);
+    expect(goals.canCheckIn(DateTime(2026, 11, 30)), isFalse);
+    await expectLater(
+      makeUp(DateTime(2026, 12, 2)),
+      throwsA(isA<CheckInNotEligibleException>()),
+    );
+    expect(HiveBoxes.checkIns.values, isEmpty);
+  });
+
+  test('低正确率、未完成、应用题和教材不能替代普通口算补卡', () async {
+    await math('low', day, correct: 18, total: 19);
+    await math('partial', day, complete: false);
+    await math('word', day, type: 'llm_word_problem');
+    await math('textbook', day, type: 'textbook');
+    await math('next-day', today);
+    expect(goals.forDay(day).single.count, 1);
+    expect(goals.forDay(day).single.additionalRequirementMet, isFalse);
+    await expectLater(makeUp(day), throwsA(isA<CheckInNotEligibleException>()));
+    expect(HiveBoxes.checkIns.values, isEmpty);
+  });
+
+  test('补卡只改变打卡标记，保留当日汇总、学习记录和奖励，并发重复也只有一份', () async {
+    await math('completed', day);
+    await checkIns.updateForDate(
+      day,
+      activityId: 'earned',
+      addStars: 4,
+      addMathTotal: 20,
+      addMathCorrect: 20,
+      addDuration: 90,
+    );
+    final original = checkIns.getByDate(day)!;
+    expect(original.isCheckedIn, isFalse);
+    final results = await Future.wait([makeUp(day), makeUp(day)]);
+    expect(results.map((record) => record.date), ['2026-12-07', '2026-12-07']);
+    final saved = HiveBoxes.checkIns.values.single;
+    expect(saved.isCheckedIn, isTrue);
+    expect(saved.starsEarned, 4);
+    expect(saved.mathTotalCount, 20);
+    expect(saved.mathCorrectCount, 20);
+    expect(saved.durationSeconds, 90);
+    expect(saved.appliedActivityIds, ['earned']);
+    expect(HiveBoxes.mathSessions.length, 1);
+    expect(HiveBoxes.learningActivities.values, isEmpty);
+    expect(HiveBoxes.userStats.values, isEmpty);
+    expect(checkIns.isCheckedInToday(), isFalse);
+    expect(checkIns.getMonthlyCount(2026, 12), 1);
+  });
+
+  test('有活动汇总但没有可核对的完成证据时不能补卡', () async {
+    await checkIns.updateForDate(day, addMathTotal: 100, addMathCorrect: 100);
+    await expectLater(makeUp(day), throwsA(isA<CheckInNotEligibleException>()));
+    expect(checkIns.getByDate(day)!.isCheckedIn, isFalse);
+    expect(checkIns.getByDate(day)!.mathTotalCount, 100);
+  });
+
+  test('今天和未来日期禁止补卡，空记录也不能补卡', () async {
+    await math('today', today);
+    for (final date in [today, DateTime(2026, 12, 9)]) {
+      await expectLater(makeUp(date), throwsArgumentError);
+    }
+    await expectLater(makeUp(day), throwsA(isA<CheckInNotEligibleException>()));
+    expect(HiveBoxes.checkIns.values, isEmpty);
+  });
+
+  test('排队时目标变更，落库前重新核对资格', () async {
+    await math('completed', day);
+    final entered = Completer<void>(), release = Completer<void>();
+    final blocker = ActivitySettlementLedger.serial(
+      ActivitySettlementLedger.dailySummaryChannel,
+      () async {
+        entered.complete();
+        await release.future;
+      },
+    );
+    await entered.future;
+    final pending = makeUp(day);
+    final rejected = expectLater(
+      pending,
+      throwsA(isA<CheckInNotEligibleException>()),
+    );
+    await settings.setDailyMathGroupGoal(2);
+    release.complete();
+    await blocker;
+    await rejected;
+    expect(HiveBoxes.checkIns.values, isEmpty);
+  });
+
+  test('档案隔离且排队时切换档案不把旧资格写给新档案', () async {
+    await math('completed', day);
+    ProfileScope.switchTo('other');
+    expect(goals.canCheckIn(day), isFalse);
+    ProfileScope.reset();
+    final entered = Completer<void>(), release = Completer<void>();
+    final blocker = ActivitySettlementLedger.serial(
+      ActivitySettlementLedger.dailySummaryChannel,
+      () async {
+        entered.complete();
+        await release.future;
+      },
+    );
+    await entered.future;
+    final pending = makeUp(day);
+    final rejected = expectLater(pending, throwsStateError);
+    ProfileScope.switchTo('other');
+    release.complete();
+    await blocker;
+    await rejected;
+    expect(HiveBoxes.checkIns.values, isEmpty);
+  });
+
+  test('补上中间漏卡能接续当前连续天数，不把其他档案或活动记录算进去', () async {
+    for (final date in ['2026-12-06', '2026-12-08']) {
+      await HiveBoxes.checkIns.put(
+        ProfileScope.key(date),
+        CheckIn(profileId: 'default', date: date),
+      );
+    }
+    await checkIns.updateForDate(DateTime(2026, 12, 5), addStars: 1);
+    await HiveBoxes.checkIns.put(
+      'other_2026-12-05',
+      CheckIn(profileId: 'other', date: '2026-12-05'),
+    );
+    await math('completed', day);
+    expect(checkIns.calculateStreak(), 1);
+    await makeUp(day);
+    expect(checkIns.calculateStreak(), 3);
+    expect(checkIns.calculateLongestStreak(), 3);
+  });
+
+  test('补历史跨年缺口只增加历史最长连续天数，不虚增当前连续天数或星星', () async {
+    for (final date in ['2025-12-30', '2026-01-01']) {
+      await HiveBoxes.checkIns.put(
+        ProfileScope.key(date),
+        CheckIn(profileId: 'default', date: date),
+      );
+    }
+    final target = DateTime(2025, 12, 31);
+    await math('completed', target);
+    await makeUp(target);
+    expect(checkIns.calculateStreak(), 0);
+    expect(checkIns.calculateLongestStreak(), 3);
+    final stats = UserStatsRepository();
+    await stats.save(UserStats(profileId: 'default', totalStars: 9));
+    await stats.updateCheckInStreaks(
+      currentStreak: checkIns.calculateStreak(),
+      longestStreak: checkIns.calculateLongestStreak(),
+    );
+    expect(stats.get().currentStreak, 0);
+    expect(stats.get().longestStreak, 3);
+    expect(stats.get().totalStars, 9);
+    await stats.updateCheckInStreaks(currentStreak: 1, longestStreak: 1);
+    expect(stats.get().longestStreak, 3);
+  });
+
+  test('已打卡日期在目标提高后重复补卡仍保持原记录', () async {
+    await math('completed', day);
+    await makeUp(day);
+    await settings.setDailyMathGroupGoal(5);
+    expect(goals.canCheckIn(day), isFalse);
+    await makeUp(day);
+    expect(HiveBoxes.checkIns.values.single.isCheckedIn, isTrue);
+  });
+}

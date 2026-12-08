@@ -11,12 +11,14 @@ import 'package:poemath/data/models/check_in.dart';
 import 'package:poemath/data/repositories/check_in_repository.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 
+import '../../helpers/day_key_override.dart';
+
 /// 不触碰 Hive 的假打卡仓储：返回值由测试驱动，
 /// 用于观察 Provider 是否真的重新执行了计算。
 class _FakeCheckInRepo extends CheckInRepository {
   bool checked = false;
   int streak = 0;
-  CheckIn? today;
+  CheckIn? todayRecord;
 
   @override
   bool isCheckedInToday() => checked;
@@ -25,7 +27,7 @@ class _FakeCheckInRepo extends CheckInRepository {
   int calculateStreak() => streak;
 
   @override
-  CheckIn? getToday() => today;
+  CheckIn? getToday() => todayRecord;
 }
 
 /// 生产实现 `_todayKey()` 的等价副本（同格式、同口径）。
@@ -66,6 +68,27 @@ void main() {
     expect(container.read(isCheckedInProvider), isTrue);
   });
 
+  test('主动刷新日键立即失效旧日缓存，不需要等待 30 秒轮询', () {
+    final fake = _FakeCheckInRepo()..checked = true;
+    final container = ProviderContainer(
+      overrides: [
+        staticDayKeyOverride('2026-12-07'),
+        checkInRepoProvider.overrideWithValue(fake),
+      ],
+    );
+    addTearDown(container.dispose);
+    expect(container.read(isCheckedInProvider), isTrue);
+    fake.checked = false;
+
+    final dateKey = container
+        .read(dayKeyProvider.notifier)
+        .refresh(now: DateTime(2026, 12, 8, 0, 0, 1));
+
+    expect(dateKey, '2026-12-08');
+    expect(container.read(dayKeyProvider), '2026-12-08');
+    expect(container.read(isCheckedInProvider), isFalse);
+  });
+
   test('dayKey 跨天变化后 streakProvider / todayCheckInProvider 重新计算', () {
     final fake = _FakeCheckInRepo();
     final container = ProviderContainer(
@@ -77,7 +100,7 @@ void main() {
     expect(container.read(todayCheckInProvider), isNull);
 
     fake.streak = 7;
-    fake.today = CheckIn(profileId: 'default', date: todayKey());
+    fake.todayRecord = CheckIn(profileId: 'default', date: todayKey());
 
     // 未失效：缓存旧值
     expect(container.read(streakProvider), 0);
@@ -89,8 +112,9 @@ void main() {
     expect(container.read(todayCheckInProvider), isNotNull);
   });
 
-  testWidgets('dayKeyProvider dispose 时释放 Timer（无遗留 pending timer）',
-      (tester) async {
+  testWidgets('dayKeyProvider dispose 时释放 Timer（无遗留 pending timer）', (
+    tester,
+  ) async {
     // 零断言回归：本用例原先是 `test(...)` + 注释「dispose 后无 pending
     // timer 抛错即通过」—— 但纯 `test()` **不检查** pending timer，
     // 所以 DayKeyNotifier 漏掉 `_timer?.cancel()` 时它依然全绿，

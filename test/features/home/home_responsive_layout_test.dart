@@ -10,11 +10,11 @@ import 'package:poemath/data/models/textbook.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
 import 'package:poemath/domain/today_plan.dart';
 import 'package:poemath/features/home/home_page.dart';
+import 'package:poemath/features/home/home_check_in_header.dart';
 import 'package:poemath/features/home/practice_resume_section.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/home/providers/today_plan_providers.dart';
 import 'package:poemath/features/home/textbook_resume_section.dart';
-import 'package:poemath/features/home/today_plan_section.dart';
 import 'package:poemath/features/textbook/providers/textbook_providers.dart';
 
 import '../../helpers/day_key_override.dart';
@@ -244,13 +244,21 @@ void main() {
     container.read(readingState.notifier).state = null;
     await tester.pumpAndSettle();
     expect(find.text('继续练习'), findsNothing);
-    const goalNote = '今日练习清单提供额外复习建议，不影响打卡目标。';
+    final checkInHeader = find.byType(HomeCheckInHeader);
+    final calendarEntry = find.descendant(
+      of: checkInHeader,
+      matching: find.byKey(const ValueKey('home-check-in-calendar')),
+    );
+    final streakValue = find.descendant(
+      of: checkInHeader,
+      matching: find.byKey(const ValueKey('home-check-in-streak-value')),
+    );
+    expect(calendarEntry, findsOneWidget);
+    expect(streakValue, findsOneWidget);
+    expect(find.text('打卡日历'), findsNothing);
     expect(
-      tester.getTopLeft(find.byType(TodayPlanSection)).dy,
-      closeTo(
-        tester.getRect(find.text(goalNote)).bottom + SpacingTokens.lg,
-        .01,
-      ),
+      tester.getRect(calendarEntry).right,
+      lessThanOrEqualTo(tester.getRect(streakValue).left),
     );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

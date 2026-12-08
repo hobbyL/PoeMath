@@ -70,6 +70,68 @@ void main() {
       expect(second.poemCount, 5); // 应保留已有数据
     });
 
+    test('checkInToday 拒绝与资格判断不一致的日期，不产生打卡记录', () async {
+      repo = CheckInRepository(clock: () => DateTime(2026, 12, 8));
+
+      await expectLater(
+        repo.checkInToday(expectedDate: '2026-12-07'),
+        throwsA(isA<CheckInDateChangedException>()),
+      );
+
+      expect(HiveBoxes.checkIns.values, isEmpty);
+    });
+
+    test('checkInToday 排队跨午夜仍写入调用时的日期并保留学习汇总', () async {
+      var now = DateTime(2026, 12, 7, 23, 59, 59);
+      repo = CheckInRepository(clock: () => now);
+      await repo.updateToday(addPoems: 2, addStars: 3);
+      final entered = Completer<void>();
+      final release = Completer<void>();
+      final blocker = ActivitySettlementLedger.serial(
+        ActivitySettlementLedger.dailySummaryChannel,
+        () async {
+          entered.complete();
+          await release.future;
+        },
+      );
+      await entered.future;
+      final pending = repo.checkInToday(expectedDate: '2026-12-07');
+      now = DateTime(2026, 12, 8, 0, 0, 1);
+      release.complete();
+
+      await blocker;
+      final record = await pending;
+      expect(record.date, '2026-12-07');
+      expect(record.isCheckedIn, isTrue);
+      expect(record.poemCount, 2);
+      expect(record.starsEarned, 3);
+      expect(HiveBoxes.checkIns.values.single.date, '2026-12-07');
+      expect(repo.getToday(), isNull);
+      expect(repo.calculateStreak(), 1);
+    });
+
+    test('checkInToday 排队期间切换档案不会把旧资格写给新档案', () async {
+      final entered = Completer<void>();
+      final release = Completer<void>();
+      final blocker = ActivitySettlementLedger.serial(
+        ActivitySettlementLedger.dailySummaryChannel,
+        () async {
+          entered.complete();
+          await release.future;
+        },
+      );
+      await entered.future;
+      final pending = repo.checkInToday();
+      final rejected = expectLater(pending, throwsStateError);
+      ProfileScope.switchTo('second');
+      release.complete();
+
+      await blocker;
+      await rejected;
+      expect(HiveBoxes.checkIns.values, isEmpty);
+      ProfileScope.reset();
+    });
+
     test('updateToday 增加学习数据', () async {
       await repo.checkInToday();
       await repo.updateToday(

@@ -22,8 +22,10 @@ import 'package:poemath/data/models/poem.dart';
 import 'package:poemath/data/models/user_stats.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/providers/achievement_providers.dart';
+import 'package:poemath/data/repositories/check_in_repository.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
+import 'package:poemath/domain/daily_goal_progress.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/home/home_check_in_header.dart';
 import 'package:poemath/features/home/home_section.dart';
@@ -32,6 +34,8 @@ import 'package:poemath/features/home/today_plan_section.dart';
 import 'package:poemath/features/english/english_home_section.dart';
 import 'package:poemath/features/math/providers/math_providers.dart';
 import 'package:poemath/features/poem/providers/poem_providers.dart';
+
+typedef _ProviderReader = T Function<T>(ProviderListenable<T> provider);
 
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
@@ -42,11 +46,131 @@ class HomePage extends ConsumerStatefulWidget {
 
 class _HomePageState extends ConsumerState<HomePage> {
   final _scroll = ScrollController();
+  bool _checkingIn = false;
 
   @override
   void dispose() {
     _scroll.dispose();
     super.dispose();
+  }
+
+  void _refreshCheckInState(DateTime today) {
+    ref.read(dayKeyProvider.notifier).refresh(now: today);
+    ref.invalidate(todayCheckInProvider);
+    ref.invalidate(isCheckedInProvider);
+    ref.invalidate(streakProvider);
+  }
+
+  Future<void> _checkIn() async {
+    if (_checkingIn) return;
+    final checkInRepo = ref.read(checkInRepoProvider);
+    final dateKey = ref
+        .read(dayKeyProvider.notifier)
+        .refresh(now: checkInRepo.today);
+    if (checkInRepo.isCheckedInToday()) {
+      _refreshCheckInState(checkInRepo.today);
+      return;
+    }
+    // 点击时读取同一日的最新目标，不能沿用 build 时捕获的完成状态。
+    final pendingGoal = _dailyGoals(ref.read)
+        .where((goal) => !goal.isComplete)
+        .firstOrNull;
+    if (pendingGoal != null) {
+      context.go(pendingGoal.route);
+      return;
+    }
+
+    final statsRepo = ref.read(userStatsRepoProvider);
+    final achievementService = ref.read(achievementServiceProvider);
+    final mutation = PracticeDraftRepository();
+    final sound = ref.read(soundServiceProvider);
+    final haptic = ref.read(hapticServiceProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _checkingIn = true);
+    try {
+      try {
+        await checkInRepo.checkInToday(expectedDate: dateKey);
+      } on CheckInDateChangedException {
+        if (!mounted) return;
+        _refreshCheckInState(checkInRepo.today);
+        messenger
+          ..clearSnackBars()
+          ..showSnackBar(const SnackBar(content: Text('日期已更新，请重新确认今天的学习目标')));
+        return;
+      } on Object catch (error, stackTrace) {
+        // HiveError 继承 Error，只有打卡本身未保存才报告打卡失败。
+        AppLogger.e(
+          '打卡落库失败',
+          tag: 'Home',
+          error: error,
+          stackTrace: stackTrace,
+        );
+        if (!mounted) return;
+        messenger
+          ..clearSnackBars()
+          ..showSnackBar(const SnackBar(content: Text('打卡失败，请检查设备存储空间后重试')));
+        return;
+      }
+
+      final newStreak = checkInRepo.calculateStreak();
+      // 打卡记录是真源，立即刷新，统计同步失败也保留已保存的成功状态。
+      if (mounted) _refreshCheckInState(checkInRepo.today);
+      var statsUpdated = false;
+      try {
+        await statsRepo.updateStreak(newStreak);
+        statsUpdated = true;
+      } on Object catch (error, stackTrace) {
+        AppLogger.e(
+          '打卡已保存，连续天数统计更新失败',
+          tag: 'Home',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+      if (!mounted) return;
+      ref.invalidate(userStatsProvider);
+      unawaited(sound.play(SoundEffect.checkIn));
+      await haptic.medium();
+      if (!mounted) return;
+
+      // 成就依赖 UserStats，统计未同步时不能用旧连续天数推进成就。
+      var newlyUnlocked = <Achievement>[];
+      if (statsUpdated) {
+        try {
+          newlyUnlocked = await achievementService.check(mutation: mutation);
+        } on Object catch (error, stackTrace) {
+          AppLogger.e(
+            '打卡后成就检查失败',
+            tag: 'Home',
+            error: error,
+            stackTrace: stackTrace,
+          );
+        }
+      }
+      if (!mounted) return;
+      ref.invalidate(unlockedAchievementsCountProvider);
+
+      final checkInDone = showCelebration(
+        context,
+        type: CelebrationType.checkIn,
+        subtitle: '连续打卡 $newStreak 天！继续保持！',
+      );
+      if (newlyUnlocked.isNotEmpty) {
+        unawaited(
+          checkInDone.then((_) async {
+            if (!mounted) return;
+            final names = newlyUnlocked.map((a) => a.title).join('、');
+            await showCelebration(
+              context,
+              type: CelebrationType.achievement,
+              subtitle: names,
+            );
+          }),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _checkingIn = false);
+    }
   }
 
   @override
@@ -129,6 +253,9 @@ class _HomePageState extends ConsumerState<HomePage> {
                     horizontal: SpacingTokens.lg,
                     vertical: media.orientation == Orientation.landscape
                         ? SpacingTokens.sm
+                        : media.size.width < 360 &&
+                              media.textScaler.scale(16) > 20
+                        ? SpacingTokens.xs
                         : theme.appearance.pine &&
                               media.textScaler.scale(16) <= 20
                         ? SpacingTokens.xl
@@ -183,11 +310,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   ) {
     final theme = Theme.of(context);
     final colors = HomeCheckInColors(theme);
-    final selectedGoals = ref.watch(dailyGoalTypesProvider);
-    final goals = [
-      for (final type in DailyGoalActivity.values)
-        if (selectedGoals.contains(type)) _dailyGoalStatus(ref, type),
-    ];
+    final goals = _dailyGoals(ref.watch);
     final pendingGoal = goals.where((goal) => !goal.isComplete).firstOrNull;
     final action = isCheckedIn
         ? Icon(
@@ -196,90 +319,7 @@ class _HomePageState extends ConsumerState<HomePage> {
             color: colors.foreground,
           )
         : FilledButton.tonal(
-            onPressed: () async {
-              if (pendingGoal != null) {
-                context.go(pendingGoal.route);
-                return;
-              }
-
-              final checkInRepo = ref.read(checkInRepoProvider);
-              final statsRepo = ref.read(userStatsRepoProvider);
-              final messenger = ScaffoldMessenger.of(context);
-
-              // 打卡落库。磁盘满 / Box 损坏时 `Hive.put` 抛 `HiveError`
-              // ——`HiveError extends Error` 而非 `Exception`，故捕 `Object`
-              // （项目其余页面同一约定）。不捕获的话异常冒泡成 unhandled
-              // error，用户只看到按钮弹回、连续天数没涨，会以为没点上而
-              // 反复点，损伤「打卡有记录」这一核心信任。
-              int newStreak;
-              try {
-                await checkInRepo.checkInToday();
-                // 更新连续打卡天数到 UserStats
-                newStreak = checkInRepo.calculateStreak();
-                await statsRepo.updateStreak(newStreak);
-              } on Object catch (error, stackTrace) {
-                AppLogger.e(
-                  '打卡落库失败',
-                  tag: 'Home',
-                  error: error,
-                  stackTrace: stackTrace,
-                );
-                if (!context.mounted) return;
-                messenger
-                  ..clearSnackBars()
-                  ..showSnackBar(
-                    const SnackBar(content: Text('打卡失败，请检查设备存储空间后重试')),
-                  );
-                return;
-              }
-
-              ref.read(soundServiceProvider).play(SoundEffect.checkIn);
-              await ref.read(hapticServiceProvider).medium();
-              ref.invalidate(isCheckedInProvider);
-              ref.invalidate(streakProvider);
-              ref.invalidate(userStatsProvider);
-
-              // 成就自动检查。这里失败不影响打卡本身（打卡已落库），
-              // 故只记日志不打断庆祝流程。
-              var newlyUnlocked = <Achievement>[];
-              try {
-                newlyUnlocked = await ref
-                    .read(achievementServiceProvider)
-                    .check(mutation: PracticeDraftRepository());
-              } on Object catch (error, stackTrace) {
-                AppLogger.e(
-                  '打卡后成就检查失败',
-                  tag: 'Home',
-                  error: error,
-                  stackTrace: stackTrace,
-                );
-              }
-              ref.invalidate(unlockedAchievementsCountProvider);
-
-              if (context.mounted) {
-                // 打卡庆祝；若同时解锁成就，等它关闭后再弹成就庆祝。
-                // await 而非 `Future.delayed(1800ms)` 猜时长：后者一旦短于
-                // 庆祝弹窗自身时长，两窗就会重叠。
-                final checkInDone = showCelebration(
-                  context,
-                  type: CelebrationType.checkIn,
-                  subtitle: '连续打卡 $newStreak 天！继续保持！',
-                );
-                if (newlyUnlocked.isNotEmpty) {
-                  unawaited(
-                    checkInDone.then((_) async {
-                      if (!context.mounted) return;
-                      final names = newlyUnlocked.map((a) => a.title).join('、');
-                      await showCelebration(
-                        context,
-                        type: CelebrationType.achievement,
-                        subtitle: names,
-                      );
-                    }),
-                  );
-                }
-              }
-            },
+            onPressed: _checkingIn ? null : _checkIn,
             style: FilledButton.styleFrom(
               backgroundColor: theme.appearance.space
                   ? ColorTokens.spaceSecondaryLight
@@ -322,32 +362,65 @@ class _HomePageState extends ConsumerState<HomePage> {
             _LevelBadge(levelName: stats.levelName, colors: colors),
           ],
         ),
-        const SizedBox(height: SpacingTokens.sm),
+        SizedBox(height: compactHeading ? SpacingTokens.xs : SpacingTokens.sm),
         Wrap(
           spacing: SpacingTokens.xs,
-          crossAxisAlignment: WrapCrossAlignment.end,
+          runSpacing: SpacingTokens.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text(
-              '$streak',
-              style: theme.textTheme.displaySmall?.copyWith(
-                color: colors.foreground,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: SpacingTokens.xs),
-              child: Text(
-                '天连续',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.foreground,
+            IconButton(
+              key: const ValueKey('home-check-in-calendar'),
+              onPressed: () => context.push(AppRoutes.learningCalendar),
+              tooltip: '打卡日历',
+              alignment: Alignment.centerLeft,
+              style: IconButton.styleFrom(
+                foregroundColor: colors.foreground,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                minimumSize: const Size(
+                  SpacingTokens.minTapTarget - SpacingTokens.sm,
+                  SpacingTokens.minTapTarget,
                 ),
+                maximumSize: const Size(
+                  SpacingTokens.minTapTarget - SpacingTokens.sm,
+                  SpacingTokens.minTapTarget,
+                ),
+                padding: EdgeInsets.zero,
               ),
+              iconSize: SpacingTokens.lg,
+              icon: const Icon(Icons.calendar_month_outlined),
+            ),
+            Wrap(
+              spacing: SpacingTokens.xs,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              children: [
+                Text(
+                  '$streak',
+                  key: const ValueKey('home-check-in-streak-value'),
+                  style: theme.textTheme.displaySmall?.copyWith(
+                    color: colors.foreground,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: SpacingTokens.xs),
+                  child: Text(
+                    '天连续',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.foreground,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
       ],
     );
     final reminder = isCheckedIn ? action : HomeCheckInReminder(child: action);
+    final checkInActions = SizedBox(
+      key: const ValueKey('home-check-in-actions'),
+      child: reminder,
+    );
     // 顶部始终铺满页面，前景宽度扣除安全区和共享背景的左右留白。
     // 不在前景放 LayoutBuilder，避免手势帧重新布局时钳制滚动偏移。
     final contentWidth =
@@ -362,7 +435,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         children: [
           Expanded(child: summary),
           const SizedBox(width: SpacingTokens.lg),
-          reminder,
+          checkInActions,
         ],
       );
     }
@@ -372,8 +445,8 @@ class _HomePageState extends ConsumerState<HomePage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         summary,
-        const SizedBox(height: SpacingTokens.md),
-        Align(child: reminder),
+        SizedBox(height: compactHeading ? SpacingTokens.sm : SpacingTokens.md),
+        Align(child: checkInActions),
       ],
     );
   }
@@ -529,11 +602,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     final checkInAccuracyPercent = ref.watch(
       mathCheckInAccuracyPercentProvider,
     );
-    final selectedGoals = ref.watch(dailyGoalTypesProvider);
-    final goals = [
-      for (final type in DailyGoalActivity.values)
-        if (selectedGoals.contains(type)) _dailyGoalStatus(ref, type),
-    ];
+    final goals = _dailyGoals(ref.watch);
 
     final goalGroup = HomeEntryGroup(
       preferredTileWidth: theme.appearance.storybook ? 144 : null,
@@ -586,65 +655,64 @@ class _HomePageState extends ConsumerState<HomePage> {
     );
   }
 
-  _DailyGoalStatus _dailyGoalStatus(WidgetRef ref, DailyGoalActivity type) {
+  List<_DailyGoalStatus> _dailyGoals(_ProviderReader read) {
+    final selectedGoals = read(dailyGoalTypesProvider);
+    return [
+      for (final type in DailyGoalActivity.values)
+        if (selectedGoals.contains(type)) _dailyGoalStatus(read, type),
+    ];
+  }
+
+  _DailyGoalStatus _dailyGoalStatus(
+    _ProviderReader read,
+    DailyGoalActivity type,
+  ) {
     return switch (type) {
       DailyGoalActivity.english => _DailyGoalStatus(
         type: type,
-        count: ref.watch(todayLearningActivityCountsProvider).english,
+        count: read(todayLearningActivityCountsProvider).english,
         goal: 1,
-        unit: '次',
         icon: Icons.translate_outlined,
         action: '去学英语',
         route: AppRoutes.englishTab,
       ),
       DailyGoalActivity.poem => _DailyGoalStatus(
         type: type,
-        count: ref.watch(todayPoemCountProvider),
-        goal: ref.watch(dailyPoemGoalProvider),
-        unit: '首',
+        count: read(todayPoemCountProvider),
+        goal: read(dailyPoemGoalProvider),
         icon: Icons.menu_book_outlined,
         action: '去学诗词',
         route: AppRoutes.poemTab,
       ),
       DailyGoalActivity.math => _DailyGoalStatus(
         type: type,
-        count: ref.watch(todayMathPracticeGroupsProvider),
-        goal: ref.watch(dailyMathGroupGoalProvider),
-        additionalRequirementMet: ref.watch(
-          todayMathCheckInAccuracyMetProvider,
-        ),
-        unit: '组',
+        count: read(todayMathPracticeGroupsProvider),
+        goal: read(dailyMathGroupGoalProvider),
+        additionalRequirementMet: read(todayMathCheckInAccuracyMetProvider),
         icon: Icons.calculate_outlined,
         action: '去练口算',
         route: AppRoutes.mathTab,
       ),
       DailyGoalActivity.textbookRecognition => _DailyGoalStatus(
         type: type,
-        count: ref
-            .watch(todayLearningActivityCountsProvider)
-            .textbookRecognition,
+        count: read(todayLearningActivityCountsProvider).textbookRecognition,
         goal: 1,
-        unit: '次',
         icon: Icons.spellcheck_rounded,
         action: '去认一认',
         route: AppRoutes.chineseSectionOf('textbook'),
       ),
       DailyGoalActivity.textbookWriting => _DailyGoalStatus(
         type: type,
-        count: ref.watch(todayLearningActivityCountsProvider).textbookWriting,
+        count: read(todayLearningActivityCountsProvider).textbookWriting,
         goal: 1,
-        unit: '次',
         icon: Icons.gesture_rounded,
         action: '去写一写',
         route: AppRoutes.chineseSectionOf('textbook'),
       ),
       DailyGoalActivity.pictureStoryExpression => _DailyGoalStatus(
         type: type,
-        count: ref
-            .watch(todayLearningActivityCountsProvider)
-            .pictureStoryExpression,
+        count: read(todayLearningActivityCountsProvider).pictureStoryExpression,
         goal: 1,
-        unit: '次',
         icon: Icons.record_voice_over_outlined,
         action: '去看图表达',
         route: AppRoutes.chineseSectionOf('expression'),
@@ -653,29 +721,20 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 }
 
-class _DailyGoalStatus {
+class _DailyGoalStatus extends DailyGoalProgress {
   const _DailyGoalStatus({
-    required this.type,
-    required this.count,
-    required this.goal,
-    required this.unit,
+    required super.type,
+    required super.count,
+    required super.goal,
     required this.icon,
     required this.action,
     required this.route,
-    this.additionalRequirementMet = true,
+    super.additionalRequirementMet,
   });
 
-  final DailyGoalActivity type;
-  final int count;
-  final int goal;
-  final String unit;
   final IconData icon;
   final String action;
   final String route;
-  final bool additionalRequirementMet;
-
-  bool get isComplete => count >= goal && additionalRequirementMet;
-  String get title => '${type.label} $count/$goal $unit';
 }
 
 /// 等级徽章：`⭐ 童生`。

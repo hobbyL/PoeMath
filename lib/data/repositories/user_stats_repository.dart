@@ -55,7 +55,9 @@ class UserStatsRepository {
 
     if (activityId == null) {
       await ActivitySettlementLedger.serial(
-          ActivitySettlementLedger.userStatsChannel, add,);
+        ActivitySettlementLedger.userStatsChannel,
+        add,
+      );
       return;
     }
     await ActivitySettlementLedger.runOnce(
@@ -67,27 +69,48 @@ class UserStatsRepository {
   }
 
   /// 更新连续打卡
-  Future<void> updateStreak(int currentStreak) async {
+  Future<void> updateStreak(int currentStreak) => updateCheckInStreaks(
+    currentStreak: currentStreak,
+    longestStreak: currentStreak,
+  );
+
+  /// 补卡同时校准当前连续天数和历史最长连续天数，不改动学习奖励。
+  Future<void> updateCheckInStreaks({
+    required int currentStreak,
+    required int longestStreak,
+  }) async {
+    final profileId = ProfileScope.currentId, revision = ProfileScope.revision;
     await ActivitySettlementLedger.serial(
-        ActivitySettlementLedger.userStatsChannel, () async {
-      final stats = get().copy();
-      stats.currentStreak = currentStreak;
-      if (currentStreak > stats.longestStreak) {
-        stats.longestStreak = currentStreak;
-      }
-      await save(stats);
-    });
+      ActivitySettlementLedger.userStatsChannel,
+      () async {
+        if (profileId != ProfileScope.currentId ||
+            revision != ProfileScope.revision) {
+          throw StateError('档案已切换，拒绝更新连续打卡统计');
+        }
+        final stats = get().copy();
+        stats.currentStreak = currentStreak;
+        final longest = longestStreak > currentStreak
+            ? longestStreak
+            : currentStreak;
+        if (longest > stats.longestStreak) {
+          stats.longestStreak = longest;
+        }
+        await save(stats);
+      },
+    );
   }
 
   /// 更新诗词学习统计
   Future<void> updatePoemStats({int? learned, int? mastered}) async {
     await ActivitySettlementLedger.serial(
-        ActivitySettlementLedger.userStatsChannel, () async {
-      final stats = get().copy();
-      if (learned != null) stats.poemsLearned = learned;
-      if (mastered != null) stats.poemsMastered = mastered;
-      await save(stats);
-    });
+      ActivitySettlementLedger.userStatsChannel,
+      () async {
+        final stats = get().copy();
+        if (learned != null) stats.poemsLearned = learned;
+        if (mastered != null) stats.poemsMastered = mastered;
+        await save(stats);
+      },
+    );
   }
 
   /// 更新口算统计
@@ -96,24 +119,28 @@ class UserStatsRepository {
     required int correct,
   }) async {
     await ActivitySettlementLedger.serial(
-        ActivitySettlementLedger.userStatsChannel, () async {
-      final stats = get().copy();
-      stats.mathTotalProblems += problems;
-      stats.mathTotalCorrect += correct;
-      await save(stats);
-    });
+      ActivitySettlementLedger.userStatsChannel,
+      () async {
+        final stats = get().copy();
+        stats.mathTotalProblems += problems;
+        stats.mathTotalCorrect += correct;
+        await save(stats);
+      },
+    );
   }
 
   /// 更新口算最佳连续答对数（仅在新纪录超过旧纪录时更新）
   Future<void> updateMathBestStreak(int streak) async {
     await ActivitySettlementLedger.serial(
-        ActivitySettlementLedger.userStatsChannel, () async {
-      final stats = get().copy();
-      if (streak > stats.mathBestStreak) {
-        stats.mathBestStreak = streak;
-        await save(stats);
-      }
-    });
+      ActivitySettlementLedger.userStatsChannel,
+      () async {
+        final stats = get().copy();
+        if (streak > stats.mathBestStreak) {
+          stats.mathBestStreak = streak;
+          await save(stats);
+        }
+      },
+    );
   }
 
   /// 记录一道口算题的作答结果（做题数 +1，答对时正确数 +1，并刷新连对纪录）。
@@ -138,7 +165,9 @@ class UserStatsRepository {
 
     if (activityId == null) {
       await ActivitySettlementLedger.serial(
-          ActivitySettlementLedger.userStatsChannel, record,);
+        ActivitySettlementLedger.userStatsChannel,
+        record,
+      );
       return;
     }
     await ActivitySettlementLedger.runOnce(
@@ -172,9 +201,10 @@ class UserStatsRepository {
 
     Future<void> settle() async {
       final key = ProfileScope.key('stats');
-      final stats = (HiveBoxes.userStats.get(key) ??
-              UserStats(profileId: ProfileScope.currentId))
-          .copy();
+      final stats =
+          (HiveBoxes.userStats.get(key) ??
+                  UserStats(profileId: ProfileScope.currentId))
+              .copy();
       stats.mathTotalProblems += problems;
       stats.mathTotalCorrect += correct;
       if (bestStreak > stats.mathBestStreak) {
@@ -190,7 +220,9 @@ class UserStatsRepository {
 
     if (activityId == null) {
       await ActivitySettlementLedger.serial(
-          ActivitySettlementLedger.userStatsChannel, settle,);
+        ActivitySettlementLedger.userStatsChannel,
+        settle,
+      );
     } else {
       await ActivitySettlementLedger.runOnce(
         channel: ActivitySettlementLedger.userStatsChannel,
