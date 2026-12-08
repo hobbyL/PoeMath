@@ -3,7 +3,6 @@
 // 口算练习页：题目展示 → 用户输入 → 判定反馈 → 分步讲解。
 
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -20,13 +19,14 @@ import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/core/widgets/celebration_dialog.dart';
 import 'package:poemath/core/widgets/confetti_overlay.dart';
 import 'package:poemath/data/models/math_session.dart';
-import 'package:poemath/data/models/achievement.dart';
 import 'package:poemath/data/models/user_stats.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/providers/achievement_providers.dart';
+import 'package:poemath/features/math/application/math_practice_mutation.dart';
+import 'package:poemath/features/math/application/math_practice_progress_writer.dart';
+import 'package:poemath/features/math/application/math_practice_snapshot.dart';
+import 'package:poemath/features/math/providers/math_practice_services.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
-import 'package:poemath/domain/learning_reward_calculator.dart';
-import 'package:poemath/domain/pet/pet_reward_policy.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/math/providers/math_providers.dart';
 import 'package:poemath/features/math/widgets/math_ai_explain_sheet.dart';
@@ -42,7 +42,6 @@ import 'package:poemath/features/math/practice_clock.dart';
 import 'package:poemath/features/math/practice_resume_prompt.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
 import 'package:poemath/data/repositories/math_adventure_repository.dart';
-import 'package:poemath/data/repositories/activity_settlement_ledger.dart';
 import 'package:poemath/domain/math_adventure_catalog.dart';
 import 'package:poemath/features/math/adventure/math_adventure_providers.dart';
 
@@ -95,6 +94,7 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
   MathPracticeRequest? _request;
   String? _generationError;
   late final PracticeDraftRepository _drafts;
+  late final MathPracticeMutation _mutation;
   late final PracticeClock _clock;
   List<MathProblem> _sessionProblems = [];
   int _draftIndex = 0;
@@ -121,19 +121,16 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
     _drafts.assertOwner(_draftKind, scope: _draftScope!);
   }
 
-  Future<T> _practiceGuard<T>(Future<T> Function() action) => _drafts.guard(
-    () => ActivitySettlementLedger.withGuard(_assertAdventure, () async {
-      _assertAdventure();
-      return action();
-    }),
-  );
-
   @override
   void initState() {
     super.initState();
     _drafts = widget.adventureNode == null
         ? PracticeDraftRepository()
         : ref.read(mathAdventureDraftRepositoryProvider)();
+    _mutation = MathPracticeMutation(
+      drafts: _drafts,
+      ensureCurrent: _assertAdventure,
+    );
     _startTime = DateTime.now();
     _sessionId = DateTime.now().microsecondsSinceEpoch.toString();
     _confettiController = CelebrationController();
@@ -436,7 +433,7 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
         .length;
     if (records.length > index) {
       final record = records[index];
-      _judgement = _judgeRecordedAnswer(problems[index], record);
+      _judgement = judgeRecordedMathAnswer(problems[index], record);
     }
     _submitting = true;
     if (mounted) setState(() => _ready = true);
@@ -447,28 +444,6 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
       _submitting = false;
       if (mounted) setState(() {});
     }
-  }
-
-  AnswerJudgement _judgeRecordedAnswer(
-    MathProblem problem,
-    ProblemRecord record,
-  ) {
-    if (!VerticalAttempt.supports(problem) || record.attempt == null) {
-      return MathEngine.judge(problem, record.userAnswer);
-    }
-    final judgement = VerticalAttempt.fromJson(record.attempt!).judge(problem);
-    if (judgement.isCorrect == record.isCorrect) return judgement;
-    // 已答题的历史判定与统计保持一致，新规则仅用于之后的作答和重练。
-    return AnswerJudgement(
-      isCorrect: record.isCorrect,
-      diagnosis: record.isCorrect
-          ? null
-          : const MistakeDiagnosis(
-              category: VerticalAttempt.errorCategory,
-              template: '这道题按原练习规则记录为答错；重新练习只检查结果各数位。',
-            ),
-      correctSteps: judgement.correctSteps,
-    );
   }
 
   Future<void> _saveDraft() async {
@@ -677,71 +652,23 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
     super.dispose();
   }
 
-  /// 按固定题组和题序写入检查点，恢复后允许幂等重放。
+  MathPracticeSnapshot _snapshot() => MathPracticeSnapshot(
+    sessionId: _sessionId,
+    profileId: ProfileScope.currentId,
+    request: _request!,
+    startedAt: _startTime,
+    capturedAt: DateTime.now(),
+    completedAt: _completedAt,
+    durationSeconds: _clock.elapsedSeconds,
+    bestStreak: _bestConsecutive,
+    problems: _sessionProblems,
+    records: _problemRecords,
+  );
+
   Future<void> _persistProgress() async {
-    final sessionProblems = List<MathProblem>.of(_sessionProblems);
-    final bestStreak = _bestConsecutive;
-    final records = List<ProblemRecord>.of(_problemRecords);
-    final answered = ref.read(mathAnsweredCountProvider);
-    final correctCount = ref.read(mathCorrectCountProvider);
-    final duration = _clock.elapsedSeconds;
-    final sessions = ref.read(mathSessionRepositoryProvider);
-    final stats = ref.read(userStatsRepositoryProvider);
-    final mistakes = ref.read(mathMistakeRepoProvider);
-
-    // 更新运行中的 session（同一 ID 覆盖写入）
-    final session = MathSession(
-      id: _sessionId,
-      profileId: ProfileScope.currentId,
-      grade: _request!.grade,
-      problemType: 'mixed',
-      totalProblems: answered,
-      correctCount: correctCount,
-      durationSeconds: duration,
-      starsEarned: 0,
-      startedAt: _startTime,
-      finishedAt: DateTime.now(),
-      isComplete: false,
-      semester: _request!.semester,
-      difficulty: _request!.difficulty.name,
-      problemsJson: jsonEncode(records.map((r) => r.toJson()).toList()),
-    );
-    // 恢复必须排空整个检查点，不能在会话与统计/错题之间截断。
-    await _practiceGuard(() async {
-      if (_completedAt == null) await sessions.save(session);
-
-      // 增量更新用户统计（每题 +1），与其余练习页共用同一仓储写入路径。
-      for (var i = 0; i < records.length; i++) {
-        _assertAdventure();
-        await stats.recordMathAttempt(
-          isCorrect: records[i].isCorrect,
-          bestStreak: bestStreak,
-          activityId: 'math_attempt:$_sessionId:$i',
-        );
-        final record = records[i];
-        if (!record.isCorrect) {
-          _assertAdventure();
-          final problem = sessionProblems[i];
-          final judgement = _judgeRecordedAnswer(problem, record);
-          await mistakes.recordWrong(
-            problemText: problem.problemText,
-            correctAnswer: problem.answerText,
-            userAnswer: record.userAnswer,
-            problemType: _problemTypeLabel(problem),
-            grade: problem.grade,
-            errorType: judgement.diagnosis?.category,
-            solutionStepsJson: _stepsToJson(judgement.correctSteps),
-            skillId: problem.skillId,
-            semester: problem.semester,
-            problemJson: jsonEncode(problem.toJson()),
-            attemptJson: record.attempt == null
-                ? null
-                : jsonEncode(record.attempt),
-            activityId: 'math_mistake_attempt:$_sessionId:$i',
-          );
-        }
-      }
-    });
+    await ref
+        .read(mathPracticeProgressWriterProvider)
+        .persist(_snapshot(), mutation: _mutation);
 
     if (mounted) {
       ref.invalidate(userStatsProvider);
@@ -840,32 +767,6 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
     }
   }
 
-  String _problemTypeLabel(MathProblem problem) {
-    if (problem.resultForm == ResultForm.fraction) return 'fraction';
-    if (problem.resultForm == ResultForm.decimal) return 'decimal';
-    if (problem.resultForm == ResultForm.withRemainder) return 'remainder';
-    if (problem.operators.length > 1) return 'mixed';
-    final op = problem.operators.first;
-    switch (op) {
-      case Operator.add:
-        return 'addition';
-      case Operator.subtract:
-        return 'subtraction';
-      case Operator.multiply:
-        return 'multiplication';
-      case Operator.divide:
-        return 'division';
-    }
-  }
-
-  String? _stepsToJson(List<SolutionStep> steps) {
-    if (steps.isEmpty) return null;
-    // 简单的序列化：description|||expression|||resultHint
-    return steps
-        .map((s) => '${s.description}|||${s.expression}|||${s.resultHint}')
-        .join('\n');
-  }
-
   /// 是否正在结算中，防止多次调用。
   bool _isFinishing = false;
 
@@ -924,161 +825,68 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
             _sessionProblems.length != _request!.count)) {
       throw StateError('完成整组练习后才能走向下一站');
     }
-    final grade = _request!.grade;
-    final problems = ref.read(mathProblemsProvider);
-    final correctCount = ref.read(mathCorrectCountProvider);
-    final completedAt = _completedAt ??= DateTime.now();
+    _completedAt ??= DateTime.now();
     _clock.finish();
-    final duration = _clock.elapsedSeconds;
-
-    final stars = LearningRewardCalculator.calculateStars(
-      activityType: LearningActivityType.mathPractice,
-      totalItems: problems.length,
-      successfulItems: correctCount,
+    final snapshot = _snapshot();
+    final service = ref.read(mathPracticeSettlementServiceProvider);
+    _petRewardIntentJson ??= service.capturePetReward(snapshot);
+    final result = await service.settle(
+      snapshot,
+      mutation: _mutation,
+      petRewardIntentJson: _petRewardIntentJson!,
+      saveDraft: _saveDraft,
+      removeDraft: _removeSettledDraft,
+      adventureNode: widget.adventureNode,
+      adventure: _adventure,
     );
-
-    // 保存 session
-    final session = MathSession(
-      id: _sessionId,
-      profileId: ProfileScope.currentId,
-      grade: grade,
-      problemType: 'mixed',
-      totalProblems: problems.length,
-      correctCount: correctCount,
-      durationSeconds: duration,
-      starsEarned: stars,
-      startedAt: _startTime,
-      finishedAt: completedAt,
-      semester: _request!.semester,
-      difficulty: _request!.difficulty.name,
-      problemsJson: jsonEncode(_problemRecords.map((r) => r.toJson()).toList()),
-    );
-
-    final repo = ref.read(mathSessionRepoProvider);
-    final activityRepo = ref.read(learningActivityRepositoryProvider);
-    final statsRepo = ref.read(userStatsRepoProvider);
-    final checkInRepo = ref.read(checkInRepoProvider);
-    _petRewardIntentJson ??= activityRepo.capturePetReward(
-      id: 'math_practice:${session.id}',
-      activityType: LearningActivityType.mathPractice,
-      completedAt: completedAt,
-      petRewardEvidence: PetRewardEvidence(
-        activityCompletedAndSaved: true,
-        hasRealParticipation: _problemRecords.isNotEmpty,
-      ),
-    );
-    late final int levelBeforeReward;
-    List<Achievement>? adventureAchievements;
-    // 关联结算共用一次登记；动画与导航留在屏障外。
-    await _practiceGuard(() async {
-      await _saveDraft();
-      _assertAdventure();
-      await repo.save(session);
-      _assertAdventure();
-      final activityId = 'math_practice:${session.id}';
-      await activityRepo.record(
-        id: activityId,
-        activityType: LearningActivityType.mathPractice,
-        totalItems: problems.length,
-        successfulItems: correctCount,
-        starsEarned: stars,
-        durationSeconds: duration,
-        completedAt: completedAt,
-        petRewardIntentJson: _petRewardIntentJson,
-      );
-      _assertAdventure();
-
-      // 做题数和连对数已在 _persistProgress() 中逐题更新，只需添加星星
-      levelBeforeReward = statsRepo.get().level;
-      if (stars > 0) {
-        await statsRepo.addStars(stars, activityId: activityId);
-      }
-      await checkInRepo.updateForDate(
-        completedAt,
-        activityId: activityId,
-        addMathTotal: problems.length,
-        addMathCorrect: correctCount,
-        addStars: stars,
-        addDuration: duration,
-      );
-      if (widget.adventureNode != null) {
-        // 成就也是结算的一部分；失败时仍保留完成态草稿供重试。
-        adventureAchievements = await ref
-            .read(achievementServiceProvider)
-            .check(
-              latestSession: session,
-              mutation: _drafts,
-              ensureCurrent: _assertAdventure,
-            );
-      }
-      if (widget.adventureNode case final node?) {
-        // 用完整的逐题记录判定；续练或结算重试也不能只凭计数解锁。
-        final passed = _problemRecords.every((record) => record.isCorrect);
-        _adventureSouvenirs = const {};
-        if (passed) {
-          final completion = await _adventure!.complete(
-            node: node,
-            difficulty: _request!.difficulty,
-            totalProblems: _request!.count,
-            correctCount: _problemRecords.where((r) => r.isCorrect).length,
-            ensureCurrent: _assertAdventure,
-          );
-          _adventureSouvenirs = completion.newRegions
-              .map((id) => MathAdventureRegion.fromId(id)!)
-              .toSet();
-          final next = MathAdventureCatalog.current(
-            MathAdventureCatalog.route(
-              grade: node.grade,
-              semester: node.semester,
-              difficulty: _request!.difficulty,
-            ),
-            completion.progress.completedSkillIds,
-          );
-          _adventureFeedback = completion.newRegions.isNotEmpty
-              ? '收集到${_adventureSouvenirs.map((r) => r.souvenir).join('、')}！'
-              : next == null
-              ? '本册小路已走完，新的发现都在纪念册里。'
-              : '${node.skill.label}已通过，下一站：${next.label}';
-        } else {
-          _adventureFeedback =
-              '本组有 ${_problemRecords.where((r) => !r.isCorrect).length} 道错题。'
-              '先看看错题，再挑战一次；整组全对才能解锁下一站。';
-        }
-      }
-      _assertAdventure();
-      _draftDisabled = true;
-      try {
-        await _drafts.remove(
-          _draftKind,
-          scope: _draftScope,
-          sessionId: _sessionId,
-        );
-      } catch (_) {
-        _draftDisabled = false;
-        rethrow;
-      }
-    });
-
     _adventure?.assertCurrent();
+    final session = result.session;
+    final problems = snapshot.problems;
+    final correctCount = session.correctCount;
+    final duration = session.durationSeconds;
+    final stars = session.starsEarned;
 
-    // addStars 会同步重算等级；页面仅负责展示升级反馈。
-    final updatedStats = statsRepo.get();
-    if (updatedStats.level > levelBeforeReward) {
-      if (mounted) {
-        showCelebration(
-          context,
-          type: CelebrationType.levelUp,
-          subtitle: updatedStats.level < UserStats.levelNames.length
-              ? UserStats.levelNames[updatedStats.level]
-              : '诗仙',
+    if (widget.adventureNode case final node?) {
+      _adventureSouvenirs = const {};
+      final completion = result.adventureCompletion;
+      if (completion != null) {
+        _adventureSouvenirs = completion.newRegions
+            .map((id) => MathAdventureRegion.fromId(id)!)
+            .toSet();
+        final next = MathAdventureCatalog.current(
+          MathAdventureCatalog.route(
+            grade: node.grade,
+            semester: node.semester,
+            difficulty: snapshot.request.difficulty,
+          ),
+          completion.progress.completedSkillIds,
         );
+        _adventureFeedback = completion.newRegions.isNotEmpty
+            ? '收集到${_adventureSouvenirs.map((r) => r.souvenir).join('、')}！'
+            : next == null
+            ? '本册小路已走完，新的发现都在纪念册里。'
+            : '${node.skill.label}已通过，下一站：${next.label}';
+      } else {
+        _adventureFeedback =
+            '本组有 ${snapshot.records.where((r) => !r.isCorrect).length} 道错题。'
+            '先看看错题，再挑战一次；整组全对才能解锁下一站。';
       }
     }
 
-    // 成就自动检查
     if (!mounted) return;
+    if (result.levelAfterReward > result.levelBeforeReward) {
+      showCelebration(
+        context,
+        type: CelebrationType.levelUp,
+        subtitle: result.levelAfterReward < UserStats.levelNames.length
+            ? UserStats.levelNames[result.levelAfterReward]
+            : '诗仙',
+      );
+    }
+
+    // 普通口算沿用结算后的检查时机，探险已在清除草稿前完成成就检查。
     final newlyUnlocked =
-        adventureAchievements ??
+        result.adventureAchievements ??
         await ref
             .read(achievementServiceProvider)
             .check(latestSession: session, mutation: _drafts);
@@ -1163,6 +971,20 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
       } else {
         context.go(AppRoutes.home);
       }
+    }
+  }
+
+  Future<void> _removeSettledDraft() async {
+    _draftDisabled = true;
+    try {
+      await _drafts.remove(
+        _draftKind,
+        scope: _draftScope,
+        sessionId: _sessionId,
+      );
+    } catch (_) {
+      _draftDisabled = false;
+      rethrow;
     }
   }
 
