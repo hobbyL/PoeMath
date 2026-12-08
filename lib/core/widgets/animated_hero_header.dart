@@ -256,15 +256,16 @@ class _AnimatedHeroHeaderState extends State<AnimatedHeroHeader>
                                             media.textScaler.scale(16) / 16 - 1,
                                           )
                                 : 0.0;
-                            // 底边锚定：下拉造成的整体下移被向上的放大抵消，
-                            // 背景始终覆盖顶边；后续实色内容覆盖视差溢出部分。
+                            // 底边锚定：下拉造成的整体下移由纵向放大抵消；
+                            // 横向保持插画位置，避免它进入前景文字区域。
                             return Transform.translate(
                               offset: Offset(
                                 0,
                                 offset.clamp(0.0, height) * .65,
                               ),
                               child: Transform.scale(
-                                scale: 1 + stretch / height,
+                                scaleX: 1,
+                                scaleY: 1 + stretch / height,
                                 alignment: Alignment.bottomCenter,
                                 child: AnnotatedRegion<SystemUiOverlayStyle>(
                                   value: overlayStyle,
