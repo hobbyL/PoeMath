@@ -12,7 +12,9 @@ import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
 import 'package:poemath/features/math/math_tab_page.dart';
 import 'package:poemath/features/math/math_practice_page.dart';
-import 'package:poemath/features/math/providers/math_providers.dart';
+
+import '../../test/helpers/math_practice_test_helper.dart';
+
 import 'package:poemath/features/math/widgets/number_keypad.dart';
 import 'package:poemath/features/profile/practice_settings_page.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
@@ -140,14 +142,15 @@ void defineMathOperationFlowTests({
       await tester.tap(find.text('口算练习'));
       await waitForOperationState(
         tester,
-        () => container.read(mathProblemsProvider).length == 5,
+        () =>
+            find.byType(MathPracticePage).evaluate().isNotEmpty &&
+            mathPracticeStateOf(tester).problems.length == 5,
       );
       await tester.pump(const Duration(seconds: 1));
-      final original = container
-          .read(mathProblemsProvider)
+      final original = mathPracticeStateOf(tester).problems
           .map((p) => p.toJson())
           .toList();
-      final generated = container.read(mathProblemsProvider);
+      final generated = mathPracticeStateOf(tester).problems;
       final twoCount = generated.where((p) => p.operators.length == 2).length;
       expect(twoCount, isIn([2, 3]));
       expect(
@@ -166,7 +169,7 @@ void defineMathOperationFlowTests({
       await tester.runAsync(() async => keypad.onSubmit());
       await waitForOperationState(
         tester,
-        () => container.read(mathAnsweredCountProvider) == 1,
+        () => mathPracticeStateOf(tester).answeredCount == 1,
       );
       await drainHiveWritesForTesting(tester);
       await _waitForNext(tester);
@@ -176,9 +179,9 @@ void defineMathOperationFlowTests({
       );
       await waitForOperationState(
         tester,
-        () => container.read(mathCurrentIndexProvider) == 1,
+        () => mathPracticeStateOf(tester).index == 1,
       );
-      expect(container.read(mathCurrentIndexProvider), 1);
+      expect(mathPracticeStateOf(tester).index, 1);
       // 模拟应用离开，dispose 保存真实生成题组；修改长期偏好再续练。
       await tester.pumpWidget(const SizedBox.shrink());
       await drainHiveWritesForTesting(tester);
@@ -205,17 +208,17 @@ void defineMathOperationFlowTests({
         () => find.byType(NumberKeypad).evaluate().isNotEmpty,
       );
       expect(
-        container.read(mathProblemsProvider).map((p) => p.toJson()),
+        mathPracticeStateOf(tester).problems.map((p) => p.toJson()),
         original,
       );
-      expect(container.read(mathCurrentIndexProvider), 1);
+      expect(mathPracticeStateOf(tester).index, 1);
       for (var i = 1; i < 5; i++) {
         await waitForOperationState(tester, () {
           final keypad = find.byType(NumberKeypad);
-          return container.read(mathCurrentIndexProvider) == i &&
+          return mathPracticeStateOf(tester).index == i &&
               keypad.evaluate().isNotEmpty;
         });
-        final p = container.read(currentProblemProvider)!;
+        final p = mathPracticeStateOf(tester).currentProblem!;
         keypad = tester.widget<NumberKeypad>(find.byType(NumberKeypad));
         // 第二题故意答错，验证组合题快照进入错题和历史。
         final answer = i == 1 ? '${p.result.asInteger + 1}' : p.answerText;
@@ -233,7 +236,7 @@ void defineMathOperationFlowTests({
         await tester.runAsync(() async => keypad.onSubmit());
         await waitForOperationState(
           tester,
-          () => container.read(mathAnsweredCountProvider) == i + 1,
+          () => mathPracticeStateOf(tester).answeredCount == i + 1,
         );
         await drainHiveWritesForTesting(tester);
         await _waitForNext(tester);

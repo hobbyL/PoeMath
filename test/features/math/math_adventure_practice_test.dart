@@ -1,3 +1,4 @@
+import 'package:poemath/core/widgets/page_animation_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +18,8 @@ import 'package:poemath/domain/math_adventure_catalog.dart';
 import 'package:poemath/features/math/adventure/math_adventure_practice_page.dart';
 import 'package:poemath/features/math/adventure/math_adventure_providers.dart';
 import 'package:poemath/features/math/math_practice_request.dart';
+import 'package:poemath/features/math/math_practice_page.dart';
+import 'package:poemath/features/math/widgets/math_practice_view.dart';
 import 'package:poemath/features/math/providers/math_providers.dart';
 import 'package:poemath/features/math/widgets/session_result_dialog.dart';
 import 'package:poemath/features/math/widgets/number_keypad.dart';
@@ -24,6 +27,7 @@ import 'package:poemath/features/math/adventure/math_adventure_page.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 
 import '../../helpers/hive_test_helper.dart';
+import '../../helpers/math_practice_test_helper.dart';
 import '../../helpers/day_key_override.dart';
 
 class _SilentSound extends SoundService {
@@ -157,9 +161,7 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
         await drainHiveWritesForTesting(tester);
       });
-      await tester.runAsync(
-        () => saveDraft(_draft(correct: true)),
-      );
+      await tester.runAsync(() => saveDraft(_draft(correct: true)));
       await mount(
         tester,
         repository: failure == 'progress' ? _FailProgressOnce() : null,
@@ -225,7 +227,10 @@ void main() {
       expect(HiveBoxes.mathSessions.values.single.correctCount, 0);
       expect(PracticeDraftRepository().get('math')!['sessionId'], 'ordinary');
       expect(
-        PracticeDraftRepository().get(MathAdventureNode.draftKind, scope: _node.scope),
+        PracticeDraftRepository().get(
+          MathAdventureNode.draftKind,
+          scope: _node.scope,
+        ),
         isNull,
       );
     });
@@ -240,11 +245,82 @@ void main() {
     await mount(tester);
     expect(MathAdventureRepository().read(1, '上').completedSkillIds, isEmpty);
     expect(find.byType(SessionResultDialog), findsNothing);
-    final outer = ProviderScope.containerOf(
-      tester.element(find.byType(MaterialApp)),
+    expect(
+      mathPracticeStateOf(tester).request!.adventureNode!.scope,
+      _node.scope,
     );
-    expect(outer.read(mathProblemsProvider), isEmpty);
+    expect(mathPracticeStateOf(tester).problems, hasLength(1));
     expect(PracticeDraftRepository().get('math')!['sessionId'], 'ordinary');
+  });
+
+  testWidgets('普通页面仍在路由栈中时探险答题不改变原输入和题组', (tester) async {
+    final navigator = GlobalKey<NavigatorState>();
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
+      await drainHiveWritesForTesting(tester);
+    });
+    await tester.runAsync(() async {
+      await saveDraft(_draft(finished: false));
+      await SettingsRepository().setSoundEnabled(false);
+      await SettingsRepository().setHapticEnabled(false);
+      await PracticeDraftRepository().save('math', {
+        ..._draft(finished: false),
+        'sessionId': 'ordinary-live',
+        'input': '12',
+        'request': const MathPracticeRequest(
+          grade: 1,
+          semester: '上',
+          count: 1,
+          difficulty: DifficultyLevel.medium,
+        ).toJson(),
+      });
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          navigatorKey: navigator,
+          builder: (_, child) =>
+              PageAnimationScope(enabled: false, child: child!),
+          home: const MathPracticePage(resume: true),
+        ),
+      ),
+    );
+    await tester.pump();
+    final ordinary = mathPracticeStateOf(tester);
+    expect(ordinary.input, '12');
+    // 保留普通页面；顶部探险由同一 ProviderScope 的工厂创建独立控制器。
+    navigator.currentState!.push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            const MathAdventurePracticePage(node: _node, resume: true),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      mathPracticeStateOf(tester).request!.adventureNode!.scope,
+      _node.scope,
+    );
+    await tester.runAsync(() => tester.tap(find.byIcon(Icons.check_rounded)));
+    await drainHiveWritesForTesting(tester);
+    await tester.pump();
+    expect(mathPracticeStateOf(tester).records.single.userAnswer, '4');
+    final allStates = tester
+        .widgetList<MathPracticeView>(
+          find.byType(MathPracticeView, skipOffstage: false),
+        )
+        .map((view) => view.state)
+        .toList();
+    expect(allStates, hasLength(2));
+    final stillOrdinary = allStates.singleWhere(
+      (state) => state.sessionId == 'ordinary-live',
+    );
+    expect(identical(stillOrdinary, ordinary), isTrue);
+    expect(stillOrdinary.input, '12');
+    expect(stillOrdinary.records, isEmpty);
+    expect(PracticeDraftRepository().get('math')!['input'], '12');
+    await tester.pump(const Duration(seconds: 1));
   });
 
   test('草稿工厂实例独立，旧页面不能覆盖或删除同节点的新草稿', () async {
@@ -432,10 +508,7 @@ void main() {
         reason:
             '$label: ${router.routeInformationProvider.value.uri}, ${find.byType(Text).evaluate().map((e) => (e.widget as Text).data)}',
       );
-      final practiceScope = ProviderScope.containerOf(
-        tester.element(find.byType(NumberKeypad)),
-      );
-      final answer = practiceScope.read(currentProblemProvider)!.answerText;
+      final answer = mathPracticeStateOf(tester).currentProblem!.answerText;
       for (final digit in answer.split('')) {
         await tester.tap(
           find.descendant(

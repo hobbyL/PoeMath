@@ -1,3 +1,4 @@
+import 'package:poemath/core/widgets/page_animation_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +19,7 @@ import 'package:poemath/core/services/sound_service.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 
 import '../../helpers/hive_test_helper.dart';
+import '../../helpers/math_practice_test_helper.dart';
 import '../../helpers/day_key_override.dart';
 
 void _practiceTest(
@@ -136,7 +138,7 @@ void main() {
         await PracticeDraftRepository().save('math', draft);
       });
 
-      final container = await pumpWithIntent(
+      await pumpWithIntent(
         tester,
         intent: const MathPracticeRequest(
           grade: 2,
@@ -150,7 +152,7 @@ void main() {
       // 不弹恢复框。
       expect(find.text('还有一组未完成的口算'), findsNothing);
       // 直接进入竖式练习（新题组，非草稿恢复）。
-      final generated = container.read(mathProblemsProvider);
+      final generated = mathPracticeStateOf(tester).problems;
       expect(
         generated.every((p) => p.mode == ProblemMode.vertical),
         isTrue,
@@ -179,7 +181,7 @@ void main() {
         await PracticeDraftRepository().save('math', draft);
       });
 
-      final container = await pumpWithIntent(
+      await pumpWithIntent(
         tester,
         intent: const MathPracticeRequest(
           grade: 2,
@@ -191,7 +193,7 @@ void main() {
       );
 
       expect(find.text('还有一组未完成的口算'), findsNothing);
-      final generated = container.read(mathProblemsProvider);
+      final generated = mathPracticeStateOf(tester).problems;
       expect(
         generated.every((p) => p.mode != ProblemMode.vertical),
         isTrue,
@@ -347,10 +349,24 @@ void main() {
   _practiceTest('损坏草稿解析失败不显示上一组题，离页不覆盖原草稿', (tester) async {
     final container = ProviderContainer();
     addTearDown(container.dispose);
+    // 同一容器先展示过一组真实题目；再次进入不能读到上个页面的状态。
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: PageAnimationScope(enabled: false, child: MathPracticePage()),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(mathPracticeStateOf(tester).problems, isNotEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+    await drainHiveWritesForTesting(tester);
     final original = _checkpoint(_addition())..['startedAt'] = 'invalid';
     await tester.runAsync(() async {
       await PracticeDraftRepository().save('math', original);
-      container.read(mathProblemsProvider.notifier).state = [_addition()];
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
@@ -429,12 +445,12 @@ void main() {
       });
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      expect(container.read(mathProblemsProvider).map((p) => p.toJson()), [
+      expect(mathPracticeStateOf(tester).problems.map((p) => p.toJson()), [
         first.toJson(),
         second.toJson(),
       ]);
-      expect(container.read(mathCurrentIndexProvider), 1);
-      expect(container.read(mathAnsweredCountProvider), 1);
+      expect(mathPracticeStateOf(tester).index, 1);
+      expect(mathPracticeStateOf(tester).answeredCount, 1);
       expect(find.text('3'), findsWidgets);
       expect(HiveBoxes.userStats.get('default_stats')!.mathTotalProblems, 1);
       await tester.runAsync(() async {

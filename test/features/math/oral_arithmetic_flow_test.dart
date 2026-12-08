@@ -12,12 +12,12 @@ import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/features/math/math_practice_page.dart';
 import 'package:poemath/features/math/math_practice_request.dart';
 import 'package:poemath/features/math/math_tab_page.dart';
-import 'package:poemath/features/math/providers/math_providers.dart';
 import 'package:poemath/features/math/widgets/math_text.dart';
 import 'package:poemath/features/math/widgets/number_keypad.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 
 import '../../helpers/hive_test_helper.dart';
+import '../../helpers/math_practice_test_helper.dart';
 
 Future<void> _until(WidgetTester tester, bool Function() ready) async {
   for (var attempt = 0; attempt < 100 && !ready(); attempt++) {
@@ -78,9 +78,11 @@ void main() {
       await tester.tap(find.text('口算练习'));
       await _until(
         tester,
-        () => container.read(mathProblemsProvider).length == 12,
+        () =>
+            find.byType(MathPracticePage).evaluate().isNotEmpty &&
+            mathPracticeStateOf(tester).problems.length == 12,
       );
-      final problems = container.read(mathProblemsProvider);
+      final problems = mathPracticeStateOf(tester).problems;
       for (final mode in modes.values) {
         expect(problems.where((p) => p.mode == mode), hasLength(2));
       }
@@ -112,7 +114,7 @@ void main() {
         () => find.byKey(const ValueKey('q_0')).evaluate().isNotEmpty,
       );
       expect(
-        resumed.read(mathProblemsProvider).map((p) => p.toJson()).toList(),
+        mathPracticeStateOf(tester).problems.map((p) => p.toJson()).toList(),
         original,
       );
       expect(settings.mathPracticeModes!.values, [ProblemMode.findResult]);
@@ -180,7 +182,7 @@ void main() {
           () => find.byKey(const ValueKey('q_0')).evaluate().isNotEmpty,
         );
         expect(
-          container.read(mathProblemsProvider).map((p) => p.toJson()).toList(),
+          mathPracticeStateOf(tester).problems.map((p) => p.toJson()).toList(),
           problems.map((p) => p.toJson()).toList(),
         );
         expect(tester.takeException(), isNull);
@@ -226,7 +228,7 @@ void main() {
           tester,
           () => find.byKey(const ValueKey('q_0')).evaluate().isNotEmpty,
         );
-        final problems = container.read(mathProblemsProvider);
+        final problems = mathPracticeStateOf(tester).problems;
         expect(problems, hasLength(2));
         expect(problems.every((p) => p.mode == mode), isTrue);
         final problem = problems.first;
@@ -261,7 +263,7 @@ void main() {
           );
         }
         await _until(tester, () => find.text('回答正确！').evaluate().isNotEmpty);
-        expect(container.read(mathCorrectCountProvider), 1);
+        expect(mathPracticeStateOf(tester).correctCount, 1);
         await drainHiveWritesForTesting(tester);
         Map<String, dynamic>? draft;
         await _until(tester, () {

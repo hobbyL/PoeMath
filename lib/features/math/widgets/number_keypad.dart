@@ -2,6 +2,7 @@
 //
 // 儿童友好数字键盘组件。
 
+import 'package:poemath/domain/math_answer_input.dart';
 import 'package:flutter/material.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/widgets/colored_card.dart';
@@ -57,20 +58,8 @@ class NumberKeypad extends StatelessWidget {
   /// - `'-'` 仅允许出现在开头（当前输入为空串）
   /// - `'/'` 与 `'.'` 与 `'…'` 至多出现一次
   /// - `'.'` 不允许出现在 `'/'` 之后（分数形式无小数点）
-  static bool canAppend(String current, String key) {
-    switch (key) {
-      case '-':
-        return current.isEmpty;
-      case '/':
-        return !current.contains('/');
-      case '.':
-        return !current.contains('.') && !current.contains('/');
-      case '…':
-        return !current.contains('…');
-      default:
-        return true;
-    }
-  }
+  static bool canAppend(String current, String key) =>
+      MathAnswerInput.canAppend(current, key);
 
   @override
   Widget build(BuildContext context) {

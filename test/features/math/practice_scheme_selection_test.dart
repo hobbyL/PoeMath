@@ -11,6 +11,7 @@ import 'package:poemath/features/math/widgets/practice_scheme_selector.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 
 import '../../helpers/hive_test_helper.dart';
+import '../../helpers/math_practice_test_helper.dart';
 
 void main() {
   setUp(setUpHiveForTesting);
@@ -102,7 +103,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 300));
       });
       await tester.pump();
-      final problems = container.read(mathProblemsProvider);
+      final problems = mathPracticeStateOf(tester).problems;
       expect(problems, hasLength(10));
       expect(problems.every((p) => p.grade == 2 && p.semester == '上'), isTrue);
       expect(

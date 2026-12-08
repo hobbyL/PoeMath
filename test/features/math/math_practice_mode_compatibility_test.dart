@@ -7,6 +7,7 @@ import 'package:poemath/features/math/providers/math_providers.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 
 import '../../helpers/hive_test_helper.dart';
+import '../../helpers/math_practice_test_helper.dart';
 
 void main() {
   setUp(setUpHiveForTesting);
@@ -34,7 +35,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 300));
       });
       await tester.pump();
-      expect(container.read(mathProblemsProvider), hasLength(2));
+      expect(mathPracticeStateOf(tester).problems, hasLength(2));
       expect(container.read(mathPracticeModeProvider), isNull);
       expect(find.text('所选模式不适用于当前年级或难度，已切换为综合练习'), findsOneWidget);
       expect(tester.takeException(), isNull);

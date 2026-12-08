@@ -122,37 +122,6 @@ final mathPracticeModesProvider = Provider<PracticeModes?>((ref) {
   return ref.watch(settingsRepositoryProvider).mathPracticeModes;
 });
 
-// ============ 练习进行中 ============
-
-/// 当前练习的题目列表
-final mathProblemsProvider = StateProvider<List<MathProblem>>(
-  (ref) => const [],
-);
-
-/// 当前题目索引
-final mathCurrentIndexProvider = StateProvider<int>((ref) => 0);
-
-/// 本次练习正确数
-final mathCorrectCountProvider = StateProvider<int>((ref) => 0);
-
-/// 本次已作答数
-final mathAnsweredCountProvider = StateProvider<int>((ref) => 0);
-
-/// 当前题目
-final currentProblemProvider = Provider<MathProblem?>((ref) {
-  final problems = ref.watch(mathProblemsProvider);
-  final index = ref.watch(mathCurrentIndexProvider);
-  if (index < 0 || index >= problems.length) return null;
-  return problems[index];
-});
-
-/// 练习是否结束
-final isPracticeFinishedProvider = Provider<bool>((ref) {
-  final problems = ref.watch(mathProblemsProvider);
-  final answered = ref.watch(mathAnsweredCountProvider);
-  return problems.isNotEmpty && answered >= problems.length;
-});
-
 // ============ 错题 ============
 
 /// 当前 profile 的所有错题
