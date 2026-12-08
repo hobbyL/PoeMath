@@ -40,8 +40,8 @@ const String kCredKeyImageGenerationProviderHints =
 
 /// 本版本可识别的全部载荷键。
 ///
-/// 新增凭据键时只需在上面加常量并补进本表，生产端（`BackupService`
-/// `_exportCredentials`）与消费端（`_restoreCredentials`）引用常量即可，
+/// 新增凭据键时只需在上面加常量并补进本表，`BackupCredentialTransfer` 的
+/// `exportCredentials` 与 `restoreCredentials` 引用常量即可，
 /// 不再有字面量副本各自漂移的空间。
 const List<String> kBackupCredentialKeys = [
   kCredKeyTencentSecretId,
