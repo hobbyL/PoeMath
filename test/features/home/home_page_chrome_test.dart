@@ -145,7 +145,7 @@ void main() {
         );
         expect(
           streakValue.left - calendarGlyph.right,
-          lessThanOrEqualTo(SpacingTokens.md),
+          closeTo(SpacingTokens.sm, 0.1),
         );
         expect(find.text('打卡日历'), findsNothing);
         expect(

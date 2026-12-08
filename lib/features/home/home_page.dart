@@ -363,56 +363,56 @@ class _HomePageState extends ConsumerState<HomePage> {
           ],
         ),
         SizedBox(height: compactHeading ? SpacingTokens.xs : SpacingTokens.sm),
-        Wrap(
-          spacing: SpacingTokens.xs,
-          runSpacing: SpacingTokens.xs,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            IconButton(
-              key: const ValueKey('home-check-in-calendar'),
-              onPressed: () => context.push(AppRoutes.learningCalendar),
-              tooltip: '打卡日历',
-              alignment: Alignment.centerLeft,
-              style: IconButton.styleFrom(
-                foregroundColor: colors.foreground,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                minimumSize: const Size(
-                  SpacingTokens.minTapTarget - SpacingTokens.sm,
-                  SpacingTokens.minTapTarget,
+        Transform.translate(
+          offset: const Offset(SpacingTokens.xs - SpacingTokens.md, 0),
+          child: Wrap(
+            spacing: 0,
+            runSpacing: SpacingTokens.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              IconButton(
+                key: const ValueKey('home-check-in-calendar'),
+                onPressed: () => context.push(AppRoutes.learningCalendar),
+                tooltip: '打卡日历',
+                alignment: Alignment.centerLeft,
+                style: IconButton.styleFrom(
+                  foregroundColor: colors.foreground,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  minimumSize: const Size.square(SpacingTokens.minTapTarget),
+                  maximumSize: const Size.square(SpacingTokens.minTapTarget),
+                  padding: EdgeInsets.zero,
                 ),
-                maximumSize: const Size(
-                  SpacingTokens.minTapTarget - SpacingTokens.sm,
-                  SpacingTokens.minTapTarget,
+                iconSize: SpacingTokens.lg,
+                icon: Transform.translate(
+                  offset: const Offset(SpacingTokens.md - SpacingTokens.xs, 0),
+                  child: const Icon(Icons.calendar_month_outlined),
                 ),
-                padding: EdgeInsets.zero,
               ),
-              iconSize: SpacingTokens.lg,
-              icon: const Icon(Icons.calendar_month_outlined),
-            ),
-            Wrap(
-              spacing: SpacingTokens.xs,
-              crossAxisAlignment: WrapCrossAlignment.end,
-              children: [
-                Text(
-                  '$streak',
-                  key: const ValueKey('home-check-in-streak-value'),
-                  style: theme.textTheme.displaySmall?.copyWith(
-                    color: colors.foreground,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: SpacingTokens.xs),
-                  child: Text(
-                    '天连续',
-                    style: theme.textTheme.bodyMedium?.copyWith(
+              Wrap(
+                spacing: SpacingTokens.xs,
+                crossAxisAlignment: WrapCrossAlignment.end,
+                children: [
+                  Text(
+                    '$streak',
+                    key: const ValueKey('home-check-in-streak-value'),
+                    style: theme.textTheme.displaySmall?.copyWith(
                       color: colors.foreground,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
-                ),
-              ],
-            ),
-          ],
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: SpacingTokens.xs),
+                    child: Text(
+                      '天连续',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.foreground,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ],
     );

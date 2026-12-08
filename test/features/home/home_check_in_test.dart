@@ -189,9 +189,10 @@ void main() {
         tester.getRect(calendarGlyph).left,
         closeTo(tester.getRect(heading).left, 1),
       );
+      expect(tester.getSize(calendarButton), const Size(44, 44));
       expect(
         tester.getRect(streakValue).left - tester.getRect(calendarGlyph).right,
-        lessThanOrEqualTo(SpacingTokens.md),
+        closeTo(SpacingTokens.sm, 0.1),
       );
       expect(tester.takeException(), isNull);
     } finally {
