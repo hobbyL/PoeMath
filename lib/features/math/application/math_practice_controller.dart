@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:poemath/core/utils/logger.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/data/models/math_session.dart';
+import 'package:poemath/data/models/math_scratchpad.dart';
 import 'package:poemath/data/repositories/math_adventure_repository.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
 import 'package:poemath/domain/math_adventure_catalog.dart';
@@ -238,6 +239,22 @@ class MathPracticeController extends ChangeNotifier {
     _queueDraftSave();
   }
 
+  void updateScratchpad(MathScratchpadDocument document) {
+    if (_disposed ||
+        !_state.ready ||
+        _state.completedAt != null ||
+        _draftDisabled ||
+        _state.currentProblem == null) {
+      return;
+    }
+    final scratchpads = Map<int, MathScratchpadDocument>.of(_state.scratchpads);
+    // Keep an empty in-memory document so clearing the last stroke does not
+    // reset the canvas and discard its undo history.
+    scratchpads[_state.index] = document;
+    _publish(_state.copyWith(scratchpads: scratchpads));
+    _queueDraftSave();
+  }
+
   Future<AnswerJudgement?> submit({String? comparison}) async {
     if (!_canEdit || _state.busy) return null;
     _ensureCurrent();
@@ -324,6 +341,7 @@ class MathPracticeController extends ChangeNotifier {
     bestStreak: _state.bestConsecutive,
     problems: _state.problems,
     records: _state.records,
+    scratchpads: _state.scratchpads,
   );
 
   Future<void> _checkpoint() async {
@@ -333,7 +351,7 @@ class MathPracticeController extends ChangeNotifier {
     // 草稿与逐题写入一起登记，恢复不能插入这两个阶段之间。
     await _mutation.run(() async {
       if (!_draftDisabled) {
-        await drafts.save(draftKind, draft, scope: draftScope);
+        await _saveEncodedDraft(draft);
       }
       await progressWriter.persist(snapshot, mutation: _mutation);
     });
@@ -376,11 +394,19 @@ class MathPracticeController extends ChangeNotifier {
   Future<void> saveDraft() async {
     if (!_state.ready || _draftDisabled || _state.problems.isEmpty) return;
     _ensureCurrent();
-    await drafts.save(
-      draftKind,
-      _codec.encode(_state, clock.elapsedMilliseconds),
-      scope: draftScope,
-    );
+    await _saveEncodedDraft(_codec.encode(_state, clock.elapsedMilliseconds));
+  }
+
+  Future<void> _saveEncodedDraft(Map<String, dynamic> draft) async {
+    try {
+      await drafts.save(draftKind, draft, scope: draftScope);
+      if (_state.draftSaveError != null) {
+        _publish(_state.copyWith(clearDraftSaveError: true));
+      }
+    } on Object {
+      _publish(_state.copyWith(draftSaveError: '续练草稿保存失败'));
+      rethrow;
+    }
   }
 
   Future<void> saveBeforeLeaving() async {
@@ -419,6 +445,7 @@ class MathPracticeController extends ChangeNotifier {
   void _saveInBackground(String message) {
     unawaited(
       saveDraft().catchError((Object error, StackTrace stack) {
+        _publish(_state.copyWith(draftSaveError: '续练草稿保存失败'));
         AppLogger.e(
           message,
           tag: 'MathPractice',

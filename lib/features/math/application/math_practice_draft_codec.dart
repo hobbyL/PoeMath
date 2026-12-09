@@ -1,4 +1,5 @@
 import 'package:poemath/data/models/math_session.dart';
+import 'package:poemath/data/models/math_scratchpad.dart';
 import 'package:poemath/domain/math_adventure_catalog.dart';
 import 'package:poemath/features/math/application/math_practice_progress_writer.dart';
 import 'package:poemath/features/math/application/math_practice_state.dart';
@@ -95,6 +96,23 @@ class MathPracticeDraftCodec {
     final completedAt = DateTime.tryParse(
       draft['completedAt'] as String? ?? '',
     );
+    final scratchpads = <int, MathScratchpadDocument>{};
+    final rawScratchpads = draft['scratchpads'];
+    if (rawScratchpads != null) {
+      if (rawScratchpads is! Map<String, dynamic>) {
+        throw const FormatException('草稿画布索引无效');
+      }
+      for (final entry in rawScratchpads.entries) {
+        final problemIndex = int.tryParse(entry.key);
+        if (problemIndex == null ||
+            problemIndex < 0 ||
+            problemIndex >= problems.length) {
+          throw const FormatException('草稿画布题号无效');
+        }
+        final document = MathScratchpadDocument.fromJson(entry.value);
+        if (!document.isEmpty) scratchpads[problemIndex] = document;
+      }
+    }
     return (
       elapsedMilliseconds: draft['elapsedMilliseconds'] as int,
       state: MathPracticeState(
@@ -108,6 +126,7 @@ class MathPracticeDraftCodec {
             (completedAt == null ? null : ''),
         problems: problems,
         records: records,
+        scratchpads: scratchpads,
         index: index,
         input: input,
         verticalAttempt: attempt,
@@ -138,6 +157,10 @@ class MathPracticeDraftCodec {
     'verticalField': state.verticalField,
     'problems': state.problems.map((p) => p.toJson()).toList(),
     'records': state.records.map((r) => r.toJson()).toList(),
+    'scratchpads': {
+      for (final entry in state.scratchpads.entries)
+        if (!entry.value.isEmpty) '${entry.key}': entry.value.toJson(),
+    },
     'consecutiveCorrect': state.consecutiveCorrect,
     'bestConsecutive': state.bestConsecutive,
   };

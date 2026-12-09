@@ -4,9 +4,11 @@ import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/utils/responsive_layout.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/core/widgets/confetti_overlay.dart';
+import 'package:poemath/data/models/math_scratchpad.dart';
 import 'package:poemath/domain/math_adventure_catalog.dart';
 import 'package:poemath/features/math/application/math_practice_state.dart';
 import 'package:poemath/features/math/widgets/math_ai_explain_sheet.dart';
+import 'package:poemath/features/math/widgets/math_scratchpad_floating_panel.dart';
 import 'package:poemath/features/math/widgets/math_text.dart';
 import 'package:poemath/features/math/widgets/number_keypad.dart';
 import 'package:poemath/features/math/widgets/vertical_calc_widget.dart';
@@ -27,7 +29,8 @@ class MathPracticeView extends StatefulWidget {
     required this.onNumber,
     required this.onBackspace,
     required this.onVerticalField,
-    required this.onLeaveAdventure,
+    required this.onScratchpadChanged,
+    required this.onLeavePractice,
     required this.onReturnToMap,
     this.adventureNode,
   });
@@ -41,7 +44,8 @@ class MathPracticeView extends StatefulWidget {
   final ValueChanged<String> onNumber;
   final VoidCallback onBackspace;
   final ValueChanged<String> onVerticalField;
-  final VoidCallback onLeaveAdventure;
+  final ValueChanged<MathScratchpadDocument> onScratchpadChanged;
+  final VoidCallback onLeavePractice;
   final VoidCallback onReturnToMap;
   final MathAdventureNode? adventureNode;
 
@@ -52,6 +56,10 @@ class MathPracticeView extends StatefulWidget {
 class _MathPracticeViewState extends State<MathPracticeView> {
   MathPracticeState get _state => widget.state;
   bool _showSteps = false;
+  bool _scratchpadOpen = false;
+  bool _scratchpadExpanded = false;
+  Offset? _scratchpadPosition;
+  Size? _scratchpadSize;
 
   @override
   void didUpdateWidget(covariant MathPracticeView oldWidget) {
@@ -111,9 +119,9 @@ class _MathPracticeViewState extends State<MathPracticeView> {
         size.width > size.height;
     return AppScaffold(
       appBar: AppBar(
-        leading: widget.adventureNode == null
-            ? null
-            : BackButton(onPressed: widget.onLeaveAdventure),
+        leading: BackButton(
+          onPressed: widget.busy ? null : widget.onLeavePractice,
+        ),
         title: Text('${currentIndex + 1} / ${problems.length}'),
         actions: [
           _buildAiExplainAction(context),
@@ -216,6 +224,127 @@ class _MathPracticeViewState extends State<MathPracticeView> {
             ],
           ),
           ConfettiOverlay(controller: widget.confettiController),
+          if (widget.adventureNode == null && _state.currentProblem != null)
+            Positioned.fill(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final inset = SpacingTokens.md;
+                  // Scaffold 已扣除顶栏和底部答题区；旋转后还需重新扣除
+                  // 当前安全区和浮窗边距，尺寸、拖动和拉伸共用这一区域。
+                  final safePadding = MediaQuery.paddingOf(context);
+                  final bounds = Rect.fromLTWH(
+                    safePadding.left + inset,
+                    inset,
+                    (constraints.maxWidth - safePadding.horizontal - inset * 2)
+                        .clamp(0.0, constraints.maxWidth)
+                        .toDouble(),
+                    (constraints.maxHeight - safePadding.bottom - inset * 2)
+                        .clamp(0.0, constraints.maxHeight)
+                        .toDouble(),
+                  );
+                  final maxWidth = bounds.width;
+                  final maxHeight = bounds.height;
+                  final landscape = maxWidth > maxHeight;
+                  final defaultWidth = maxWidth
+                      .clamp(0.0, MathScratchpadFloatingPanel.preferredWidth)
+                      .toDouble();
+                  final defaultHeight = maxHeight
+                      .clamp(0.0, landscape ? 190.0 : 250.0)
+                      .toDouble();
+                  final panelWidth = _scratchpadExpanded
+                      ? maxWidth
+                      : (_scratchpadSize?.width ?? defaultWidth)
+                            .clamp(0.0, maxWidth)
+                            .toDouble();
+                  final panelHeight = _scratchpadExpanded
+                      ? maxHeight
+                      : (_scratchpadSize?.height ?? defaultHeight)
+                            .clamp(0.0, maxHeight)
+                            .toDouble();
+                  final initial = Offset(
+                    landscape ? bounds.left : bounds.right - panelWidth,
+                    bounds.top,
+                  );
+                  final position = _scratchpadExpanded
+                      ? bounds.topLeft
+                      : _scratchpadPosition ?? initial;
+                  final clamped = Offset(
+                    bounds.left +
+                        (position.dx - bounds.left)
+                            .clamp(0.0, maxWidth - panelWidth)
+                            .toDouble(),
+                    bounds.top +
+                        (position.dy - bounds.top)
+                            .clamp(0.0, maxHeight - panelHeight)
+                            .toDouble(),
+                  );
+                  if (!_scratchpadOpen) {
+                    if (_state.judgement != null) {
+                      return const SizedBox.shrink();
+                    }
+                    return Stack(
+                      children: [
+                        PositionedDirectional(
+                          end: inset,
+                          bottom: inset,
+                          child: _buildScratchpadButton(),
+                        ),
+                      ],
+                    );
+                  }
+                  return Stack(
+                    children: [
+                      Positioned(
+                        left: clamped.dx,
+                        top: clamped.dy,
+                        width: panelWidth,
+                        height: panelHeight,
+                        child: MathScratchpadFloatingPanel(
+                          key: ValueKey('${_state.sessionId}-${_state.index}'),
+                          document:
+                              _state.scratchpads[_state.index] ??
+                              const MathScratchpadDocument.empty(),
+                          onChanged: widget.onScratchpadChanged,
+                          expanded: _scratchpadExpanded,
+                          onResize: (expanded) => setState(() {
+                            _scratchpadExpanded = expanded;
+                          }),
+                          onSizeChanged: (size) => setState(() {
+                            final availableWidth = bounds.right - clamped.dx;
+                            final availableHeight = bounds.bottom - clamped.dy;
+                            _scratchpadSize = Size(
+                              size.width
+                                  .clamp(
+                                    MathScratchpadFloatingPanel.minimumWidth
+                                        .clamp(0.0, availableWidth),
+                                    availableWidth,
+                                  )
+                                  .toDouble(),
+                              size.height
+                                  .clamp(
+                                    MathScratchpadFloatingPanel.minimumHeight
+                                        .clamp(0.0, availableHeight),
+                                    availableHeight,
+                                  )
+                                  .toDouble(),
+                            );
+                            _scratchpadExpanded = false;
+                            _scratchpadPosition = clamped;
+                          }),
+                          onMove: (delta) => setState(() {
+                            _scratchpadPosition = clamped + delta;
+                          }),
+                          onClose: () => setState(() {
+                            _scratchpadOpen = false;
+                            _scratchpadExpanded = false;
+                          }),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
         ],
       ),
     );
@@ -454,22 +583,36 @@ class _MathPracticeViewState extends State<MathPracticeView> {
         .toList(growable: false);
     final hasSteps = judgement.correctSteps.isNotEmpty;
 
+    final stepsButton = hasSteps
+        ? TextButton.icon(
+            onPressed: () => setState(() => _showSteps = !_showSteps),
+            icon: Icon(_showSteps ? Icons.expand_less : Icons.expand_more),
+            label: Text(_showSteps ? '收起解题步骤' : '查看解题步骤'),
+          )
+        : null;
+
     return Column(
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (hasSteps)
-              TextButton.icon(
-                onPressed: () => setState(() => _showSteps = !_showSteps),
-                icon: Icon(_showSteps ? Icons.expand_less : Icons.expand_more),
-                label: Text(_showSteps ? '收起解题步骤' : '查看解题步骤'),
-              ),
-            if (hasSteps && showNextProblemButton)
-              const SizedBox(width: SpacingTokens.sm),
-            if (showNextProblemButton) _buildNextProblemButton(),
-          ],
-        ),
+        if (showNextProblemButton)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (stepsButton != null) ...[
+                  stepsButton,
+                  const SizedBox(width: SpacingTokens.sm),
+                ],
+                _buildNextProblemButton(),
+                if (widget.adventureNode == null && !_scratchpadOpen) ...[
+                  const SizedBox(width: SpacingTokens.sm),
+                  _buildScratchpadButton(),
+                ],
+              ],
+            ),
+          )
+        else if (stepsButton != null)
+          stepsButton,
         if (_showSteps)
           Center(
             child: ConstrainedBox(
@@ -618,6 +761,15 @@ class _MathPracticeViewState extends State<MathPracticeView> {
     );
   }
 
+  Widget _buildScratchpadButton() => FilledButton.tonalIcon(
+    key: const ValueKey('math-scratchpad-open'),
+    onPressed: () => setState(() {
+      _scratchpadOpen = true;
+    }),
+    icon: const Icon(Icons.edit_note_rounded),
+    label: const Text('草稿'),
+  );
+
   Widget _buildAnswerControls(BuildContext context) {
     if (_state.judgement != null) {
       // 已作答，显示"下一题"按钮
@@ -628,7 +780,15 @@ class _MathPracticeViewState extends State<MathPracticeView> {
           vertical: SpacingTokens.sm,
         ),
         child:
-            SizedBox(width: double.infinity, child: _buildNextProblemButton())
+            Row(
+                  children: [
+                    Expanded(child: _buildNextProblemButton()),
+                    if (widget.adventureNode == null && !_scratchpadOpen) ...[
+                      const SizedBox(width: SpacingTokens.sm),
+                      _buildScratchpadButton(),
+                    ],
+                  ],
+                )
                 .animatePage(context)
                 .fadeIn(duration: 250.ms)
                 .slideY(

@@ -13,10 +13,12 @@ import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/data/models/math_session.dart';
+import 'package:poemath/data/models/math_scratchpad.dart';
 import 'package:poemath/data/models/math_textbook_session_context.dart';
 import 'package:poemath/features/textbook/math_textbook_record_page.dart';
 import 'package:poemath/data/repositories/math_mistake_repository.dart';
 import 'package:poemath/features/math/providers/math_providers.dart';
+import 'package:poemath/features/math/math_scratchpad_history_page.dart';
 import 'package:poemath/core/utils/responsive_layout.dart';
 
 class MathSessionDetailPage extends ConsumerStatefulWidget {
@@ -363,13 +365,45 @@ class _ProblemRow extends ConsumerWidget {
 
             // 题目
             Expanded(
-              child: Text(
-                record.problemText,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w500,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    record.problemText,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (record.scratchpad case final document?)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton.icon(
+                        key: ValueKey('math-scratchpad-history-$index'),
+                        onPressed: () => _openScratchpad(context, document),
+                        style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(44, 40),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        icon: const Icon(Icons.edit_note_rounded, size: 18),
+                        label: const Text('查看草稿'),
+                      ),
+                    )
+                  else if (record.scratchpadInvalid)
+                    Padding(
+                      padding: const EdgeInsets.only(top: SpacingTokens.xs),
+                      child: Text(
+                        '草稿暂时无法读取',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.error,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
 
@@ -418,6 +452,18 @@ class _ProblemRow extends ConsumerWidget {
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+
+  void _openScratchpad(BuildContext context, MathScratchpadDocument document) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => MathScratchpadHistoryPage(
+          document: document,
+          problemText: record.problemText,
+          questionNumber: index + 1,
         ),
       ),
     );

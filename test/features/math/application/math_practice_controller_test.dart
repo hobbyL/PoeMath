@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/math_session.dart';
+import 'package:poemath/data/models/math_scratchpad.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/repositories/math_adventure_repository.dart';
 import 'package:poemath/data/repositories/math_session_repository.dart';
@@ -83,6 +84,19 @@ class _FailRemoveOnce extends PracticeDraftRepository {
       throw StateError('模拟清除完成草稿失败');
     }
     await super.remove(kind, sessionId: sessionId, scope: scope);
+  }
+}
+
+class _FailSaveOnce extends PracticeDraftRepository {
+  bool fail = true;
+
+  @override
+  Future<void> save(String kind, Map<String, dynamic> data, {String? scope}) {
+    if (fail) {
+      fail = false;
+      throw StateError('模拟草稿保存失败');
+    }
+    return super.save(kind, data, scope: scope);
   }
 }
 
@@ -197,6 +211,75 @@ void main() {
     expect(controller.state.judgement, isNull);
     expect(controller.state.records.single.userAnswer, '5');
     expect(() => controller.state.records.clear(), throwsUnsupportedError);
+  });
+
+  test('按题续存笔迹，检查点剔除笔迹，整组完成后写入对应历史题', () async {
+    final controller = create();
+    await controller.restore(_draft(count: 2));
+    final first = MathScratchpadDocument(
+      strokes: [
+        MathScratchpadStroke(
+          id: 'first',
+          points: const [MathScratchpadPoint(1, 2)],
+        ),
+      ],
+    );
+    controller.updateScratchpad(first);
+    await controller.saveDraft();
+    controller.setInput('5');
+    await controller.submit();
+    expect(HiveBoxes.mathSessions.values.single.isComplete, isFalse);
+    expect(
+      HiveBoxes.mathSessions.values.single.problemRecords.single.scratchpad,
+      isNull,
+    );
+
+    await controller.next();
+    expect(controller.state.index, 1);
+    expect(controller.state.scratchpads[0]!.strokes.single.id, 'first');
+    final second = MathScratchpadDocument(
+      strokes: [
+        MathScratchpadStroke(
+          id: 'second',
+          points: const [MathScratchpadPoint(3, 4)],
+        ),
+      ],
+    );
+    controller.updateScratchpad(second);
+    await controller.saveDraft();
+    final storedDraft = controller.drafts.get('math')!;
+    expect(storedDraft['scratchpads'], contains('0'));
+    expect(storedDraft['scratchpads'], contains('1'));
+
+    controller.setInput('5');
+    await controller.submit();
+    await controller.next();
+    final completed = HiveBoxes.mathSessions.values.singleWhere(
+      (session) => session.isComplete,
+    );
+    expect(completed.problemRecords[0].scratchpad!.strokes.single.id, 'first');
+    expect(completed.problemRecords[1].scratchpad!.strokes.single.id, 'second');
+  });
+
+  test('画布保存失败保留内存数据并可通过重试写入本机草稿', () async {
+    final drafts = _FailSaveOnce();
+    final controller = create(drafts: drafts);
+    await controller.restore(_draft(count: 2));
+    final document = MathScratchpadDocument(
+      strokes: [
+        MathScratchpadStroke(
+          id: 'retry',
+          points: const [MathScratchpadPoint(5, 6)],
+        ),
+      ],
+    );
+    controller.updateScratchpad(document);
+    await expectLater(controller.saveDraft(), throwsStateError);
+    expect(controller.state.draftSaveError, isNotNull);
+    expect(controller.state.scratchpads[0]!.strokes.single.id, 'retry');
+    await controller.saveDraft();
+    expect(controller.state.draftSaveError, isNull);
+    expect(drafts.get('math')!['scratchpads'], contains('0'));
   });
 
   test('统计失败保持当前题，下一步补写成功后才推进且错题只记一次', () async {

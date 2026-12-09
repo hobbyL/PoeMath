@@ -1,4 +1,5 @@
 import 'package:poemath/data/models/math_session.dart';
+import 'package:poemath/data/models/math_scratchpad.dart';
 import 'package:poemath/features/math/math_practice_request.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 import 'package:poemath/math_engine/models/vertical_attempt.dart';
@@ -13,6 +14,7 @@ class MathPracticeState {
     this.petRewardIntentJson,
     List<MathProblem> problems = const [],
     List<ProblemRecord> records = const [],
+    Map<int, MathScratchpadDocument> scratchpads = const {},
     this.index = 0,
     this.input = '',
     this.verticalAttempt = const VerticalAttempt(),
@@ -23,8 +25,10 @@ class MathPracticeState {
     this.ready = false,
     this.busy = false,
     this.generationError,
+    this.draftSaveError,
   }) : problems = List.unmodifiable(problems),
-       records = List.unmodifiable(records);
+       records = List.unmodifiable(records),
+       scratchpads = Map.unmodifiable(scratchpads);
 
   final MathPracticeRequest? request;
   final String? sessionId;
@@ -33,6 +37,7 @@ class MathPracticeState {
   final String? petRewardIntentJson;
   final List<MathProblem> problems;
   final List<ProblemRecord> records;
+  final Map<int, MathScratchpadDocument> scratchpads;
   final int index;
   final String input;
   final VerticalAttempt verticalAttempt;
@@ -43,6 +48,7 @@ class MathPracticeState {
   final bool ready;
   final bool busy;
   final String? generationError;
+  final String? draftSaveError;
 
   int get answeredCount => records.length;
   int get correctCount => records.where((record) => record.isCorrect).length;
@@ -54,6 +60,7 @@ class MathPracticeState {
 
   MathPracticeState copyWith({
     List<ProblemRecord>? records,
+    Map<int, MathScratchpadDocument>? scratchpads,
     int? index,
     String? input,
     VerticalAttempt? verticalAttempt,
@@ -67,12 +74,15 @@ class MathPracticeState {
     bool? ready,
     bool? busy,
     String? generationError,
+    String? draftSaveError,
+    bool clearDraftSaveError = false,
   }) => MathPracticeState(
     request: request,
     sessionId: sessionId,
     startedAt: startedAt,
     problems: problems,
     records: records ?? this.records,
+    scratchpads: scratchpads ?? this.scratchpads,
     index: index ?? this.index,
     input: input ?? this.input,
     verticalAttempt: verticalAttempt ?? this.verticalAttempt,
@@ -85,5 +95,8 @@ class MathPracticeState {
     ready: ready ?? this.ready,
     busy: busy ?? this.busy,
     generationError: generationError ?? this.generationError,
+    draftSaveError: clearDraftSaveError
+        ? null
+        : draftSaveError ?? this.draftSaveError,
   );
 }

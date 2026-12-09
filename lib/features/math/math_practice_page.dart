@@ -47,8 +47,9 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
   MathPracticeState get _state => _controller.state;
   // 锁定反馈/结果弹窗阶段；持久化防重入独立由控制器负责。
   bool _handlingAction = false;
-  bool _leavingAdventure = false;
+  bool _leavingPractice = false;
   bool _exitApproved = false;
+  String? _shownDraftSaveError;
   String? _adventureFeedback;
   Set<MathAdventureRegion> _adventureSouvenirs = const {};
 
@@ -66,7 +67,24 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
   }
 
   void _onStateChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    final error = _state.draftSaveError;
+    if (error != null && error != _shownDraftSaveError) {
+      _shownDraftSaveError = error;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('$error，当前笔迹仍保留在本页。'),
+          action: SnackBarAction(
+            label: '重试',
+            onPressed: () =>
+                unawaited(_controller.saveDraft().catchError((Object _) {})),
+          ),
+        ),
+      );
+    } else if (error == null) {
+      _shownDraftSaveError = null;
+    }
+    setState(() {});
   }
 
   @override
@@ -229,16 +247,32 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
     });
   }
 
-  Future<void> _leaveAdventure() async {
-    if (_leavingAdventure || _handlingAction || _state.busy) return;
-    _leavingAdventure = true;
+  Future<void> _leavePractice() async {
+    if (_leavingPractice || _handlingAction || _state.busy) return;
+    _leavingPractice = true;
     try {
       await _controller.saveBeforeLeaving();
-      if (mounted) _returnToMap();
+      if (!mounted) return;
+      if (widget.adventureNode != null) {
+        _returnToMap();
+      } else {
+        _exitApproved = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          if (context.canPop()) {
+            context.pop();
+          } else {
+            context.go(AppRoutes.home);
+          }
+        });
+      }
     } catch (_) {
-      if (mounted) _showError('练习暂未保存，请重试返回。');
+      if (mounted && _state.draftSaveError == null) {
+        _showError('练习暂未保存，请重试返回。');
+      }
     } finally {
-      _leavingAdventure = false;
+      _leavingPractice = false;
+      if (mounted) setState(() {});
     }
   }
 
@@ -254,7 +288,7 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
   }
 
   Future<void> _submit({String? comparison}) async {
-    if (_handlingAction || _state.busy || _leavingAdventure) return;
+    if (_handlingAction || _state.busy || _leavingPractice) return;
     setState(() => _handlingAction = true);
     try {
       final judgement = await _controller.submit(comparison: comparison);
@@ -277,14 +311,16 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
         error: error,
         stackTrace: stack,
       );
-      if (mounted) _showError('本题进度暂未保存，下一步会重试，请勿强制关闭应用');
+      if (mounted && _state.draftSaveError == null) {
+        _showError('本题进度暂未保存，下一步会重试，请勿强制关闭应用');
+      }
     } finally {
       if (mounted) setState(() => _handlingAction = false);
     }
   }
 
   Future<void> _nextProblem() async {
-    if (_handlingAction || _state.busy || _leavingAdventure) return;
+    if (_handlingAction || _state.busy || _leavingPractice) return;
     setState(() => _handlingAction = true);
     try {
       final result = await _controller.next();
@@ -298,7 +334,9 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
         error: error,
         stackTrace: stack,
       );
-      if (mounted) _showError('答题进度或结算保存失败，请重试');
+      if (mounted && _state.draftSaveError == null) {
+        _showError('答题进度或结算保存失败，请重试');
+      }
     } finally {
       if (mounted) setState(() => _handlingAction = false);
     }
@@ -465,7 +503,7 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
   Widget build(BuildContext context) {
     final page = MathPracticeView(
       state: _state,
-      busy: _handlingAction || _state.busy || _leavingAdventure,
+      busy: _handlingAction || _state.busy || _leavingPractice,
       adventureNode: widget.adventureNode,
       confettiController: _confettiController,
       onSubmit: () => unawaited(_submit()),
@@ -474,14 +512,14 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
       onNumber: _controller.appendInput,
       onBackspace: _controller.backspace,
       onVerticalField: _controller.selectVerticalField,
-      onLeaveAdventure: () => unawaited(_leaveAdventure()),
+      onScratchpadChanged: _controller.updateScratchpad,
+      onLeavePractice: () => unawaited(_leavePractice()),
       onReturnToMap: _returnToMap,
     );
-    if (widget.adventureNode == null) return page;
     return PopScope<Object?>(
       canPop: _exitApproved || !_state.ready || _controller.draftDisabled,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) unawaited(_leaveAdventure());
+        if (!didPop) unawaited(_leavePractice());
       },
       child: page,
     );

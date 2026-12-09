@@ -8,9 +8,12 @@ import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/core/widgets/colored_card.dart';
 import 'package:poemath/data/models/math_mistake.dart';
 import 'package:poemath/data/models/math_session.dart';
+import 'package:poemath/data/models/math_scratchpad.dart';
 import 'package:poemath/data/repositories/math_mistake_repository.dart';
 import 'package:poemath/features/math/math_mistake_detail_page.dart';
 import 'package:poemath/features/math/math_session_detail_page.dart';
+import 'package:poemath/features/math/math_scratchpad_history_page.dart';
+import 'package:poemath/features/math/widgets/infinite_scratch_canvas.dart';
 
 import '../../helpers/hive_test_helper.dart';
 
@@ -183,5 +186,38 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('本轮没有错题'), findsOneWidget);
+  });
+
+  testWidgets('历史题目显示只读草稿入口并可回看笔迹', (tester) async {
+    final document = MathScratchpadDocument(
+      strokes: [
+        MathScratchpadStroke(
+          id: 'history-stroke',
+          points: const [MathScratchpadPoint(12, 24)],
+        ),
+      ],
+    );
+    session.problemsJson = jsonEncode([
+      ProblemRecord(
+        problemText: '2 + 2 = ?',
+        answerText: '4',
+        userAnswer: '4',
+        isCorrect: true,
+        scratchpad: document,
+      ).toJson(),
+    ]);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(home: MathSessionDetailPage(session: session)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('math-scratchpad-history-0')));
+    await tester.pumpAndSettle();
+    expect(find.byType(MathScratchpadHistoryPage), findsOneWidget);
+    expect(find.byType(InfiniteScratchCanvas), findsOneWidget);
+    expect(find.text('拖动可移动画布，双指或鼠标滚轮可缩放。草稿为只读记录。'), findsOneWidget);
+    expect(find.byTooltip('清空'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

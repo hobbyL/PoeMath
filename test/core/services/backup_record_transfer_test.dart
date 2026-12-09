@@ -138,7 +138,31 @@ Future<void> _seedRecords({String poemId = 'poem_core_004'}) async {
         semester: detailed ? '下' : null,
         difficulty: detailed ? 'hard' : null,
         problemsJson: detailed
-            ? '[{"q":"12-4","a":"8","u":"7","c":false}]'
+            ? jsonEncode([
+                {
+                  'q': '12-4',
+                  'a': '8',
+                  'u': '7',
+                  'c': false,
+                  'scratchpad': {
+                    'version': 1,
+                    'scale': 1,
+                    'translateX': 0,
+                    'translateY': 0,
+                    'strokes': [
+                      {
+                        'id': 'backup-stroke',
+                        'color': 'ink',
+                        'width': 3,
+                        'points': [
+                          [12, 24],
+                          [18, 30],
+                        ],
+                      },
+                    ],
+                  },
+                },
+              ])
             : null,
         isComplete: detailed,
       ),
@@ -326,6 +350,17 @@ void main() {
 
     expect(await backup.restoreFromJson(json), 24);
     expect(_recordSnapshots(), expected);
+    expect(
+      HiveBoxes.mathSessions
+          .get('default_session')!
+          .problemRecords
+          .single
+          .scratchpad!
+          .strokes
+          .single
+          .id,
+      'backup-stroke',
+    );
     await HiveBoxes.close();
     await HiveBoxes.init();
     expect(_recordSnapshots(), expected);

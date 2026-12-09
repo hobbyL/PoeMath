@@ -6,6 +6,7 @@
 import 'dart:convert';
 
 import 'package:hive/hive.dart';
+import 'package:poemath/data/models/math_scratchpad.dart';
 
 part 'math_session.g.dart';
 
@@ -124,6 +125,8 @@ class ProblemRecord {
   final Map<String, dynamic>? problem;
   final Map<String, dynamic>? attempt;
   final Map<String, dynamic>? textbookContext;
+  final MathScratchpadDocument? scratchpad;
+  final bool scratchpadInvalid;
 
   const ProblemRecord({
     required this.problemText,
@@ -134,7 +137,21 @@ class ProblemRecord {
     this.problem,
     this.attempt,
     this.textbookContext,
+    this.scratchpad,
+    this.scratchpadInvalid = false,
   });
+
+  ProblemRecord withScratchpad(MathScratchpadDocument? value) => ProblemRecord(
+    problemText: problemText,
+    answerText: answerText,
+    userAnswer: userAnswer,
+    isCorrect: isCorrect,
+    skillId: skillId,
+    problem: problem,
+    attempt: attempt,
+    textbookContext: textbookContext,
+    scratchpad: value,
+  );
 
   Map<String, dynamic> toJson() => {
     'q': problemText,
@@ -145,9 +162,22 @@ class ProblemRecord {
     if (problem != null) 'problem': problem,
     if (attempt != null) 'attempt': attempt,
     if (textbookContext != null) 'textbookContext': textbookContext,
+    if (scratchpad != null && !scratchpad!.isEmpty)
+      'scratchpad': scratchpad!.toJson(),
   };
 
   factory ProblemRecord.fromJson(Map<String, dynamic> json) {
+    MathScratchpadDocument? scratchpad;
+    var scratchpadInvalid = false;
+    if (json.containsKey('scratchpad') && json['scratchpad'] != null) {
+      try {
+        scratchpad = MathScratchpadDocument.fromJson(json['scratchpad']);
+      } on Object {
+        // Keep the rest of this historical question readable if one drawing
+        // is damaged. Backup validation uses the strict parser separately.
+        scratchpadInvalid = true;
+      }
+    }
     return ProblemRecord(
       problemText: json['q'] as String? ?? '',
       answerText: json['a'] as String? ?? '',
@@ -157,6 +187,8 @@ class ProblemRecord {
       problem: json['problem'] as Map<String, dynamic>?,
       attempt: json['attempt'] as Map<String, dynamic>?,
       textbookContext: json['textbookContext'] as Map<String, dynamic>?,
+      scratchpad: scratchpad,
+      scratchpadInvalid: scratchpadInvalid,
     );
   }
 }

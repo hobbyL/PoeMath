@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:poemath/core/services/backup/backup_field_validation.dart'
     as fields;
 import 'package:poemath/data/models/math_mistake.dart';
+import 'package:poemath/data/models/math_scratchpad.dart';
 import 'package:poemath/data/models/math_textbook_session_context.dart';
 import 'package:poemath/data/models/poem_progress.dart';
 import 'package:poemath/data/models/review_schedule.dart';
@@ -166,6 +167,30 @@ void validateMathSession(Map<String, dynamic> item, String path) {
   }
   fields.optionalNullableString(item, 'problemsJson', path);
   final details = item['problemsJson'] as String?;
+  if (details != null && details.contains('"scratchpad"')) {
+    try {
+      if (utf8.encode(details).length > 8 * 1024 * 1024) {
+        throw const FormatException('草稿练习记录超过容量');
+      }
+      final records = jsonDecode(details);
+      if (records is! List || records.length > 1000) {
+        throw const FormatException('草稿题目数量无效');
+      }
+      for (final raw in records) {
+        if (raw is! Map<String, dynamic>) {
+          throw const FormatException('草稿题目记录必须为对象');
+        }
+        if (raw.containsKey('scratchpad')) {
+          if (item['isComplete'] == false) {
+            throw const FormatException('未完成练习不能包含草稿画布');
+          }
+          MathScratchpadDocument.fromJson(raw['scratchpad']);
+        }
+      }
+    } on Object {
+      fields.invalidField('$path.problemsJson', '数学草稿画布数据无效');
+    }
+  }
   if (details != null &&
       (item['problemType'] == 'textbook' ||
           details.contains('"textbookContext"'))) {

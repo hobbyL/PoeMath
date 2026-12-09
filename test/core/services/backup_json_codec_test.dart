@@ -12,6 +12,7 @@ import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/assistant_conversation.dart';
 import 'package:poemath/data/models/assistant_message.dart';
 import 'package:poemath/data/models/math_session.dart';
+import 'package:poemath/data/models/math_scratchpad.dart';
 import 'package:poemath/data/models/picture_story_practice_record.dart';
 import 'package:poemath/data/models/poem_progress.dart';
 import 'package:poemath/data/repositories/picture_story_repository.dart';
@@ -77,6 +78,73 @@ void main() {
         reason: entry.key,
       );
     }
+  });
+
+  test('数学草稿可选字段验证兼容旧数据并拒绝损坏或未完成数据', () {
+    final record = <String, dynamic>{
+      'q': '2 + 3 = ?',
+      'a': '5',
+      'u': '5',
+      'c': true,
+      'scratchpad': MathScratchpadDocument(
+        strokes: [
+          MathScratchpadStroke(
+            id: 'saved',
+            points: const [MathScratchpadPoint(4, 8)],
+          ),
+        ],
+      ).toJson(),
+    };
+    Map<String, dynamic> backup({
+      required bool complete,
+      required Map<String, dynamic> problem,
+    }) => {
+      'mathSessions': [
+        {
+          'id': 'session',
+          'profileId': 'child',
+          'grade': 1,
+          'problemType': 'addition',
+          'totalProblems': 1,
+          'isComplete': complete,
+          'problemsJson': jsonEncode([problem]),
+        },
+      ],
+    };
+
+    expect(
+      BackupJsonCodec.decodeAndValidate(
+        jsonEncode(backup(complete: true, problem: record)),
+      )['mathSessions'],
+      isNotEmpty,
+    );
+    expect(
+      () => BackupJsonCodec.decodeAndValidate(
+        jsonEncode(backup(complete: false, problem: record)),
+      ),
+      throwsFormatException,
+    );
+    expect(
+      () => BackupJsonCodec.decodeAndValidate(
+        jsonEncode(
+          backup(
+            complete: true,
+            problem: {
+              ...record,
+              'scratchpad': {'version': 99},
+            },
+          ),
+        ),
+      ),
+      throwsFormatException,
+    );
+    final legacy = Map<String, dynamic>.of(record)..remove('scratchpad');
+    expect(
+      BackupJsonCodec.decodeAndValidate(
+        jsonEncode(backup(complete: true, problem: legacy)),
+      )['mathSessions'],
+      isNotEmpty,
+    );
   });
 
   group('真实导出、预览与恢复', () {
