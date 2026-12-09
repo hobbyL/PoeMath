@@ -290,6 +290,7 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
   Widget _dayDetail(ThemeData theme, CheckInCalendarDay day, DailyStat stats) {
     final englishCount =
         stats.englishPracticeCount + stats.englishSpeakingCount;
+    final statStyle = theme.textTheme.bodyMedium;
     final showStatusCard =
         day.checkedIn || day.canMakeUp || (day.isToday && day.complete);
     return Column(
@@ -354,11 +355,15 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
             spacing: SpacingTokens.md,
             runSpacing: SpacingTokens.sm,
             children: [
-              Text('学习诗词 ${stats.poemCount} 首'),
-              Text('口算答对 ${stats.mathCorrect}/${stats.mathTotal} 题'),
-              Text('获得星星 ${stats.starsEarned}'),
-              Text('学习时长 ${stats.durationMinutes} 分钟'),
-              if (englishCount > 0) Text('英语练习与跟读 $englishCount 次'),
+              Text('学习诗词 ${stats.poemCount} 首', style: statStyle),
+              Text(
+                '口算答对 ${stats.mathCorrect}/${stats.mathTotal} 题',
+                style: statStyle,
+              ),
+              Text('获得星星 ${stats.starsEarned}', style: statStyle),
+              Text('学习时长 ${stats.durationMinutes} 分钟', style: statStyle),
+              if (englishCount > 0)
+                Text('英语练习与跟读 $englishCount 次', style: statStyle),
             ],
           ),
         ),

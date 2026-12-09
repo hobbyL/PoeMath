@@ -24,6 +24,7 @@ import 'package:poemath/data/models/formula.dart';
 import 'package:poemath/data/models/math_session.dart';
 import 'package:poemath/data/models/poem.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
+import 'package:poemath/data/repositories/check_in_repository.dart';
 import 'package:poemath/features/formula/formula_detail_page.dart';
 import 'package:poemath/features/chinese/expression/picture_story_page.dart';
 import 'package:poemath/features/chinese/expression/providers/picture_story_providers.dart';
@@ -58,6 +59,11 @@ import '../helpers/theme_contrast.dart';
 class _Tts extends Mock implements TtsService {}
 
 class _Notifications extends Mock implements NotificationService {}
+
+final _calendarTestToday = DateTime(2026, 12, 20);
+
+String _dateKey(DateTime date) =>
+    '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 
 class _BlockedCredentials extends SettingsRepository {
   final loading = Completer<WebDavConfig>();
@@ -488,26 +494,43 @@ void main() {
 
       testWidgets('$label 日历五级热力日期及详情清晰，下载忙碌图标匹配禁用底色', (tester) async {
         addTearDown(tester.view.reset);
-        final now = DateTime.now();
         await tester.runAsync(() async {
           for (final (day, poems) in [(12, 1), (13, 5), (14, 15), (15, 25)]) {
-            final date =
-                '${now.year}-${now.month.toString().padLeft(2, '0')}-$day';
+            final date = _dateKey(
+              DateTime(_calendarTestToday.year, _calendarTestToday.month, day),
+            );
             await HiveBoxes.checkIns.put(
               'default_$date',
-              CheckIn(profileId: 'default', date: date, poemCount: poems),
+              CheckIn(
+                profileId: 'default',
+                date: date,
+                poemCount: poems,
+                activitySources: CheckIn.poemActivitySource,
+              ),
             );
           }
         });
-        await _pump(tester, theme, const LearningCalendarPage());
+        await _pump(
+          tester,
+          theme,
+          const LearningCalendarPage(),
+          overrides: [
+            checkInRepositoryProvider.overrideWithValue(
+              CheckInRepository(clock: () => _calendarTestToday),
+            ),
+          ],
+        );
         for (final day in [12, 13, 14, 15, 16]) {
           expectReadableText(tester, find.text('$day'));
         }
         await tester.tap(find.text('12'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
-        expectReadableText(tester, find.text('1 首'));
-        expectReadableIcon(tester, find.byIcon(Icons.calculate_rounded).last);
+        expectReadableText(tester, find.text('学习诗词 1 首'));
+        expectReadableIcon(
+          tester,
+          find.byIcon(Icons.check_circle_outline).last,
+        );
         await _unmount(tester);
         final settings = _BlockedCredentials();
         await _pump(tester, theme, const CloudSyncPage(), settings: settings);
@@ -572,9 +595,10 @@ void main() {
     }
   }
 
-  testWidgets('日历详情打开期间切换主题，统计文字即时更新且仍可关闭', (tester) async {
-    final now = DateTime.now();
-    final date = '${now.year}-${now.month.toString().padLeft(2, '0')}-12';
+  testWidgets('日历选中日期期间切换主题，统计文字适配且仍可切换日期', (tester) async {
+    final date = _dateKey(
+      DateTime(_calendarTestToday.year, _calendarTestToday.month, 12),
+    );
     await tester.runAsync(
       () => HiveBoxes.checkIns.put(
         'default_$date',
@@ -584,11 +608,19 @@ void main() {
           poemCount: 1,
           mathCorrectCount: 7,
           mathTotalCount: 9,
-          activitySources: CheckIn.mathActivitySource,
+          activitySources:
+              CheckIn.poemActivitySource | CheckIn.mathActivitySource,
         ),
       ),
     );
-    final container = ProviderContainer(overrides: [staticDayKeyOverride()]);
+    final container = ProviderContainer(
+      overrides: [
+        staticDayKeyOverride(),
+        checkInRepositoryProvider.overrideWithValue(
+          CheckInRepository(clock: () => _calendarTestToday),
+        ),
+      ],
+    );
     addTearDown(container.dispose);
     container.read(activeSubjectProvider.notifier).setSubject(AppSubject.math);
     container.read(themeModeProvider.notifier).setMode(ThemeMode.light);
@@ -611,23 +643,32 @@ void main() {
     expect(day.hitTestable(), findsOneWidget);
     await tester.tap(day);
     await tester.pumpAndSettle();
-    expect(find.byType(BottomSheet), findsOneWidget);
-    expect(find.text('7/9 题'), findsOneWidget);
-    final before = tester.widget<Text>(find.text('7/9 题')).style!.color;
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('口算答对 7/9 题'), findsOneWidget);
+    Color selectedStatsColor() {
+      final finder = find.text('口算答对 7/9 题');
+      final element = tester.element(finder);
+      return DefaultTextStyle.of(element).style
+          .merge(tester.widget<Text>(finder).style)
+          .color!;
+    }
+
+    final before = selectedStatsColor();
     for (final mode in [ThemeMode.dark, ThemeMode.light]) {
       container.read(themeModeProvider.notifier).setMode(mode);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expectReadableText(tester, find.text('7/9 题'));
+      expectReadableText(tester, find.text('口算答对 7/9 题'));
       expect(
-        tester.widget<Text>(find.text('7/9 题')).style!.color,
+        selectedStatsColor(),
         mode == ThemeMode.dark ? isNot(before) : before,
       );
     }
-    Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+    final nextDay = find.text('13');
+    expect(nextDay.hitTestable(), findsOneWidget);
+    await tester.tap(nextDay);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('学习诗词 0 首'), findsOneWidget);
     await _unmount(tester);
   });
 
