@@ -17,6 +17,7 @@ import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/data/repositories/user_stats_repository.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/domain/poem_practice_details.dart';
 import 'package:poemath/features/home/providers/check_in_calendar_providers.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 
@@ -74,6 +75,7 @@ void main() {
     DateTime date,
     LearningActivityType type, {
     String? poemId,
+    String? detailsJson,
   }) => HiveBoxes.learningActivities.put(
     ProfileScope.key(id),
     LearningActivity(
@@ -86,8 +88,48 @@ void main() {
       durationSeconds: 60,
       completedAt: date,
       poemId: poemId,
+      detailsJson: detailsJson,
     ),
   );
+
+  Future<void> poemCycle(String id, String poemId, DateTime date) async {
+    String details(String mode, {String? quizType}) => PoemPracticeDetails(
+      mode: mode,
+      quizType: quizType,
+      lines: const [],
+    ).encode();
+
+    await activity(
+      '$id:recite',
+      date,
+      LearningActivityType.poemRecitation,
+      poemId: poemId,
+      detailsJson: details('recite'),
+    );
+    await activity(
+      '$id:quiz',
+      date.add(const Duration(minutes: 1)),
+      LearningActivityType.poemQuiz,
+      poemId: poemId,
+      detailsJson: details(
+        'quiz',
+        quizType: PoemPracticeDetails.choiceQuizType,
+      ),
+    );
+    await activity(
+      '$id:dictation',
+      date.add(const Duration(minutes: 2)),
+      LearningActivityType.poemDictation,
+      poemId: poemId,
+      detailsJson: details('dictation'),
+    );
+    await activity(
+      '$id:read-along',
+      date.add(const Duration(minutes: 3)),
+      LearningActivityType.readAlong,
+      poemId: poemId,
+    );
+  }
 
   Future<void> picture(String id, DateTime date) =>
       HiveBoxes.pictureStoryPractice.put(
@@ -128,12 +170,7 @@ void main() {
   test('全部六类目标逐项核对，看图活动漏写仍能使用已完成记录', () async {
     await settings.setDailyGoalTypes(DailyGoalActivity.values);
     await math('math', day);
-    await activity(
-      'poem',
-      day,
-      LearningActivityType.poemRecitation,
-      poemId: 'poem-a',
-    );
+    await poemCycle('poem', 'poem-a', day);
     await activity(
       'recognition',
       day,
@@ -149,7 +186,7 @@ void main() {
       everyElement(isTrue),
     );
     expect(goals.canCheckIn(day), isTrue);
-    expect(HiveBoxes.learningActivities.length, 4);
+    expect(HiveBoxes.learningActivities.length, 7);
     expect(HiveBoxes.checkIns.values, isEmpty);
   });
 
@@ -160,12 +197,7 @@ void main() {
     });
     for (var offset = 0; offset <= 5; offset++) {
       final date = DateTime(2026, 12, 1 + offset);
-      await activity(
-        'poem-$offset',
-        date,
-        LearningActivityType.poemQuiz,
-        poemId: 'same-poem',
-      );
+      await poemCycle('poem-$offset', 'same-poem', date);
       await picture('picture-$offset', date);
     }
     expect(goals.forDay(DateTime(2026, 12, 1)).map((goal) => goal.count), [

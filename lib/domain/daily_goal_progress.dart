@@ -3,12 +3,11 @@ import 'package:poemath/data/models/challenge_record.dart';
 import 'package:poemath/data/models/learning_activity.dart';
 import 'package:poemath/data/models/math_session.dart';
 import 'package:poemath/data/models/picture_story_practice_record.dart';
-import 'package:poemath/data/models/poem_progress.dart';
-import 'package:poemath/data/poem_identity.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
 import 'package:poemath/domain/daily_practice_spacing.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
 import 'package:poemath/domain/math_check_in_eligibility.dart';
+import 'package:poemath/domain/poem_daily_practice_progress.dart';
 
 /// 首页与历史日期共用的打卡目标进度，不包含路由或界面状态。
 class DailyGoalProgress {
@@ -49,29 +48,8 @@ class DailyLearningActivityCounts {
 
 DailyPracticeSpacing poemPracticeSpacing({
   required Iterable<LearningActivity> activities,
-  required Iterable<PoemProgress> progress,
   required DateTime day,
-}) => evaluateDailyPracticeSpacing([
-  for (final activity in activities)
-    if (activity.poemId != null &&
-        const {
-          LearningActivityType.poemRecitation,
-          LearningActivityType.poemQuiz,
-          LearningActivityType.poemDictation,
-          LearningActivityType.readAlong,
-        }.contains(activity.typeOrNull))
-      (
-        contentId: PoemIdentity.canonical(activity.poemId!),
-        completedAt: activity.completedAt,
-      ),
-  // 旧数据只使用确实已知的首末日期，不能从累计次数补造历史。
-  for (final poem in progress) ...[
-    if (poem.firstStudiedAt case final first?)
-      (contentId: PoemIdentity.canonical(poem.poemId), completedAt: first),
-    if (poem.lastStudiedAt case final last?)
-      (contentId: PoemIdentity.canonical(poem.poemId), completedAt: last),
-  ],
-], day: day);
+}) => poemDailyPracticeSummary(activities: activities, day: day).spacing;
 
 DailyPracticeSpacing pictureStoryPracticeSpacing({
   required Iterable<LearningActivity> activities,

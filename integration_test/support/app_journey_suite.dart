@@ -15,12 +15,14 @@ import 'package:poemath/core/services/picture_story_image_service.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/data/providers/backup_protection_providers.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
-import 'package:poemath/data/models/poem_progress.dart';
 import 'package:poemath/data/models/math_session.dart';
 import 'package:poemath/core/widgets/animated_favorite_button.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/formula.dart';
 import 'package:poemath/data/models/poem.dart';
+import 'package:poemath/data/repositories/learning_activity_repository.dart';
+import 'package:poemath/domain/poem_practice_details.dart';
+import 'package:poemath/domain/learning_reward_calculator.dart';
 import 'package:poemath/features/chinese/chinese_tab_page.dart';
 import 'package:poemath/features/home/home_page.dart';
 import 'package:poemath/features/math/widgets/number_keypad.dart';
@@ -191,15 +193,42 @@ void defineAppJourneyTests({
     await tester.runAsync(() async {
       await HiveBoxes.settings.put('daily_poem_goal', 1);
       await HiveBoxes.settings.put('daily_math_group_goal', 1);
-      await HiveBoxes.poemProgress.put(
-        'default_integration_poem',
-        PoemProgress(
-          poemId: 'integration_poem',
-          profileId: 'default',
-          status: LearningStatus.learning,
-          lastStudiedAt: DateTime.now(),
+      final completedAt = DateTime.now();
+      final activityRepo = LearningActivityRepository();
+      for (final (suffix, type, details) in [
+        (
+          'recitation',
+          LearningActivityType.poemRecitation,
+          const PoemPracticeDetails(mode: 'recite', lines: []).encode(),
         ),
-      );
+        (
+          'quiz',
+          LearningActivityType.poemQuiz,
+          const PoemPracticeDetails(
+            mode: 'quiz',
+            quizType: PoemPracticeDetails.choiceQuizType,
+            lines: [],
+          ).encode(),
+        ),
+        (
+          'dictation',
+          LearningActivityType.poemDictation,
+          const PoemPracticeDetails(mode: 'dictation', lines: []).encode(),
+        ),
+        ('read-along', LearningActivityType.readAlong, null),
+      ]) {
+        await activityRepo.record(
+          id: 'integration_poem_$suffix',
+          activityType: type,
+          totalItems: 1,
+          successfulItems: 1,
+          poemId: 'integration_poem',
+          starsEarned: 0,
+          durationSeconds: 1,
+          completedAt: completedAt,
+          detailsJson: details,
+        );
+      }
       await HiveBoxes.mathSessions.put(
         'default_goal',
         MathSession(

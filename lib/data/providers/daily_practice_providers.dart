@@ -6,8 +6,9 @@ import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/learning_activity.dart';
 import 'package:poemath/domain/daily_goal_progress.dart';
-import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/domain/daily_practice_spacing.dart';
+import 'package:poemath/domain/poem_daily_practice_progress.dart';
+import 'package:poemath/data/providers/repository_providers.dart';
 
 /// 今日日期 key（yyyy-MM-dd）。每 30 秒比对，驱动目标及练习列表跨天更新。
 class DayKeyNotifier extends Notifier<String> {
@@ -36,9 +37,6 @@ String _todayKey([DateTime? at]) {
 }
 
 final _profileChangesProvider = StreamProvider((ref) => ProfileScope.changes);
-final _poemProgressChangesProvider = StreamProvider(
-  (ref) => HiveBoxes.poemProgress.watch(),
-);
 final _learningActivityChangesProvider = StreamProvider(
   (ref) => HiveBoxes.learningActivities.watch(),
 );
@@ -54,17 +52,17 @@ final learningActivityHistoryProvider = Provider<List<LearningActivity>>((ref) {
   return ref.watch(learningActivityRepositoryProvider).getAll();
 });
 
-final poemDailyPracticeSpacingProvider = Provider<DailyPracticeSpacing>((ref) {
+final poemDailyPracticeSummaryProvider = Provider<PoemDailyPracticeSummary>((
+  ref,
+) {
   final today = DateTime.parse(ref.watch(dayKeyProvider));
-  ref.watch(_poemProgressChangesProvider);
   final activities = ref.watch(learningActivityHistoryProvider);
-  final progress = ref.watch(poemProgressRepositoryProvider).getAll();
-  return poemPracticeSpacing(
-    activities: activities,
-    progress: progress,
-    day: today,
-  );
+  return poemDailyPracticeSummary(activities: activities, day: today);
 });
+
+final poemDailyPracticeSpacingProvider = Provider<DailyPracticeSpacing>(
+  (ref) => ref.watch(poemDailyPracticeSummaryProvider).spacing,
+);
 
 final pictureStoryDailyPracticeSpacingProvider = Provider<DailyPracticeSpacing>(
   (ref) {

@@ -13,6 +13,7 @@ import 'package:poemath/data/repositories/learning_activity_repository.dart';
 import 'package:poemath/data/repositories/picture_story_repository.dart';
 import 'package:poemath/data/repositories/poem_progress_repository.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
+import 'package:poemath/domain/poem_practice_details.dart';
 import 'package:poemath/features/chinese/expression/picture_story_page.dart';
 import 'package:poemath/features/chinese/expression/providers/picture_story_providers.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
@@ -62,22 +63,50 @@ Future<void> _seedCatalogs({bool withSecond = false}) async {
 
 Future<void> _complete(DateTime date, {String suffix = ''}) async {
   final activityId = 'poem:$suffix:${date.toIso8601String()}';
+  String details(String mode, {String? quizType}) => PoemPracticeDetails(
+    mode: mode,
+    quizType: quizType,
+    lines: const [],
+  ).encode();
   // 使用旧别名与旧题目版本，验证稳定内容身份。
   await PoemProgressRepository().recordStudy(
     'poem_exp_661',
-    activityId: activityId,
+    activityId: '$activityId:recite',
     completedAt: date,
   );
-  await LearningActivityRepository().record(
-    id: activityId,
-    activityType: LearningActivityType.poemRecitation,
-    totalItems: 1,
-    successfulItems: 1,
-    poemId: 'poem_exp_661',
-    starsEarned: 0,
-    durationSeconds: 30,
-    completedAt: date,
-  );
+  for (final (suffix, type, completedAt, detailsJson) in [
+    ('recite', LearningActivityType.poemRecitation, date, details('recite')),
+    (
+      'quiz',
+      LearningActivityType.poemQuiz,
+      date.add(const Duration(minutes: 1)),
+      details('quiz', quizType: PoemPracticeDetails.choiceQuizType),
+    ),
+    (
+      'dictation',
+      LearningActivityType.poemDictation,
+      date.add(const Duration(minutes: 2)),
+      details('dictation'),
+    ),
+    (
+      'read-along',
+      LearningActivityType.readAlong,
+      date.add(const Duration(minutes: 3)),
+      null,
+    ),
+  ]) {
+    await LearningActivityRepository().record(
+      id: '$activityId:$suffix',
+      activityType: type,
+      totalItems: 1,
+      successfulItems: 1,
+      poemId: 'poem_exp_661',
+      starsEarned: 0,
+      durationSeconds: 30,
+      completedAt: completedAt,
+      detailsJson: detailsJson,
+    );
+  }
   await PictureStoryRepository().save(
     PictureStoryPracticeRecord(
       id: 'picture:$suffix:${date.toIso8601String()}',
@@ -138,6 +167,33 @@ void main() {
     container.read(poemSearchQueryProvider.notifier).state = '静夜思';
     expect(container.read(filteredPoemsProvider), hasLength(1));
     expect(container.read(availablePoemsProvider), isEmpty);
+  });
+
+  test('单项诗词练习不启动五日隐藏，也不计入诗词每日目标', () async {
+    await _seedCatalogs();
+    await LearningActivityRepository().record(
+      id: 'partial-recitation',
+      activityType: LearningActivityType.poemRecitation,
+      totalItems: 1,
+      successfulItems: 1,
+      poemId: 'poem_exp_661',
+      starsEarned: 0,
+      durationSeconds: 30,
+      completedAt: DateTime(2026, 11, 26),
+      detailsJson: const PoemPracticeDetails(
+        mode: 'recite',
+        lines: [],
+      ).encode(),
+    );
+    final container = ProviderContainer(
+      overrides: [staticDayKeyOverride('2026-11-27')],
+    );
+    addTearDown(container.dispose);
+
+    expect(container.read(availablePoemsProvider).map((poem) => poem.id), [
+      _poemId,
+    ]);
+    expect(container.read(todayPoemCountProvider), 0);
   });
 
   test('当天完成仍显示且不重复计数，次日起隐藏，到期、档案和备份刷新正确', () async {

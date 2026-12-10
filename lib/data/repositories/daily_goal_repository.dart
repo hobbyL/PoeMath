@@ -49,7 +49,6 @@ class DailyGoalRepository {
     );
     final poemCount = poemPracticeSpacing(
       activities: evidence.activities,
-      progress: evidence.poems,
       day: day,
     ).countedToday;
     final other = learningActivityCountsForDay(
