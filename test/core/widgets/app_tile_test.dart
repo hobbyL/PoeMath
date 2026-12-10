@@ -9,6 +9,34 @@ import 'package:poemath/core/widgets/app_tile_group.dart';
 import 'package:poemath/features/home/home_section.dart';
 
 void main() {
+  testWidgets('分组行扁平化后仍显示附加副标题内容', (tester) async {
+    final theme = AppTheme.resolve(
+      subject: AppSubject.poem,
+      brightness: Brightness.light,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: theme,
+        home: Scaffold(
+          body: AppTileGroup(
+            children: [
+              AppTile(
+                iconColor: theme.colorScheme.primary,
+                title: '诗词',
+                subtitle: '还差 1 首 · 去学诗词',
+                subtitleContent: const Text('静夜思 1/4 项'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('还差 1 首 · 去学诗词'), findsOneWidget);
+    expect(find.text('静夜思 1/4 项'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final flat in [false, true]) {
     testWidgets('卡片箭头使用首页右边距，左侧内容保留原留白 flat=$flat', (tester) async {
       final theme = AppTheme.resolve(

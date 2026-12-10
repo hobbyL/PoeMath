@@ -96,7 +96,7 @@ void main() {
 
   for (final subject in AppSubject.values) {
     for (final brightness in Brightness.values) {
-      testWidgets('$subject/$brightness 显示逐诗四项进度并阻止未完成打卡', (tester) async {
+      testWidgets('$subject/$brightness 开始诗词学习后只显示当前四项进度', (tester) async {
         tester.view.physicalSize = const Size(320, 900);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
@@ -166,15 +166,44 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
         await tester.pump(const Duration(seconds: 1));
 
-        expect(find.text('今日诗词四项进度'), findsOneWidget);
-        expect(find.text('静夜思'), findsOneWidget);
-        expect(find.text('1/4 项'), findsOneWidget);
-        expect(find.text('已完成：'), findsNothing);
-        expect(find.text('渐进背诵'), findsOneWidget);
-        expect(find.text('待完成：'), findsNothing);
-        expect(find.text('选择题'), findsOneWidget);
-        expect(find.text('全诗听写'), findsOneWidget);
-        expect(find.text('跟读'), findsOneWidget);
+        expect(find.text('今日诗词四项进度'), findsNothing);
+        final poemGoal = find.ancestor(
+          of: find.text('静夜思'),
+          matching: find.byType(AppTile),
+        );
+        expect(poemGoal, findsOneWidget);
+        expect(find.text('诗词 0/1 首'), findsNothing);
+        expect(find.text('还差 1 首 · 去学诗词'), findsNothing);
+        expect(
+          find.descendant(of: poemGoal, matching: find.text('1/4 项')),
+          findsOneWidget,
+        );
+        final poemIcon = find.descendant(
+          of: poemGoal,
+          matching: find.byIcon(Icons.menu_book_outlined),
+        );
+        final poemArrow = find.descendant(
+          of: poemGoal,
+          matching: find.byIcon(Icons.chevron_right),
+        );
+        expect(
+          tester.getRect(poemIcon).center.dx,
+          lessThan(tester.getRect(find.text('静夜思')).center.dx),
+        );
+        expect(
+          tester.getRect(poemArrow).center.dx,
+          greaterThan(tester.getRect(find.text('1/4 项')).center.dx),
+        );
+        expect(
+          find.descendant(of: poemGoal, matching: find.text('渐进背诵')),
+          findsOneWidget,
+        );
+        for (final mode in ['选择题', '全诗听写', '跟读']) {
+          expect(
+            find.descendant(of: poemGoal, matching: find.text(mode)),
+            findsOneWidget,
+          );
+        }
         final modeRows = [
           '渐进背诵',
           '选择题',
@@ -188,19 +217,24 @@ void main() {
         expect(
           tester
               .widget<LinearProgressIndicator>(
-                find.byType(LinearProgressIndicator),
+                find.descendant(
+                  of: poemGoal,
+                  matching: find.byType(LinearProgressIndicator),
+                ),
               )
               .value,
           0.25,
         );
-        expect(find.text('诗词 0/1 首'), findsOneWidget);
 
-        final action = find.widgetWithText(FilledButton, '去学诗词 1/4');
-        await tester.ensureVisible(action);
-        await tester.tap(action);
+        await tester.ensureVisible(poemGoal);
+        await tester.tap(poemGoal);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
         expect(find.text('选择题学习页 poem_core_004 choice'), findsOneWidget);
+        router.pop();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
         expect(HiveBoxes.checkIns, isEmpty);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
@@ -208,6 +242,41 @@ void main() {
       });
     }
   }
+
+  testWidgets('还没开始诗词学习时保留原目标数量和差额', (tester) async {
+    tester.view.physicalSize = const Size(411, 914);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final router = GoRouter(
+      routes: [GoRoute(path: '/', builder: (_, __) => const HomePage())],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          staticDayKeyOverride(),
+          dailyGoalTypesProvider.overrideWithValue({DailyGoalActivity.poem}),
+          dailyPoemGoalProvider.overrideWithValue(1),
+          todayPoemCountProvider.overrideWithValue(0),
+          todayPoemModeProgressProvider.overrideWithValue(
+            const <PoemDailyModeProgress>[],
+          ),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text('诗词 0/1 首'), findsOneWidget);
+    expect(find.text('还差 1 首 · 去学诗词'), findsOneWidget);
+    expect(find.text('渐进背诵'), findsNothing);
+    expect(find.text('今日诗词四项进度'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await drainHiveWritesForTesting(tester);
+  });
 
   for (final scenario in [
     (
@@ -348,7 +417,9 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.text('四项已完成，仍在五日间隔内，今日不计入目标'), findsOneWidget);
-    expect(find.text('诗词 0/1 首'), findsOneWidget);
+    expect(find.text('诗词 0/1 首'), findsNothing);
+    expect(find.text('还差 1 首 · 去学诗词'), findsNothing);
+    expect(find.text('missing-poem'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await drainHiveWritesForTesting(tester);
@@ -480,7 +551,8 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('今日练习清单 1/1'), findsOneWidget);
-      expect(find.text('还差 1 首 · 去学诗词'), findsOneWidget);
+      expect(find.text('诗词 1/2 首'), poem ? findsNothing : findsOneWidget);
+      expect(find.text('还差 1 首 · 去学诗词'), poem ? findsNothing : findsOneWidget);
       expect(find.text('还差 1 组 · 去练口算'), findsOneWidget);
       expect(find.text('今日学习目标 · 完成后可打卡'), findsOneWidget);
       final target = find.text(poem ? '还差 1 首 · 去学诗词' : '还差 1 组 · 去练口算');

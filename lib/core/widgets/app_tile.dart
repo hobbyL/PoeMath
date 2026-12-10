@@ -42,6 +42,7 @@ class AppTile extends StatelessWidget {
     this.titleSuffix,
     this.titleSuffixInline = false,
     required this.subtitle,
+    this.subtitleContent,
     this.onTap,
     this.allowTapWithTrailing = false,
     this.trailing,
@@ -106,6 +107,9 @@ class AppTile extends StatelessWidget {
 
   /// 副标题文本。
   final String subtitle;
+
+  /// 附加在副标题下方的内容；适用于在列表行内显示进度等补充信息。
+  final Widget? subtitleContent;
 
   /// 点击回调；自定义 [trailing] 默认独立处理交互，开启
   /// [allowTapWithTrailing] 后卡片内容也可响应此回调。
@@ -175,6 +179,7 @@ class AppTile extends StatelessWidget {
     titleSuffix: titleSuffix,
     titleSuffixInline: titleSuffixInline,
     subtitle: subtitle,
+    subtitleContent: subtitleContent,
     onTap: onTap,
     allowTapWithTrailing: allowTapWithTrailing,
     trailing: trailing,
@@ -257,6 +262,30 @@ class AppTile extends StatelessWidget {
                 ],
               );
             },
+          );
+
+    final subtitleStyle = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final subtitleText = Text(
+      subtitle,
+      maxLines: subtitleMaxLines,
+      overflow: subtitleMaxLines == null ? null : TextOverflow.ellipsis,
+      style: subtitleStyle,
+    );
+    final hasSubtitle = subtitle.isNotEmpty || subtitleContent != null;
+    final subtitleWidget = subtitleContent == null
+        ? subtitleText
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (subtitle.isNotEmpty) ...[
+                subtitleText,
+                const SizedBox(height: SpacingTokens.sm),
+              ],
+              subtitleContent!,
+            ],
           );
     final trailingContent =
         trailing ??
@@ -391,18 +420,9 @@ class AppTile extends StatelessWidget {
               const SizedBox(height: SpacingTokens.sm),
             ],
             if (hasTitleRow) titleWidget,
-            if (subtitle.isNotEmpty) ...[
+            if (hasSubtitle) ...[
               const SizedBox(height: SpacingTokens.xs),
-              Text(
-                subtitle,
-                maxLines: subtitleMaxLines,
-                overflow: subtitleMaxLines == null
-                    ? null
-                    : TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
+              subtitleWidget,
             ],
             if (layout == AppTileLayout.stacked) ...[
               const SizedBox(height: SpacingTokens.sm),
@@ -437,18 +457,9 @@ class AppTile extends StatelessWidget {
                   )
                 else if (hasTitleRow)
                   titleWidget,
-                if (subtitle.isNotEmpty) ...[
+                if (hasSubtitle) ...[
                   if (hasTitleRow) const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    maxLines: subtitleMaxLines,
-                    overflow: subtitleMaxLines == null
-                        ? null
-                        : TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
+                  subtitleWidget,
                 ],
               ],
             ),

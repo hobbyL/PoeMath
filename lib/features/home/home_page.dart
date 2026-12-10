@@ -647,40 +647,30 @@ class _HomePageState extends ConsumerState<HomePage> {
       mathCheckInAccuracyPercentProvider,
     );
     final goals = _dailyGoals(ref.watch);
+    final poemProgress = ref.watch(todayPoemModeProgressProvider);
+    final poems = ref.watch(poemRepositoryProvider);
+    final currentPoemProgress = _activePoemProgress(poemProgress);
+    final currentPoemProgressDetail = currentPoemProgress == null
+        ? null
+        : (
+            progress: currentPoemProgress,
+            title:
+                poems.getById(currentPoemProgress.poemId)?.title ??
+                currentPoemProgress.poemId,
+          );
 
     final goalGroup = HomeEntryGroup(
       preferredTileWidth: theme.appearance.storybook ? 144 : null,
       children: [
         for (final goal in goals)
-          AppTile(
-            flat: theme.appearance.storybook || theme.appearance.ink,
-            layout:
-                theme.appearance.storybook &&
-                    MediaQuery.orientationOf(context) != Orientation.landscape
-                ? AppTileLayout.poster
-                : AppTileLayout.row,
-            icon: goal.isComplete ? Icons.check_circle_outline : goal.icon,
-            iconColor:
-                theme.appearance.storybook &&
-                    goal.type == DailyGoalActivity.math
-                ? theme.colorScheme.secondary
-                : theme.colorScheme.primary,
-            title: goal.title,
-            titleMaxLines: 1,
-            subtitle: goal.isComplete
-                ? '目标已完成'
-                : goal.type == DailyGoalActivity.math &&
-                      goal.count >= goal.goal &&
-                      !goal.additionalRequirementMet
-                ? '普通口算或挑战需达到 '
-                      '$checkInAccuracyPercent% · ${goal.action}'
-                : '还差 ${goal.goal - goal.count} ${goal.unit} · ${goal.action}',
-            onTap: () => context.go(goal.route),
+          _buildDailyGoalTile(
+            context,
+            theme,
+            goal,
+            checkInAccuracyPercent,
+            currentPoemProgressDetail,
           ),
       ],
-    );
-    final showPoemProgress = goals.any(
-      (goal) => goal.type == DailyGoalActivity.poem,
     );
 
     return Column(
@@ -689,12 +679,6 @@ class _HomePageState extends ConsumerState<HomePage> {
         const HomeSectionHeading('今日学习目标 · 完成后可打卡'),
         const SizedBox(height: SpacingTokens.sm),
         goalGroup,
-        if (showPoemProgress) ...[
-          const SizedBox(height: SpacingTokens.md),
-          const HomeSectionHeading('今日诗词四项进度'),
-          const SizedBox(height: SpacingTokens.sm),
-          _buildPoemModeProgress(context, ref),
-        ],
         Padding(
           padding: const EdgeInsets.only(top: SpacingTokens.xs),
           child: Text(
@@ -708,37 +692,66 @@ class _HomePageState extends ConsumerState<HomePage> {
     );
   }
 
-  Widget _buildPoemModeProgress(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final progress = ref.watch(todayPoemModeProgressProvider);
-    final poems = ref.watch(poemRepositoryProvider);
-    return ColoredCard(
-      color: theme.colorScheme.primary,
-      child: progress.isEmpty
-          ? Text(
-              '开始诗词练习后，这里会显示每首诗的渐进背诵、选择题、全诗听写和跟读进度。',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+  AppTile _buildDailyGoalTile(
+    BuildContext context,
+    ThemeData theme,
+    _DailyGoalStatus goal,
+    int checkInAccuracyPercent,
+    ({PoemDailyModeProgress progress, String title})? poemProgress,
+  ) {
+    final subtitle = goal.isComplete
+        ? '目标已完成'
+        : goal.type == DailyGoalActivity.math &&
+              goal.count >= goal.goal &&
+              !goal.additionalRequirementMet
+        ? '普通口算或挑战需达到 '
+              '$checkInAccuracyPercent% · ${goal.action}'
+        : '还差 ${goal.goal - goal.count} ${goal.unit} · ${goal.action}';
+    final currentPoemProgress = goal.type == DailyGoalActivity.poem
+        ? poemProgress?.progress
+        : null;
+    final currentPoemTitle = goal.type == DailyGoalActivity.poem
+        ? poemProgress?.title
+        : null;
+    final showPoemProgress =
+        currentPoemProgress != null && currentPoemTitle != null;
+    final defaultLayout =
+        theme.appearance.storybook &&
+            MediaQuery.orientationOf(context) != Orientation.landscape
+        ? AppTileLayout.poster
+        : AppTileLayout.row;
+    return AppTile(
+      flat: theme.appearance.storybook || theme.appearance.ink,
+      layout: showPoemProgress ? AppTileLayout.row : defaultLayout,
+      icon: goal.isComplete ? Icons.check_circle_outline : goal.icon,
+      iconColor:
+          theme.appearance.storybook && goal.type == DailyGoalActivity.math
+          ? theme.colorScheme.secondary
+          : theme.colorScheme.primary,
+      title: showPoemProgress ? '' : goal.title,
+      titleMaxLines: 1,
+      subtitle: showPoemProgress ? '' : subtitle,
+      subtitleContent: showPoemProgress
+          ? _buildPoemModeProgressDetails(
+              theme,
+              currentPoemProgress,
+              currentPoemTitle,
             )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var index = 0; index < progress.length; index++) ...[
-                  if (index > 0) const Divider(height: SpacingTokens.xl),
-                  _buildPoemModeProgressItem(
-                    theme,
-                    progress[index],
-                    poems.getById(progress[index].poemId)?.title ??
-                        progress[index].poemId,
-                  ),
-                ],
-              ],
-            ),
+          : null,
+      onTap: () {
+        final practiceRoute = currentPoemProgress == null
+            ? null
+            : _nextIncompletePoemPracticeRoute(currentPoemProgress);
+        if (practiceRoute != null) {
+          context.push(practiceRoute);
+          return;
+        }
+        context.go(goal.route);
+      },
     );
   }
 
-  Widget _buildPoemModeProgressItem(
+  Widget _buildPoemModeProgressDetails(
     ThemeData theme,
     PoemDailyModeProgress progress,
     String poemTitle,
@@ -797,7 +810,7 @@ class _HomePageState extends ConsumerState<HomePage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               for (var index = 0; index < modes.length; index++) ...[
-                if (index > 0) const SizedBox(width: SpacingTokens.md),
+                if (index > 0) const SizedBox(width: SpacingTokens.xs),
                 _buildPoemModeStatusItem(
                   theme,
                   title: modes[index].title,
@@ -834,7 +847,7 @@ class _HomePageState extends ConsumerState<HomePage> {
             complete
                 ? Icons.check_circle_outline_rounded
                 : Icons.radio_button_unchecked_rounded,
-            size: 18,
+            size: 16,
             color: complete
                 ? theme.colorScheme.primary
                 : theme.colorScheme.onSurfaceVariant,
@@ -842,7 +855,7 @@ class _HomePageState extends ConsumerState<HomePage> {
           const SizedBox(width: SpacingTokens.xs),
           Text(
             title,
-            style: theme.textTheme.bodySmall?.copyWith(
+            style: theme.textTheme.labelSmall?.copyWith(
               color: theme.colorScheme.onSurface,
             ),
           ),
