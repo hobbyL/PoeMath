@@ -15,6 +15,7 @@ import 'package:poemath/data/repositories/check_in_repository.dart';
 import 'package:poemath/data/repositories/user_stats_repository.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
 import 'package:poemath/domain/daily_goal_progress.dart';
+import 'package:poemath/domain/poem_daily_practice_progress.dart';
 
 export 'package:poemath/data/providers/daily_practice_providers.dart'
     show DayKeyNotifier, dayKeyProvider;
@@ -78,6 +79,11 @@ final userStatsProvider = Provider<UserStats>((ref) {
 final todayPoemCountProvider = Provider<int>((ref) {
   return ref.watch(poemDailyPracticeSpacingProvider).countedToday;
 });
+
+/// Today's four saved poem-mode states, shared with the goal-count projection.
+final todayPoemModeProgressProvider = Provider<List<PoemDailyModeProgress>>(
+  (ref) => ref.watch(poemDailyPracticeSummaryProvider).today,
+);
 
 /// 今日口算做题数
 final todayMathCountProvider = Provider<int>((ref) {

@@ -6,7 +6,9 @@ import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/core/theme/app_theme.dart';
 import 'package:poemath/core/widgets/app_tile.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
+import 'package:poemath/data/models/poem.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
+import 'package:poemath/domain/poem_daily_practice_progress.dart';
 import 'package:poemath/domain/today_plan.dart';
 import 'package:poemath/features/home/home_page.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
@@ -92,6 +94,266 @@ void main() {
     });
   }
 
+  for (final subject in AppSubject.values) {
+    for (final brightness in Brightness.values) {
+      testWidgets('$subject/$brightness 显示逐诗四项进度并阻止未完成打卡', (tester) async {
+        tester.view.physicalSize = const Size(320, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.runAsync(
+          () => HiveBoxes.poems.put(
+            'poem_core_004',
+            Poem(
+              id: 'poem_core_004',
+              title: '静夜思',
+              author: '李白',
+              dynasty: '唐',
+              content: '床前明月光，疑是地上霜。',
+              pinyin: '',
+              layer: 'core',
+              grade: 1,
+              semester: '上',
+              isRequired: true,
+            ),
+          ),
+        );
+        final router = GoRouter(
+          routes: [
+            GoRoute(path: '/', builder: (_, __) => const HomePage()),
+            GoRoute(
+              path: AppRoutes.poemTab,
+              builder: (_, __) => const Scaffold(body: Text('诗词学习入口')),
+            ),
+            GoRoute(
+              path: AppRoutes.poemQuiz,
+              builder: (_, state) => Scaffold(
+                body: Text(
+                  '选择题学习页 ${state.pathParameters['id']} '
+                  '${state.uri.queryParameters['type']}',
+                ),
+              ),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              staticDayKeyOverride(),
+              dailyGoalTypesProvider.overrideWithValue({
+                DailyGoalActivity.poem,
+              }),
+              dailyPoemGoalProvider.overrideWithValue(1),
+              todayPoemCountProvider.overrideWithValue(0),
+              todayPoemModeProgressProvider.overrideWithValue([
+                PoemDailyModeProgress(
+                  poemId: 'poem_core_004',
+                  progressiveRecitationComplete: true,
+                  choiceQuizComplete: false,
+                  fullDictationComplete: false,
+                  readAlongComplete: false,
+                  countedToday: false,
+                  lastActivityAt: DateTime(2026, 12, 10),
+                ),
+              ]),
+            ],
+            child: MaterialApp.router(
+              theme: AppTheme.resolve(subject: subject, brightness: brightness),
+              routerConfig: router,
+            ),
+          ),
+        );
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 1));
+
+        expect(find.text('今日诗词四项进度'), findsOneWidget);
+        expect(find.text('静夜思'), findsOneWidget);
+        expect(find.text('1/4 项'), findsOneWidget);
+        expect(find.text('已完成：'), findsNothing);
+        expect(find.text('渐进背诵'), findsOneWidget);
+        expect(find.text('待完成：'), findsNothing);
+        expect(find.text('选择题'), findsOneWidget);
+        expect(find.text('全诗听写'), findsOneWidget);
+        expect(find.text('跟读'), findsOneWidget);
+        final modeRows = [
+          '渐进背诵',
+          '选择题',
+          '全诗听写',
+          '跟读',
+        ].map((mode) => tester.getRect(find.text(mode)));
+        final firstModeTop = modeRows.first.top;
+        for (final rect in modeRows.skip(1)) {
+          expect(rect.top, closeTo(firstModeTop, 0.01));
+        }
+        expect(
+          tester
+              .widget<LinearProgressIndicator>(
+                find.byType(LinearProgressIndicator),
+              )
+              .value,
+          0.25,
+        );
+        expect(find.text('诗词 0/1 首'), findsOneWidget);
+
+        final action = find.widgetWithText(FilledButton, '去学诗词 1/4');
+        await tester.ensureVisible(action);
+        await tester.tap(action);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('选择题学习页 poem_core_004 choice'), findsOneWidget);
+        expect(HiveBoxes.checkIns, isEmpty);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await drainHiveWritesForTesting(tester);
+      });
+    }
+  }
+
+  for (final scenario in [
+    (
+      mode: '渐进背诵',
+      count: 0,
+      progressive: false,
+      choice: false,
+      dictation: false,
+      readAlong: false,
+      route: AppRoutes.poemRecite,
+    ),
+    (
+      mode: '全诗听写',
+      count: 2,
+      progressive: true,
+      choice: true,
+      dictation: false,
+      readAlong: false,
+      route: AppRoutes.poemDictation,
+    ),
+    (
+      mode: '跟读',
+      count: 3,
+      progressive: true,
+      choice: true,
+      dictation: true,
+      readAlong: false,
+      route: AppRoutes.poemReadAlong,
+    ),
+  ]) {
+    testWidgets('顶部诗词目标可直接继续${scenario.mode}', (tester) async {
+      tester.view.physicalSize = const Size(411, 914);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final router = GoRouter(
+        routes: [
+          GoRoute(path: '/', builder: (_, __) => const HomePage()),
+          GoRoute(
+            path: AppRoutes.poemTab,
+            builder: (_, __) => const Scaffold(body: Text('诗词学习入口')),
+          ),
+          GoRoute(
+            path: AppRoutes.poemRecite,
+            builder: (_, state) =>
+                Scaffold(body: Text('渐进背诵页 ${state.pathParameters['id']}')),
+          ),
+          GoRoute(
+            path: AppRoutes.poemDictation,
+            builder: (_, state) =>
+                Scaffold(body: Text('全诗听写页 ${state.pathParameters['id']}')),
+          ),
+          GoRoute(
+            path: AppRoutes.poemReadAlong,
+            builder: (_, state) =>
+                Scaffold(body: Text('跟读页 ${state.pathParameters['id']}')),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            staticDayKeyOverride(),
+            dailyGoalTypesProvider.overrideWithValue({DailyGoalActivity.poem}),
+            dailyPoemGoalProvider.overrideWithValue(1),
+            todayPoemCountProvider.overrideWithValue(0),
+            todayPoemModeProgressProvider.overrideWithValue([
+              PoemDailyModeProgress(
+                poemId: 'poem_core_004',
+                progressiveRecitationComplete: scenario.progressive,
+                choiceQuizComplete: scenario.choice,
+                fullDictationComplete: scenario.dictation,
+                readAlongComplete: scenario.readAlong,
+                countedToday: false,
+                lastActivityAt: DateTime(2026, 12, 10),
+              ),
+            ]),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+
+      final action = find.widgetWithText(
+        FilledButton,
+        '去学诗词 ${scenario.count}/4',
+      );
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('${scenario.mode}页 poem_core_004'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await drainHiveWritesForTesting(tester);
+    });
+  }
+
+  testWidgets('四项齐全但在五日间隔中时显示不计入说明', (tester) async {
+    tester.view.physicalSize = const Size(411, 914);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: '/', builder: (_, __) => const HomePage()),
+        GoRoute(
+          path: AppRoutes.poemTab,
+          builder: (_, __) => const Scaffold(body: Text('诗词学习入口')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          staticDayKeyOverride(),
+          dailyGoalTypesProvider.overrideWithValue({DailyGoalActivity.poem}),
+          dailyPoemGoalProvider.overrideWithValue(1),
+          todayPoemCountProvider.overrideWithValue(0),
+          todayPoemModeProgressProvider.overrideWithValue([
+            PoemDailyModeProgress(
+              poemId: 'missing-poem',
+              progressiveRecitationComplete: true,
+              choiceQuizComplete: true,
+              fullDictationComplete: true,
+              readAlongComplete: true,
+              countedToday: false,
+              lastActivityAt: DateTime(2026, 12, 10),
+            ),
+          ]),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text('四项已完成，仍在五日间隔内，今日不计入目标'), findsOneWidget);
+    expect(find.text('诗词 0/1 首'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await drainHiveWritesForTesting(tester);
+  });
+
   testWidgets('组数达标但普通练习和挑战都未达标时，打卡仍引导重练', (tester) async {
     tester.view.physicalSize = const Size(411, 914);
     tester.view.devicePixelRatio = 1;
@@ -149,6 +411,15 @@ void main() {
             builder: (_, __) => const Scaffold(body: Text('诗词学习入口')),
           ),
           GoRoute(
+            path: AppRoutes.poemQuiz,
+            builder: (_, state) => Scaffold(
+              body: Text(
+                '选择题学习页 ${state.pathParameters['id']} '
+                '${state.uri.queryParameters['type']}',
+              ),
+            ),
+          ),
+          GoRoute(
             path: AppRoutes.mathTab,
             builder: (_, __) => const Scaffold(body: Text('数学学习入口')),
           ),
@@ -162,6 +433,21 @@ void main() {
             dailyPoemGoalProvider.overrideWithValue(2),
             dailyMathGroupGoalProvider.overrideWithValue(2),
             todayPoemCountProvider.overrideWithValue(1),
+            todayPoemModeProgressProvider.overrideWithValue(
+              poem
+                  ? [
+                      PoemDailyModeProgress(
+                        poemId: 'poem_core_004',
+                        progressiveRecitationComplete: true,
+                        choiceQuizComplete: false,
+                        fullDictationComplete: false,
+                        readAlongComplete: false,
+                        countedToday: false,
+                        lastActivityAt: DateTime(2026, 11, 4),
+                      ),
+                    ]
+                  : const [],
+            ),
             todayMathPracticeGroupsProvider.overrideWithValue(1),
             todayPlanProvider.overrideWith(
               (ref) async => const TodayPlan(
@@ -199,9 +485,9 @@ void main() {
       expect(find.text('今日学习目标 · 完成后可打卡'), findsOneWidget);
       final target = find.text(poem ? '还差 1 首 · 去学诗词' : '还差 1 组 · 去练口算');
       if (poem) {
-        await tester.tap(find.text('去学诗词'));
+        await tester.tap(find.text('去学诗词 1/4'));
         await tester.pumpAndSettle();
-        expect(find.text('诗词学习入口'), findsOneWidget);
+        expect(find.text('选择题学习页 poem_core_004 choice'), findsOneWidget);
       } else {
         await tester.ensureVisible(target);
         await tester.tap(target);

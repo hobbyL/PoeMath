@@ -35,6 +35,7 @@ void invalidateAllHiveProviders(void Function(ProviderOrFamily) invalidate) {
   invalidate(checkInRepositoryProvider);
   invalidate(petRepositoryProvider);
   invalidate(learningActivityHistoryProvider);
+  invalidate(poemDailyPracticeSummaryProvider);
   invalidate(poemDailyPracticeSpacingProvider);
   invalidate(pictureStoryDailyPracticeSpacingProvider);
   invalidate(mathAdventureRepositoryProvider);
@@ -47,6 +48,7 @@ void invalidateAllHiveProviders(void Function(ProviderOrFamily) invalidate) {
   invalidate(streakProvider);
   invalidate(userStatsProvider);
   invalidate(todayPoemCountProvider);
+  invalidate(todayPoemModeProgressProvider);
   invalidate(todayLearningActivityCountsProvider);
   invalidate(todayMathCountProvider);
   invalidate(todayMathPracticeGroupsProvider);

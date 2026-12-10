@@ -26,6 +26,7 @@ import 'package:poemath/data/repositories/check_in_repository.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
 import 'package:poemath/domain/daily_goal_progress.dart';
+import 'package:poemath/domain/poem_daily_practice_progress.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/home/home_check_in_header.dart';
 import 'package:poemath/features/home/home_section.dart';
@@ -61,6 +62,29 @@ class _HomePageState extends ConsumerState<HomePage> {
     ref.invalidate(streakProvider);
   }
 
+  PoemDailyModeProgress? _activePoemProgress(
+    List<PoemDailyModeProgress> progress,
+  ) =>
+      progress.where((poem) => !poem.allModesComplete).firstOrNull ??
+      progress.firstOrNull;
+
+  String? _nextIncompletePoemPracticeRoute(PoemDailyModeProgress progress) {
+    final poemId = Uri.encodeComponent(progress.poemId);
+    if (!progress.progressiveRecitationComplete) {
+      return AppRoutes.poemReciteOf(poemId);
+    }
+    if (!progress.choiceQuizComplete) {
+      return '${AppRoutes.poemQuizOf(poemId)}?type=choice';
+    }
+    if (!progress.fullDictationComplete) {
+      return AppRoutes.poemDictationOf(poemId);
+    }
+    if (!progress.readAlongComplete) {
+      return AppRoutes.poemReadAlongOf(poemId);
+    }
+    return null;
+  }
+
   Future<void> _checkIn() async {
     if (_checkingIn) return;
     final checkInRepo = ref.read(checkInRepoProvider);
@@ -76,6 +100,18 @@ class _HomePageState extends ConsumerState<HomePage> {
         .where((goal) => !goal.isComplete)
         .firstOrNull;
     if (pendingGoal != null) {
+      if (pendingGoal.type == DailyGoalActivity.poem) {
+        final activePoem = _activePoemProgress(
+          ref.read(todayPoemModeProgressProvider),
+        );
+        final practiceRoute = activePoem == null
+            ? null
+            : _nextIncompletePoemPracticeRoute(activePoem);
+        if (practiceRoute != null) {
+          context.push(practiceRoute);
+          return;
+        }
+      }
       context.go(pendingGoal.route);
       return;
     }
@@ -312,6 +348,14 @@ class _HomePageState extends ConsumerState<HomePage> {
     final colors = HomeCheckInColors(theme);
     final goals = _dailyGoals(ref.watch);
     final pendingGoal = goals.where((goal) => !goal.isComplete).firstOrNull;
+    final activePoemProgress = _activePoemProgress(
+      ref.watch(todayPoemModeProgressProvider),
+    );
+    final pendingActionLabel = pendingGoal == null
+        ? '打卡'
+        : pendingGoal.type == DailyGoalActivity.poem
+        ? '${pendingGoal.action} ${activePoemProgress?.completedModeCount ?? 0}/4'
+        : pendingGoal.action;
     final action = isCheckedIn
         ? Icon(
             Icons.check_circle_rounded,
@@ -332,7 +376,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                   ? theme.colorScheme.onPrimary
                   : colors.base,
             ),
-            child: Text(pendingGoal?.action ?? '打卡'),
+            child: Text(pendingActionLabel),
           );
 
     final media = MediaQuery.of(context);
@@ -635,6 +679,9 @@ class _HomePageState extends ConsumerState<HomePage> {
           ),
       ],
     );
+    final showPoemProgress = goals.any(
+      (goal) => goal.type == DailyGoalActivity.poem,
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -642,6 +689,12 @@ class _HomePageState extends ConsumerState<HomePage> {
         const HomeSectionHeading('今日学习目标 · 完成后可打卡'),
         const SizedBox(height: SpacingTokens.sm),
         goalGroup,
+        if (showPoemProgress) ...[
+          const SizedBox(height: SpacingTokens.md),
+          const HomeSectionHeading('今日诗词四项进度'),
+          const SizedBox(height: SpacingTokens.sm),
+          _buildPoemModeProgress(context, ref),
+        ],
         Padding(
           padding: const EdgeInsets.only(top: SpacingTokens.xs),
           child: Text(
@@ -654,6 +707,149 @@ class _HomePageState extends ConsumerState<HomePage> {
       ],
     );
   }
+
+  Widget _buildPoemModeProgress(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final progress = ref.watch(todayPoemModeProgressProvider);
+    final poems = ref.watch(poemRepositoryProvider);
+    return ColoredCard(
+      color: theme.colorScheme.primary,
+      child: progress.isEmpty
+          ? Text(
+              '开始诗词练习后，这里会显示每首诗的渐进背诵、选择题、全诗听写和跟读进度。',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var index = 0; index < progress.length; index++) ...[
+                  if (index > 0) const Divider(height: SpacingTokens.xl),
+                  _buildPoemModeProgressItem(
+                    theme,
+                    progress[index],
+                    poems.getById(progress[index].poemId)?.title ??
+                        progress[index].poemId,
+                  ),
+                ],
+              ],
+            ),
+    );
+  }
+
+  Widget _buildPoemModeProgressItem(
+    ThemeData theme,
+    PoemDailyModeProgress progress,
+    String poemTitle,
+  ) {
+    final completed = progress.completedModeCount;
+    final modes = <({String title, bool complete})>[
+      (title: '渐进背诵', complete: progress.progressiveRecitationComplete),
+      (title: '选择题', complete: progress.choiceQuizComplete),
+      (title: '全诗听写', complete: progress.fullDictationComplete),
+      (title: '跟读', complete: progress.readAlongComplete),
+    ];
+    final summary = progress.allModesComplete
+        ? progress.countedToday
+              ? '四项已完成，已计入今日诗词目标'
+              : '四项已完成，仍在五日间隔内，今日不计入目标'
+        : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                poemTitle,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Text(
+              '$completed/4 项',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: SpacingTokens.xs),
+        Semantics(
+          label: '$poemTitle 完成进度',
+          child: LinearProgressIndicator(
+            value: completed / 4,
+            semanticsLabel: '$poemTitle 四项练习完成进度',
+            semanticsValue: '${completed * 25}',
+            minHeight: SpacingTokens.xs,
+            borderRadius: BorderRadius.circular(SpacingTokens.radiusPill),
+            color: theme.colorScheme.primary,
+            backgroundColor: theme.colorScheme.surfaceContainerHighest,
+          ),
+        ),
+        const SizedBox(height: SpacingTokens.sm),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var index = 0; index < modes.length; index++) ...[
+                if (index > 0) const SizedBox(width: SpacingTokens.md),
+                _buildPoemModeStatusItem(
+                  theme,
+                  title: modes[index].title,
+                  complete: modes[index].complete,
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (summary != null) ...[
+          const SizedBox(height: SpacingTokens.xs),
+          Text(
+            summary,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildPoemModeStatusItem(
+    ThemeData theme, {
+    required String title,
+    required bool complete,
+  }) => Semantics(
+    label: '$title，${complete ? '已完成' : '待完成'}',
+    child: ExcludeSemantics(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            complete
+                ? Icons.check_circle_outline_rounded
+                : Icons.radio_button_unchecked_rounded,
+            size: 18,
+            color: complete
+                ? theme.colorScheme.primary
+                : theme.colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: SpacingTokens.xs),
+          Text(
+            title,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurface,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 
   List<_DailyGoalStatus> _dailyGoals(_ProviderReader read) {
     final selectedGoals = read(dailyGoalTypesProvider);

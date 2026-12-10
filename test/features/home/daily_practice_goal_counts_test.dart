@@ -15,6 +15,7 @@ import 'package:poemath/data/repositories/learning_activity_repository.dart';
 import 'package:poemath/data/repositories/poem_progress_repository.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
+import 'package:poemath/domain/poem_practice_details.dart';
 import 'package:poemath/domain/today_plan.dart';
 import 'package:poemath/features/home/home_page.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
@@ -47,6 +48,7 @@ void main() {
     DateTime completedAt, {
     String poemId = 'poem',
     LearningActivityType type = LearningActivityType.poemRecitation,
+    String? detailsJson,
   }) async {
     await PoemProgressRepository().recordStudy(
       poemId,
@@ -62,6 +64,52 @@ void main() {
       durationSeconds: 60,
       completedAt: completedAt,
       poemId: poemId,
+      detailsJson: detailsJson,
+    );
+  }
+
+  Future<void> poemCycle(
+    String poemId,
+    DateTime completedAt, {
+    String prefix = 'cycle',
+  }) async {
+    String details(String mode, {bool targeted = false, String? quizType}) =>
+        PoemPracticeDetails(
+          mode: mode,
+          targeted: targeted,
+          quizType: quizType,
+          lines: const [],
+        ).encode();
+
+    await poem(
+      '$prefix:recite',
+      completedAt,
+      poemId: poemId,
+      type: LearningActivityType.poemRecitation,
+      detailsJson: details('recite'),
+    );
+    await poem(
+      '$prefix:quiz',
+      completedAt.add(const Duration(minutes: 1)),
+      poemId: poemId,
+      type: LearningActivityType.poemQuiz,
+      detailsJson: details(
+        'quiz',
+        quizType: PoemPracticeDetails.choiceQuizType,
+      ),
+    );
+    await poem(
+      '$prefix:dictation',
+      completedAt.add(const Duration(minutes: 2)),
+      poemId: poemId,
+      type: LearningActivityType.poemDictation,
+      detailsJson: details('dictation'),
+    );
+    await poem(
+      '$prefix:read-along',
+      completedAt.add(const Duration(minutes: 3)),
+      poemId: poemId,
+      type: LearningActivityType.readAlong,
     );
   }
 
@@ -91,7 +139,7 @@ void main() {
     return record;
   }
 
-  test('诗词不同模式与旧别名共用限制，真实练习仍全部保存', () async {
+  test('只有同一诗词四项全诗模式齐全才计入，真实练习仍全部保存', () async {
     await HiveBoxes.learningActivities.put(
       ProfileScope.key('legacy-alias'),
       LearningActivity(
@@ -106,38 +154,21 @@ void main() {
         poemId: 'poem_exp_661',
       ),
     );
-    await poem(
-      'quiz',
-      today,
-      poemId: 'poem_core_004',
-      type: LearningActivityType.poemQuiz,
-    );
-    await poem(
-      'dictation',
-      today,
-      poemId: 'poem_core_004',
-      type: LearningActivityType.poemDictation,
-    );
-    await poem(
-      'read-along',
-      today,
-      poemId: 'new',
-      type: LearningActivityType.readAlong,
-    );
-    await poem('recitation', today, poemId: 'new');
+    await poemCycle('poem_core_004', today, prefix: 'canonical');
+    await poemCycle('new', today, prefix: 'new');
     await poem('future', DateTime(2026, 11, 28), poemId: 'future');
 
     final container = containerFor('2026-11-27');
-    expect(container.read(todayPoemCountProvider), 1);
-    expect(LearningActivityRepository().forPoem('poem_core_004'), hasLength(3));
-    expect(PoemProgressRepository().get('poem_core_004')!.studyCount, 2);
-    expect(PoemProgressRepository().get('new')!.studyCount, 2);
+    expect(container.read(todayPoemCountProvider), 2);
+    expect(LearningActivityRepository().forPoem('poem_core_004'), hasLength(5));
+    expect(PoemProgressRepository().get('poem_core_004')!.studyCount, 4);
+    expect(PoemProgressRepository().get('new')!.studyCount, 4);
   });
 
   test('两类练习每天重复，第六天恢复且再次限制四天', () async {
     for (var offset = 0; offset <= 6; offset++) {
       final date = DateTime(2026, 11, 27 + offset);
-      await poem('poem-$offset', date);
+      await poemCycle('poem', date, prefix: 'poem-$offset');
       await picture('picture-$offset', date);
     }
     for (final (day, expected) in [
@@ -157,7 +188,7 @@ void main() {
         reason: day,
       );
     }
-    expect(PoemProgressRepository().get('poem')!.studyCount, 7);
+    expect(PoemProgressRepository().get('poem')!.studyCount, 28);
     expect(HiveBoxes.pictureStoryPractice, hasLength(7));
   });
 
@@ -222,7 +253,7 @@ void main() {
     );
   });
 
-  test('只有旧诗词进度时使用已知首末日期，读取不改写存储', () async {
+  test('旧诗词进度日期不能代替四项练习证据，也不改写存储', () async {
     final repo = PoemProgressRepository();
     for (final (id, first) in [
       ('recent', DateTime(2026, 11, 26)),
@@ -240,7 +271,7 @@ void main() {
       );
     }
     final container = containerFor('2026-11-27');
-    expect(container.read(todayPoemCountProvider), 2);
+    expect(container.read(todayPoemCountProvider), 0);
     expect(repo.get('recent')!.studyCount, 2);
     expect(repo.get('recent')!.lastStudiedAt, today);
     expect(HiveBoxes.learningActivities, isEmpty);
@@ -263,7 +294,7 @@ void main() {
     addTearDown(poemSub.close);
     addTearDown(pictureSub.close);
     await Future<void>.delayed(Duration.zero);
-    await poem('first', today);
+    await poemCycle('first-poem', today, prefix: 'first');
     await picture('first', today);
     await Future<void>.delayed(Duration.zero);
     expect(poemUpdates.last, 1);
@@ -273,12 +304,16 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(poemUpdates.last, 0);
     expect(pictureUpdates.last, 0);
-    await poem('other-yesterday', DateTime(2026, 11, 26));
-    await poem('other-today', today);
+    await poemCycle(
+      'other-yesterday-poem',
+      DateTime(2026, 11, 26),
+      prefix: 'other-yesterday',
+    );
+    await poemCycle('other-today-poem', today, prefix: 'other-today');
     await picture('other-yesterday', DateTime(2026, 11, 26));
     await picture('other-today', today);
     await Future<void>.delayed(Duration.zero);
-    expect(poemUpdates.last, 0);
+    expect(poemUpdates.last, 1);
     expect(pictureUpdates.last, 0);
 
     ProfileScope.reset();
@@ -300,8 +335,8 @@ void main() {
 
   testWidgets('跨日后两类目标重算，不沿用前一天的计数', (tester) async {
     await tester.runAsync(() async {
-      await poem('first', today);
-      await poem('next-day', DateTime(2026, 11, 28));
+      await poemCycle('poem', today, prefix: 'first');
+      await poemCycle('poem', DateTime(2026, 11, 28), prefix: 'next-day');
       await picture('first', today);
       await picture('next-day', DateTime(2026, 11, 28));
     });
@@ -330,8 +365,12 @@ void main() {
   ]) {
     testWidgets('${goal.label}近期重复不满足打卡条件，但仍可进入自由练习', (tester) async {
       await tester.runAsync(() async {
-        await poem('yesterday', DateTime(2026, 11, 26));
-        await poem('today', today);
+        await poemCycle(
+          'same-poem',
+          DateTime(2026, 11, 26),
+          prefix: 'yesterday',
+        );
+        await poemCycle('same-poem', today, prefix: 'today');
         await picture('yesterday', DateTime(2026, 11, 26));
         await picture('today', today);
       });
@@ -373,7 +412,7 @@ void main() {
       expect(find.textContaining('5 天内只计入一天的目标'), findsNothing);
       final action = find.widgetWithText(
         FilledButton,
-        isPoem ? '去学诗词' : '去看图表达',
+        isPoem ? '去学诗词 4/4' : '去看图表达',
       );
       await tester.tap(action);
       await tester.pumpAndSettle();
