@@ -26,6 +26,7 @@ import 'package:poemath/data/repositories/user_stats_repository.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
 import 'package:poemath/domain/pet/pet_reward_policy.dart';
+import 'package:poemath/domain/poem_practice_details.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/poem/poem_practice_result.dart';
 import 'package:poemath/features/poem/poem_practice_score.dart';
@@ -530,6 +531,14 @@ void main() {
     expect(popResults, hasLength(1));
     expect(popResults.single, PoemPracticeResult.quizPassed);
     expect(sound.completions, 1);
+    final recordedActivity = scoreContainer.read(
+      learningActivityRepositoryProvider,
+    ) as _ImmediateLearningActivityRepository;
+    expect(
+      PoemPracticeDetails.decode(recordedActivity.recorded!.detailsJson)
+          ?.quizType,
+      QuizType.chooseDynasty.name,
+    );
     // 侧信道纪律：pop 前写入本次最终得分（单题全对 = 1.0）。
     expect(scoreContainer.read(lastPracticeScoreProvider), 1.0);
     expect(tester.takeException(), isNull);

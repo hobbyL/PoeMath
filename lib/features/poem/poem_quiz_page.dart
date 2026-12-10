@@ -327,6 +327,7 @@ class _PoemQuizPageState extends ConsumerState<PoemQuizPage> {
     final activityId = _activityId!;
     final detailsJson = _detailsJson ??= PoemPracticeDetails(
       mode: 'quiz',
+      quizType: session.type.name,
       score: session.accuracy,
       lines: [
         for (var i = 0; i < session.questions.length; i++)

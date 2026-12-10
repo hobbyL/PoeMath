@@ -2,10 +2,13 @@ import 'dart:convert';
 
 /// 作答快照的唯一编解码入口。旧活动没有明细，不能据总分补造错句。
 class PoemPracticeDetails {
+  static const choiceQuizType = 'multipleChoice';
+
   const PoemPracticeDetails({
     required this.mode,
     required this.lines,
     this.targeted = false,
+    this.quizType,
     this.score,
     this.rawAnswer,
   });
@@ -13,19 +16,21 @@ class PoemPracticeDetails {
   final String mode;
   final List<PoemLineResult> lines;
   final bool targeted;
+  final String? quizType;
   final double? score;
   final String? rawAnswer;
 
   String encode() => jsonEncode(toJson());
 
   Map<String, dynamic> toJson() => {
-        'v': 1,
-        'mode': mode,
-        'targeted': targeted,
-        'score': score,
-        'rawAnswer': rawAnswer,
-        'lines': lines.map((line) => line.toJson()).toList(),
-      };
+    'v': 2,
+    'mode': mode,
+    'targeted': targeted,
+    'quizType': quizType,
+    'score': score,
+    'rawAnswer': rawAnswer,
+    'lines': lines.map((line) => line.toJson()).toList(),
+  };
 
   static PoemPracticeDetails? decode(String? json) {
     if (json == null) return null;
@@ -38,11 +43,14 @@ class PoemPracticeDetails {
 
   factory PoemPracticeDetails.fromJson(Map<String, dynamic> json) {
     final score = json['score'];
-    if (json['v'] != 1 ||
+    if ((json['v'] != 1 && json['v'] != 2) ||
         json['mode'] is! String ||
         (json['mode'] as String).isEmpty ||
         json['targeted'] is! bool ||
         json['lines'] is! List ||
+        (json['quizType'] != null &&
+            (json['quizType'] is! String ||
+                (json['quizType'] as String).isEmpty)) ||
         (score != null &&
             (score is! num || !score.isFinite || score < 0 || score > 1)) ||
         (json['rawAnswer'] != null && json['rawAnswer'] is! String)) {
@@ -51,6 +59,7 @@ class PoemPracticeDetails {
     return PoemPracticeDetails(
       mode: json['mode'] as String,
       targeted: json['targeted'] as bool,
+      quizType: json['quizType'] as String?,
       score: (score as num?)?.toDouble(),
       rawAnswer: json['rawAnswer'] as String?,
       lines: (json['lines'] as List<dynamic>).map((value) {
@@ -87,16 +96,16 @@ class PoemLineResult {
   final List<String> wrongAnswers;
 
   Map<String, dynamic> toJson() => {
-        'lineIndex': lineIndex,
-        'lineText': lineText,
-        'expected': expected,
-        'answer': answer,
-        'passed': passed,
-        'wholeLine': wholeLine,
-        'hintUsed': hintUsed,
-        'wrongAttempts': wrongAttempts,
-        'wrongAnswers': wrongAnswers,
-      };
+    'lineIndex': lineIndex,
+    'lineText': lineText,
+    'expected': expected,
+    'answer': answer,
+    'passed': passed,
+    'wholeLine': wholeLine,
+    'hintUsed': hintUsed,
+    'wrongAttempts': wrongAttempts,
+    'wrongAnswers': wrongAnswers,
+  };
 
   factory PoemLineResult.fromJson(Map<String, dynamic> json) {
     if (json['lineIndex'] is! int ||
@@ -110,8 +119,9 @@ class PoemLineResult {
         json['wrongAttempts'] is! int ||
         (json['wrongAttempts'] as int) < 0 ||
         json['wrongAnswers'] is! List ||
-        !(json['wrongAnswers'] as List<dynamic>)
-            .every((value) => value is String)) {
+        !(json['wrongAnswers'] as List<dynamic>).every(
+          (value) => value is String,
+        )) {
       throw const FormatException('无效的诗句作答');
     }
     return PoemLineResult(
