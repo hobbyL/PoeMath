@@ -813,7 +813,7 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
           (process
               ? _verticalAttempt.complete(problem)
               : _controller.text.isNotEmpty),
-      showDecimal: !process && problem.resultForm == ResultForm.decimal,
+      showDecimal: !process && problem.answerHasDecimalPoint,
       showNegative: !process && problem.result.isNegative,
     );
   }

@@ -394,6 +394,9 @@ class MathProblem {
     return result.toString();
   }
 
+  /// 答题输入是否需要小数点键，以最终标准答案文本为准。
+  bool get answerHasDecimalPoint => answerText.contains('.');
+
   String _expressionText() {
     return _renderExpression();
   }

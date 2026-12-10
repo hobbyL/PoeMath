@@ -823,7 +823,7 @@ class _MathPracticeViewState extends State<MathPracticeView> {
           (process
               ? _state.verticalAttempt.complete(problem)
               : _state.input.isNotEmpty),
-      showDecimal: problem?.resultForm == ResultForm.decimal,
+      showDecimal: problem?.answerHasDecimalPoint ?? false,
       showEllipsis: problem?.resultForm == ResultForm.withRemainder,
       showSlash: problem?.resultForm == ResultForm.fraction,
       showNegative: problem?.result.isNegative ?? false,

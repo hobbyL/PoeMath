@@ -283,6 +283,96 @@ void main() {
     });
   }
 
+  testWidgets('答案文本是小数时，即使结果形式元数据不一致也可输入并判对', (tester) async {
+    tester.view.physicalSize = const Size(440, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    // 模拟答案文本为小数、resultForm 却仍为默认整数的恢复题目。
+    final problem = MathProblem(
+      operands: [NumberValue.fromInt(1), NumberValue.fromInt(2)],
+      operators: const [Operator.divide],
+      result: NumberValue.fromFraction(1, 2),
+      mode: ProblemMode.findResult,
+      grade: 4,
+      semester: '下',
+    );
+    expect(problem.resultForm, ResultForm.integer);
+    expect(problem.answerText, '0.5');
+
+    await tester.runAsync(() async {
+      await SettingsRepository().setSoundEnabled(false);
+      await SettingsRepository().setHapticEnabled(false);
+      await PracticeDraftRepository().save('math', {
+        'sessionId': 'oral-decimal-answer-form-mismatch',
+        'startedAt': DateTime.now().toIso8601String(),
+        'elapsedMilliseconds': 0,
+        'index': 0,
+        'input': '',
+        'request': const MathPracticeRequest(
+          grade: 4,
+          semester: '下',
+          count: 1,
+          difficulty: DifficultyLevel.medium,
+        ).toJson(),
+        'problems': [problem.toJson()],
+        'records': <Object>[],
+      });
+    });
+
+    try {
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(
+            home: PageAnimationScope(
+              enabled: false,
+              child: MathPracticePage(resume: true),
+            ),
+          ),
+        ),
+      );
+      await _until(
+        tester,
+        () => find.byKey(const ValueKey('q_0')).evaluate().isNotEmpty,
+      );
+
+      final keypad = find.byType(NumberKeypad);
+      expect(
+        find.descendant(of: keypad, matching: find.text('.')),
+        findsOneWidget,
+      );
+
+      for (final key in ['0', '.', '5']) {
+        await tester.tap(find.descendant(of: keypad, matching: find.text(key)));
+        await tester.pump();
+        if (key == '.') {
+          await tester.tap(
+            find.descendant(of: keypad, matching: find.text(key)),
+          );
+          await tester.pump();
+        }
+      }
+      expect(mathPracticeStateOf(tester).input, '0.5');
+
+      await tester.runAsync(
+        () => tester.tap(
+          find.descendant(
+            of: keypad,
+            matching: find.byIcon(Icons.check_rounded),
+          ),
+        ),
+      );
+      await _until(tester, () => find.text('回答正确！').evaluate().isNotEmpty);
+      expect(mathPracticeStateOf(tester).correctCount, 1);
+      expect(mathPracticeStateOf(tester).records.single.userAnswer, '0.5');
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
+      await drainHiveWritesForTesting(tester);
+    }
+  });
+
   testWidgets('双算式比较草稿按两次运算恢复完整右侧', (tester) async {
     final problem = MathProblem(
       operands: [NumberValue.fromInt(6), NumberValue.fromInt(1)],
