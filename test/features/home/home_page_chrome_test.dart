@@ -114,10 +114,6 @@ void main() {
           expect(header.contains(artBounds.center), isTrue);
           expect(artBounds.height, lessThanOrEqualTo(header.height));
         }
-        expect(
-          header.height,
-          lessThanOrEqualTo(landscape ? 200 : size.height / 2),
-        );
         final content = tester.getRect(
           find.byKey(const ValueKey('home-check-in-content')),
         );
@@ -126,6 +122,12 @@ void main() {
         );
         final actionGroup = tester.getRect(
           find.byKey(const ValueKey('home-check-in-actions')),
+        );
+        expect(
+          header.height,
+          lessThanOrEqualTo(landscape ? 200 : size.height / 2),
+          reason:
+              'header=$header, content=$content, summary=$summary, action=$actionGroup',
         );
         final calendar = find.byKey(const ValueKey('home-check-in-calendar'));
         final calendarRect = tester.getRect(calendar);
@@ -141,7 +143,9 @@ void main() {
         expect(
           calendarRect.right,
           lessThanOrEqualTo(streakValue.left),
-          reason: 'calendar=$calendarRect, streak=$streakValue',
+          reason:
+              'calendar=$calendarRect, streak=$streakValue, content=$content, '
+              'summary=$summary, action=$actionGroup',
         );
         expect(
           streakValue.left - calendarGlyph.right,
@@ -153,7 +157,7 @@ void main() {
           closeTo(header.center.dx + (landscape ? 4 : 0), 1),
         );
         expect(summary.left, closeTo(content.left, 1));
-        if (landscape || scale == 1) {
+        if (landscape || (size.width >= 360 && scale == 1)) {
           expect(actionGroup.left, greaterThan(summary.right));
           expect(actionGroup.right, closeTo(content.right, 1));
           expect(actionGroup.center.dy, closeTo(summary.center.dy, 1));
@@ -552,7 +556,7 @@ void main() {
         expect(rect.width, greaterThanOrEqualTo(44));
         expect(rect.height, greaterThanOrEqualTo(44));
         expect(button.hitTestable(), findsOneWidget);
-        if (landscape || scale == 1) {
+        if (landscape || (size.width >= 360 && scale == 1)) {
           expect(
             tester
                 .getCenter(find.byKey(const ValueKey('home-check-in-actions')))

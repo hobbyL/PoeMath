@@ -356,6 +356,22 @@ class _HomePageState extends ConsumerState<HomePage> {
         : pendingGoal.type == DailyGoalActivity.poem
         ? '${pendingGoal.action} ${activePoemProgress?.completedModeCount ?? 0}/4'
         : pendingGoal.action;
+    final actionLabel = pendingGoal?.type == DailyGoalActivity.poem
+        ? Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: pendingGoal!.action),
+                TextSpan(
+                  text: ' ${activePoemProgress?.completedModeCount ?? 0}/4',
+                  style: TextStyle(
+                    fontSize:
+                        (theme.textTheme.labelSmall?.fontSize ?? 12) * 0.85,
+                  ),
+                ),
+              ],
+            ),
+          )
+        : Text(pendingActionLabel);
     final action = isCheckedIn
         ? Icon(
             Icons.check_circle_rounded,
@@ -376,12 +392,14 @@ class _HomePageState extends ConsumerState<HomePage> {
                   ? theme.colorScheme.onPrimary
                   : colors.base,
             ),
-            child: Text(pendingActionLabel),
+            child: actionLabel,
           );
 
     final media = MediaQuery.of(context);
     final textScale = media.textScaler.scale(16) / 16;
-    final compactHeading = media.size.width < 360 && textScale > 1.25;
+    final compactHeading =
+        textScale > 1.25 &&
+        (media.size.width < 360 || media.orientation == Orientation.landscape);
     final summary = Column(
       key: const ValueKey('home-check-in-summary'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -396,7 +414,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               isCheckedIn ? '今日已打卡 ✓' : '今日待打卡',
               style:
                   (compactHeading
-                          ? theme.textTheme.bodyLarge
+                          ? theme.textTheme.bodyMedium
                           : theme.textTheme.titleLarge)
                       ?.copyWith(
                         color: colors.foreground,
@@ -439,18 +457,24 @@ class _HomePageState extends ConsumerState<HomePage> {
                   Text(
                     '$streak',
                     key: const ValueKey('home-check-in-streak-value'),
-                    style: theme.textTheme.displaySmall?.copyWith(
-                      color: colors.foreground,
-                      fontWeight: FontWeight.w500,
-                    ),
+                    style:
+                        (compactHeading
+                                ? theme.textTheme.bodyMedium
+                                : theme.textTheme.displaySmall)
+                            ?.copyWith(
+                              color: colors.foreground,
+                              fontWeight: FontWeight.w500,
+                            ),
                   ),
                   Padding(
                     padding: const EdgeInsets.only(bottom: SpacingTokens.xs),
                     child: Text(
                       '天连续',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.foreground,
-                      ),
+                      style:
+                          (compactHeading
+                                  ? theme.textTheme.bodySmall
+                                  : theme.textTheme.bodyMedium)
+                              ?.copyWith(color: colors.foreground),
                     ),
                   ),
                 ],
@@ -470,10 +494,13 @@ class _HomePageState extends ConsumerState<HomePage> {
     final contentWidth =
         media.size.width - media.padding.horizontal - SpacingTokens.lg * 2;
     final effectiveWidth = contentWidth / textScale;
-    // 四主题复用宣纸布局，横屏保持信息和操作同排，窄竖屏大字时再纵排。
-    if (media.orientation == Orientation.landscape ||
-        effectiveWidth >= ResponsiveLayout.mediumBreakpoint ||
-        textScale <= 1.25) {
+    // 四主题复用宣纸布局，横屏保持信息和操作同排，窄竖屏时纵排。
+    final narrowPortrait =
+        media.orientation == Orientation.portrait && media.size.width < 360;
+    if (!narrowPortrait &&
+        (media.orientation == Orientation.landscape ||
+            effectiveWidth >= ResponsiveLayout.mediumBreakpoint ||
+            textScale <= 1.25)) {
       return Row(
         key: const ValueKey('home-check-in-content'),
         children: [
