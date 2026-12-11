@@ -45,6 +45,7 @@ import 'package:poemath/features/profile/cloud_usage_history_page.dart';
 import 'package:poemath/features/profile/learning_stats_page.dart';
 import 'package:poemath/features/profile/notification_settings_page.dart';
 import 'package:poemath/features/profile/practice_settings_page.dart';
+import 'package:poemath/features/profile/math_practice_settings_page.dart';
 import 'package:poemath/features/profile/profile_page.dart';
 import 'package:poemath/features/profile/providers/stats_chart_providers.dart';
 import 'package:poemath/features/profile/settings_page.dart';
@@ -421,8 +422,13 @@ void main() {
         )) {
           expect(card.color, theme.colorScheme.primary);
         }
+        await _unmount(tester);
+        await _pump(tester, theme, const MathPracticeSettingsPage());
         expectReadableIcon(tester, find.byIcon(Icons.speed_rounded));
-        expectReadableIcon(tester, find.byIcon(Icons.calculate_rounded));
+        expectReadableIcon(
+          tester,
+          find.byIcon(Icons.format_list_numbered_rounded),
+        );
         await _unmount(tester);
       });
 

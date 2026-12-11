@@ -567,17 +567,18 @@ class SettingsPage extends ConsumerWidget {
   }
 
   Widget _buildPracticeSettings(BuildContext context, WidgetRef ref) {
-    final settingsRepo = ref.watch(settingsRepositoryProvider);
     final poemGoal = ref.watch(dailyPoemGoalProvider);
     final mathGoal = ref.watch(dailyMathGroupGoalProvider);
-    final batchSize = settingsRepo.mathBatchSize;
+    final wordProblemGoal = ref.watch(dailyWordProblemGoalProvider);
+    final pictureStoryGoal = ref.watch(dailyPictureStoryGoalProvider);
     final theme = Theme.of(context);
 
     return AppTile(
       icon: Icons.tune_outlined,
       iconColor: theme.colorScheme.primary,
       title: '练习设置',
-      subtitle: '每组 $batchSize 题 · 每日诗词 $poemGoal 首、口算 $mathGoal 组',
+      subtitle:
+          '每日诗词 $poemGoal 首 · 口算 $mathGoal 组 · 应用题 $wordProblemGoal 次 · 看图表达 $pictureStoryGoal 次',
       onTap: () => Navigator.push<void>(
         context,
         fadeSlideRoute(

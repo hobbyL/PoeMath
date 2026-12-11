@@ -72,6 +72,8 @@ class BackupSettingsPolicy {
     'tts_voice': 'string', // TTS 音色 JSON 字符串
     'daily_poem_goal': 'int', // 每日诗词背诵目标
     'daily_math_goal': 'int', // 每日口算做题目标
+    'daily_word_problem_goal': 'int', // 每日应用题完整练习轮数
+    'daily_picture_story_goal': 'int', // 每日看图表达次数
     MathPracticeGoal.settingsKey: 'int', // 每日口算练习组数（新版）
     'daily_goal_types': 'string', // 每日目标参与类型
     'math_batch_size': 'int', // 每组题目数量

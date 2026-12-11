@@ -28,18 +28,35 @@ void main() {
 
   group('SettingsRepository', () {
     group('dailyGoalTypes', () {
-      test('旧设置默认只要求诗词和口算，选择可保存并拒绝空集合', () async {
+      test('默认只要求诗词和口算，选择可保存并拒绝空集合', () async {
         expect(repo.dailyGoalTypes, DailyGoalActivity.defaults);
 
         await repo.setDailyGoalTypes({
-          DailyGoalActivity.textbookRecognition,
+          DailyGoalActivity.wordProblem,
           DailyGoalActivity.pictureStoryExpression,
         });
         expect(repo.dailyGoalTypes, {
-          DailyGoalActivity.textbookRecognition,
+          DailyGoalActivity.wordProblem,
           DailyGoalActivity.pictureStoryExpression,
         });
         await expectLater(repo.setDailyGoalTypes({}), throwsArgumentError);
+      });
+
+      test('过滤旧教材目标并保留其他选择，旧值全移除后回落默认', () async {
+        await HiveBoxes.settings.put(
+          'daily_goal_types',
+          'poem,textbookWriting,wordProblem',
+        );
+        expect(repo.dailyGoalTypes, {
+          DailyGoalActivity.poem,
+          DailyGoalActivity.wordProblem,
+        });
+
+        await HiveBoxes.settings.put(
+          'daily_goal_types',
+          'textbookRecognition,english,textbookWriting',
+        );
+        expect(repo.dailyGoalTypes, DailyGoalActivity.defaults);
       });
 
       test('损坏设置回落默认且读取不改写存储', () async {
@@ -48,6 +65,17 @@ void main() {
         expect(repo.dailyGoalTypes, DailyGoalActivity.defaults);
         expect(HiveBoxes.settings.get('daily_goal_types'), 'poem,unknown');
       });
+    });
+
+    test('应用题和看图表达目标默认 1 次，范围为 1 到 10', () async {
+      expect(repo.dailyWordProblemGoal, 1);
+      expect(repo.dailyPictureStoryGoal, 1);
+      await repo.setDailyWordProblemGoal(10);
+      await repo.setDailyPictureStoryGoal(2);
+      expect(repo.dailyWordProblemGoal, 10);
+      expect(repo.dailyPictureStoryGoal, 2);
+      await expectLater(repo.setDailyWordProblemGoal(0), throwsArgumentError);
+      await expectLater(repo.setDailyPictureStoryGoal(11), throwsArgumentError);
     });
 
     group('chineseSection', () {

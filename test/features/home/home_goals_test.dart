@@ -574,10 +574,10 @@ void main() {
 
   for (final scenario in [
     (
-      activity: DailyGoalActivity.textbookWriting,
-      title: '写一写 0/1 次',
-      action: '去写一写',
-      section: 'textbook',
+      activity: DailyGoalActivity.wordProblem,
+      title: '应用题 0/1 次',
+      action: '去做应用题',
+      section: 'wordProblem',
     ),
     (
       activity: DailyGoalActivity.pictureStoryExpression,
@@ -586,7 +586,7 @@ void main() {
       section: 'expression',
     ),
   ]) {
-    testWidgets('${scenario.activity.label}目标进入对应语文分区', (tester) async {
+    testWidgets('${scenario.activity.label}目标进入对应练习入口', (tester) async {
       tester.view.physicalSize = const Size(390, 1000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -599,6 +599,10 @@ void main() {
             builder: (_, state) => Scaffold(
               body: Text('语文分区 ${state.uri.queryParameters['section']}'),
             ),
+          ),
+          GoRoute(
+            path: AppRoutes.wordProblemLibrary,
+            builder: (_, __) => const Scaffold(body: Text('应用题题库')),
           ),
         ],
       );
@@ -630,7 +634,11 @@ void main() {
       await tester.ensureVisible(find.text(scenario.action));
       await tester.tap(find.text(scenario.action));
       await tester.pumpAndSettle();
-      expect(find.text('语文分区 ${scenario.section}'), findsOneWidget);
+      if (scenario.section == 'wordProblem') {
+        expect(find.text('应用题题库'), findsOneWidget);
+      } else {
+        expect(find.text('语文分区 expression'), findsOneWidget);
+      }
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await drainHiveWritesForTesting(tester);

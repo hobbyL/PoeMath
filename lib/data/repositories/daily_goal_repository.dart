@@ -69,17 +69,16 @@ class DailyGoalRepository {
             count: switch (type) {
               DailyGoalActivity.poem => poemCount,
               DailyGoalActivity.math => math.groups,
-              DailyGoalActivity.textbookRecognition =>
-                other.textbookRecognition,
-              DailyGoalActivity.textbookWriting => other.textbookWriting,
+              DailyGoalActivity.wordProblem => other.wordProblem,
               DailyGoalActivity.pictureStoryExpression =>
                 other.pictureStoryExpression,
-              DailyGoalActivity.english => other.english,
             },
             goal: switch (type) {
               DailyGoalActivity.poem => settings.dailyPoemGoal,
               DailyGoalActivity.math => settings.dailyMathGroupGoal,
-              _ => 1,
+              DailyGoalActivity.wordProblem => settings.dailyWordProblemGoal,
+              DailyGoalActivity.pictureStoryExpression =>
+                settings.dailyPictureStoryGoal,
             },
             additionalRequirementMet:
                 type != DailyGoalActivity.math || math.accuracyMet,

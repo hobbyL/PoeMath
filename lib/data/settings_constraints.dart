@@ -23,6 +23,8 @@ class SettingsConstraints {
       ),
       'daily_poem_goal' => (1, 10),
       'daily_math_goal' => (1, 100),
+      'daily_word_problem_goal' => (1, 10),
+      'daily_picture_story_goal' => (1, 10),
       MathPracticeGoal.settingsKey => (1, 100),
       'reminder_hour' => (0, 23),
       'reminder_minute' => (0, 59),

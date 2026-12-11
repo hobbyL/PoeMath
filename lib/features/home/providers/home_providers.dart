@@ -146,6 +146,18 @@ final dailyMathGroupGoalProvider = Provider<int>((ref) {
   return settings.dailyMathGroupGoal;
 });
 
+/// 每日应用题完整练习轮数目标
+final dailyWordProblemGoalProvider = Provider<int>((ref) {
+  final settings = ref.watch(settingsRepositoryProvider);
+  return settings.dailyWordProblemGoal;
+});
+
+/// 每日看图表达次数目标
+final dailyPictureStoryGoalProvider = Provider<int>((ref) {
+  final settings = ref.watch(settingsRepositoryProvider);
+  return settings.dailyPictureStoryGoal;
+});
+
 final dailyGoalTypesProvider = Provider<Set<DailyGoalActivity>>((ref) {
   final settings = ref.watch(settingsRepositoryProvider);
   return settings.dailyGoalTypes;

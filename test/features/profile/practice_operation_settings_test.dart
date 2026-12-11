@@ -8,6 +8,7 @@ import 'package:poemath/data/repositories/practice_draft_repository.dart';
 import 'package:poemath/features/math/math_practice_page.dart';
 import 'package:poemath/features/math/math_practice_request.dart';
 import 'package:poemath/features/math/widgets/math_text.dart';
+import 'package:poemath/features/profile/math_practice_settings_page.dart';
 import 'package:poemath/features/profile/practice_settings_page.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 
@@ -17,7 +18,7 @@ void main() {
   setUp(setUpHiveForTesting);
   tearDown(tearDownHiveForTesting);
 
-  testWidgets('每日口算按组设置，联动显示题量并独立保存', (tester) async {
+  testWidgets('每日目标页只保留四类目标，应用题目标可调且口算设置独立', (tester) async {
     tester.view.physicalSize = const Size(440, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -28,34 +29,74 @@ void main() {
     );
     await tester.pumpWidget(app);
     await tester.pumpAndSettle();
+    for (final label in ['诗词', '口算', '应用题', '看图表达']) {
+      expect(find.widgetWithText(FilterChip, label), findsOneWidget);
+    }
+    for (final label in ['认一认', '写一写', '英语']) {
+      expect(find.text(label), findsNothing);
+    }
+    expect(find.text('每组题数'), findsNothing);
+    expect(find.text('口算设置'), findsOneWidget);
     expect(
       tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '10 题'))
+          .widget<FilterChip>(find.widgetWithText(FilterChip, '应用题'))
           .selected,
-      isTrue,
+      isFalse,
     );
-    final card = find.byKey(const ValueKey('daily-math-group-goal'));
-    await tester.scrollUntilVisible(card, 250);
-    await Scrollable.ensureVisible(tester.element(card), alignment: 0.5);
+    expect(find.byKey(const ValueKey('daily-word-problem-goal')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('daily-picture-story-goal')),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('daily-poem-goal')), findsOneWidget);
+    expect(find.byKey(const ValueKey('daily-math-group-goal')), findsOneWidget);
+
+    await tester.tap(find.text('口算设置'));
     await tester.pumpAndSettle();
-    expect(find.text('每日口算组数'), findsOneWidget);
-    expect(find.text('每日口算做题'), findsNothing);
-    expect(find.text('每天 1 组，每组 10 题，共 10 题。'), findsOneWidget);
+    expect(find.text('口算设置'), findsOneWidget);
+    expect(find.text('每组题数'), findsOneWidget);
+    expect(find.text('普通方案题型'), findsOneWidget);
+    expect(find.text('每日参与目标'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    final appGoalChip = find.widgetWithText(FilterChip, '应用题');
+    await tester.tap(appGoalChip);
+    await tester.pumpAndSettle();
+
+    final card = find.byKey(const ValueKey('daily-word-problem-goal'));
+    await tester.ensureVisible(card);
+    await tester.pumpAndSettle();
+    expect(find.text('完整做完一轮计 1 次'), findsOneWidget);
     final plus = find.descendant(
       of: card,
       matching: find.widgetWithIcon(IconButton, Icons.add),
     );
     await tester.tap(plus);
     await tester.pump();
-    expect(find.text('每天 2 组，每组 10 题，共 20 题。'), findsOneWidget);
+    expect(find.text('2 次'), findsOneWidget);
+
+    await tester.tap(appGoalChip);
+    await tester.pumpAndSettle();
+    expect(card, findsNothing);
+    await tester.tap(appGoalChip);
+    await tester.pumpAndSettle();
+    expect(card, findsOneWidget);
+    expect(find.text('2 次'), findsOneWidget);
+
     final save = find.widgetWithText(FilledButton, '保存');
-    await tester.scrollUntilVisible(save, 250);
+    await tester.ensureVisible(save);
     final onSave = tester.widget<FilledButton>(save).onPressed!;
     await tester.runAsync(() async => (onSave as Future<void> Function())());
     await tester.pump();
     final settings = SettingsRepository();
-    expect(settings.dailyMathGroupGoal, 2);
-    expect(settings.mathBatchSize, 10);
+    expect(settings.dailyMathGroupGoal, 1);
+    expect(settings.dailyWordProblemGoal, 2);
+    expect(settings.dailyPictureStoryGoal, 1);
+    expect(
+      settings.dailyGoalTypes.map((activity) => activity.name),
+      contains('wordProblem'),
+    );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
@@ -83,7 +124,7 @@ void main() {
           child: MaterialApp(
             home: PageAnimationScope(
               enabled: false,
-              child: PracticeSettingsPage(),
+              child: MathPracticeSettingsPage(),
             ),
           ),
         ),
@@ -146,7 +187,7 @@ void main() {
         child: MaterialApp(
           home: PageAnimationScope(
             enabled: false,
-            child: PracticeSettingsPage(),
+            child: MathPracticeSettingsPage(),
           ),
         ),
       ),
@@ -191,7 +232,7 @@ void main() {
         child: MaterialApp(
           home: PageAnimationScope(
             enabled: false,
-            child: PracticeSettingsPage(),
+            child: MathPracticeSettingsPage(),
           ),
         ),
       ),
@@ -281,7 +322,10 @@ void main() {
     Widget app() => ProviderScope(
       key: UniqueKey(),
       child: const MaterialApp(
-        home: PageAnimationScope(enabled: false, child: PracticeSettingsPage()),
+        home: PageAnimationScope(
+          enabled: false,
+          child: MathPracticeSettingsPage(),
+        ),
       ),
     );
     Future<void> choose(String label) async {
@@ -387,7 +431,10 @@ void main() {
     Widget app() => ProviderScope(
       key: UniqueKey(),
       child: const MaterialApp(
-        home: PageAnimationScope(enabled: false, child: PracticeSettingsPage()),
+        home: PageAnimationScope(
+          enabled: false,
+          child: MathPracticeSettingsPage(),
+        ),
       ),
     );
     Future<void> reach(Finder finder, double delta) async {
@@ -519,7 +566,7 @@ void main() {
             ),
           );
           try {
-            await tester.pumpWidget(app(const PracticeSettingsPage()));
+            await tester.pumpWidget(app(const MathPracticeSettingsPage()));
             await tester.pumpAndSettle();
             await tester.scrollUntilVisible(
               find.widgetWithText(FilterChip, '无括号混合运算'),

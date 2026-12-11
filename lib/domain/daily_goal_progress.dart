@@ -36,12 +36,14 @@ class DailyLearningActivityCounts {
   const DailyLearningActivityCounts({
     this.textbookRecognition = 0,
     this.textbookWriting = 0,
+    this.wordProblem = 0,
     this.pictureStoryExpression = 0,
     this.english = 0,
   });
 
   final int textbookRecognition;
   final int textbookWriting;
+  final int wordProblem;
   final int pictureStoryExpression;
   final int english;
 }
@@ -104,7 +106,7 @@ DailyLearningActivityCounts learningActivityCountsForDay({
   required int pictureStoryCount,
 }) {
   final bounds = localDayBounds(day);
-  var recognition = 0, writing = 0, english = 0;
+  var recognition = 0, writing = 0, english = 0, wordProblem = 0;
   for (final activity in activities) {
     if (activity.completedAt.isBefore(bounds.start) ||
         !activity.completedAt.isBefore(bounds.end)) {
@@ -118,6 +120,8 @@ DailyLearningActivityCounts learningActivityCountsForDay({
       case LearningActivityType.englishPractice ||
           LearningActivityType.englishSpeaking:
         english++;
+      case LearningActivityType.wordProblem:
+        wordProblem++;
       default:
         break;
     }
@@ -125,6 +129,7 @@ DailyLearningActivityCounts learningActivityCountsForDay({
   return DailyLearningActivityCounts(
     textbookRecognition: recognition,
     textbookWriting: writing,
+    wordProblem: wordProblem,
     pictureStoryExpression: pictureStoryCount,
     english: english,
   );

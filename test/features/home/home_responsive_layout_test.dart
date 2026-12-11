@@ -204,9 +204,9 @@ void main() {
       expect(tester.takeException(), isNull);
     }
 
-    // 五种目标会出现不足整行的末行，大字号下仍按顺序排列且互不遮挡。
+    // 四种目标会出现不足整行的末行，大字号下仍按顺序排列且互不遮挡。
     container.read(goalTypes.notifier).state = DailyGoalActivity.values.toSet();
-    const allGoals = [...goals, '认一认 0/1 次', '写一写 0/1 次', '看图表达 0/1 次'];
+    const allGoals = [...goals, '应用题 0/1 次', '看图表达 0/1 次'];
     for (final (width, columns, scale) in [
       (320.0, 1, 2.0),
       (600.0, 2, 1.0),

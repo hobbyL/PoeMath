@@ -182,6 +182,8 @@ class SettingsRepository {
       'tts_voice'; // JSON: {"name":"...", "locale":"..."}
   static const String _keyDailyPoemGoal = 'daily_poem_goal';
   static const String _keyDailyMathGoal = 'daily_math_goal';
+  static const String _keyDailyWordProblemGoal = 'daily_word_problem_goal';
+  static const String _keyDailyPictureStoryGoal = 'daily_picture_story_goal';
   static const String _keyDailyGoalTypes = 'daily_goal_types';
   static const String _keyMathBatchSize = 'math_batch_size';
   static const String _keyMathCheckInAccuracyPercent =
@@ -657,6 +659,20 @@ class SettingsRepository {
 
   Future<void> setDailyPoemGoal(int count) async {
     await _putValidated(_keyDailyPoemGoal, count);
+  }
+
+  /// 每日应用题完整练习轮数目标（默认 1 次）。
+  int get dailyWordProblemGoal => _boundedInt(_keyDailyWordProblemGoal, 1);
+
+  Future<void> setDailyWordProblemGoal(int count) async {
+    await _putValidated(_keyDailyWordProblemGoal, count);
+  }
+
+  /// 每日看图表达目标（默认 1 次）。
+  int get dailyPictureStoryGoal => _boundedInt(_keyDailyPictureStoryGoal, 1);
+
+  Future<void> setDailyPictureStoryGoal(int count) async {
+    await _putValidated(_keyDailyPictureStoryGoal, count);
   }
 
   /// 旧版每日题数目标，仅用于历史设置和备份兼容。

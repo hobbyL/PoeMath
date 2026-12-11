@@ -69,6 +69,22 @@ void main() {
     expect(jsonEncode(incoming), original);
   });
 
+  test('应用题和看图表达目标可随备份恢复且校验 1 到 10', () {
+    Map<String, Object> accept(Map<String, dynamic> settings) =>
+        BackupSettingsPolicy.acceptedSettings(
+          settings,
+          readLocalMathBatchSize: _unexpectedLocalRead,
+        );
+    expect(
+      accept({'daily_word_problem_goal': 7, 'daily_picture_story_goal': 1}),
+      {'daily_word_problem_goal': 7, 'daily_picture_story_goal': 1},
+    );
+    expect(
+      accept({'daily_word_problem_goal': 0, 'daily_picture_story_goal': 11}),
+      isEmpty,
+    );
+  });
+
   test('旧口算目标只在必要时读取本机题数，不缓存读值且不替代显式坏新键', () {
     var reads = 0;
     var localBatchSize = 20;

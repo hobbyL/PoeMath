@@ -534,6 +534,7 @@ class _WordProblemPracticePageState
     ref.invalidate(userStatsProvider);
     ref.invalidate(todayCheckInProvider);
     ref.invalidate(todayMathCountProvider);
+    ref.invalidate(todayLearningActivityCountsProvider);
     ref.invalidate(unlockedAchievementsCountProvider);
     ref.invalidate(recentSessionsProvider);
     ref.invalidate(totalProblemsCountProvider);

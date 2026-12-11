@@ -448,13 +448,14 @@ void main() {
     });
   }
 
-  test('认字、写字与英语保持按活动计数', () async {
+  test('认字、写字与英语记录保留独立计数，应用题按轮次计数', () async {
     final repo = LearningActivityRepository();
     for (final type in [
       LearningActivityType.textbookRecognition,
       LearningActivityType.textbookWriting,
       LearningActivityType.englishPractice,
       LearningActivityType.englishSpeaking,
+      LearningActivityType.wordProblem,
     ]) {
       for (var i = 0; i < 2; i++) {
         await repo.record(
@@ -473,5 +474,6 @@ void main() {
     expect(counts.textbookRecognition, 2);
     expect(counts.textbookWriting, 2);
     expect(counts.english, 4);
+    expect(counts.wordProblem, 2);
   });
 }

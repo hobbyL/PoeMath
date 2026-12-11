@@ -904,13 +904,13 @@ class _HomePageState extends ConsumerState<HomePage> {
     DailyGoalActivity type,
   ) {
     return switch (type) {
-      DailyGoalActivity.english => _DailyGoalStatus(
+      DailyGoalActivity.wordProblem => _DailyGoalStatus(
         type: type,
-        count: read(todayLearningActivityCountsProvider).english,
-        goal: 1,
-        icon: Icons.translate_outlined,
-        action: '去学英语',
-        route: AppRoutes.englishTab,
+        count: read(todayLearningActivityCountsProvider).wordProblem,
+        goal: read(dailyWordProblemGoalProvider),
+        icon: Icons.quiz_outlined,
+        action: '去做应用题',
+        route: AppRoutes.wordProblemLibrary,
       ),
       DailyGoalActivity.poem => _DailyGoalStatus(
         type: type,
@@ -929,26 +929,10 @@ class _HomePageState extends ConsumerState<HomePage> {
         action: '去练口算',
         route: AppRoutes.mathTab,
       ),
-      DailyGoalActivity.textbookRecognition => _DailyGoalStatus(
-        type: type,
-        count: read(todayLearningActivityCountsProvider).textbookRecognition,
-        goal: 1,
-        icon: Icons.spellcheck_rounded,
-        action: '去认一认',
-        route: AppRoutes.chineseSectionOf('textbook'),
-      ),
-      DailyGoalActivity.textbookWriting => _DailyGoalStatus(
-        type: type,
-        count: read(todayLearningActivityCountsProvider).textbookWriting,
-        goal: 1,
-        icon: Icons.gesture_rounded,
-        action: '去写一写',
-        route: AppRoutes.chineseSectionOf('textbook'),
-      ),
       DailyGoalActivity.pictureStoryExpression => _DailyGoalStatus(
         type: type,
         count: read(todayLearningActivityCountsProvider).pictureStoryExpression,
-        goal: 1,
+        goal: read(dailyPictureStoryGoalProvider),
         icon: Icons.record_voice_over_outlined,
         action: '去看图表达',
         route: AppRoutes.chineseSectionOf('expression'),

@@ -167,10 +167,11 @@ void main() {
     expect(goals.canCheckIn(day), isTrue);
   });
 
-  test('全部六类目标逐项核对，看图活动漏写仍能使用已完成记录', () async {
+  test('四类目标逐项核对，看图活动漏写仍能使用已完成记录', () async {
     await settings.setDailyGoalTypes(DailyGoalActivity.values);
     await math('math', day);
     await poemCycle('poem', 'poem-a', day);
+    await activity('word-problem', day, LearningActivityType.wordProblem);
     await activity(
       'recognition',
       day,
@@ -180,14 +181,33 @@ void main() {
     await activity('english', day, LearningActivityType.englishSpeaking);
     expect(goals.canCheckIn(day), isFalse);
     await picture('expression', day);
-    expect(goals.forDay(day).map((goal) => goal.count), [1, 1, 1, 1, 1, 1]);
+    expect(goals.forDay(day).map((goal) => goal.count), [1, 1, 1, 1]);
     expect(
       goals.forDay(day).map((goal) => goal.isComplete),
       everyElement(isTrue),
     );
     expect(goals.canCheckIn(day), isTrue);
-    expect(HiveBoxes.learningActivities.length, 7);
+    expect(HiveBoxes.learningActivities.length, 8);
     expect(HiveBoxes.checkIns.values, isEmpty);
+  });
+
+  test('应用题目标按每轮一次累计并参与补卡资格', () async {
+    await settings.setDailyGoalTypes({DailyGoalActivity.wordProblem});
+    await settings.setDailyWordProblemGoal(2);
+    await activity('word-problem-1', day, LearningActivityType.wordProblem);
+
+    var progress = goals.forDay(day).single;
+    expect(progress.type, DailyGoalActivity.wordProblem);
+    expect(progress.count, 1);
+    expect(progress.goal, 2);
+    expect(progress.unit, '次');
+    expect(goals.canCheckIn(day), isFalse);
+
+    await activity('word-problem-2', day, LearningActivityType.wordProblem);
+    progress = goals.forDay(day).single;
+    expect(progress.count, 2);
+    expect(progress.isComplete, isTrue);
+    expect(goals.canCheckIn(day), isTrue);
   });
 
   test('历史补卡仍遵守诗词和看图五天间隔，不用之后的完成记录补足之前', () async {
