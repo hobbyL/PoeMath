@@ -16,6 +16,7 @@ import 'package:poemath/features/math/math_practice_page.dart';
 import '../../test/helpers/math_practice_test_helper.dart';
 
 import 'package:poemath/features/math/widgets/number_keypad.dart';
+import 'package:poemath/features/profile/math_practice_settings_page.dart';
 import 'package:poemath/features/profile/practice_settings_page.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 
@@ -96,6 +97,9 @@ void defineMathOperationFlowTests({
       );
       router.push('/operation-settings');
       await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('口算设置'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MathPracticeSettingsPage), findsOneWidget);
       await tester.tap(find.widgetWithText(ChoiceChip, '5 题'));
       await tester.scrollUntilVisible(
         find.widgetWithText(FilterChip, '带括号'),
@@ -132,8 +136,11 @@ void defineMathOperationFlowTests({
       );
       await waitForOperationState(
         tester,
-        () => find.byType(PracticeSettingsPage).evaluate().isEmpty,
+        () => find.byType(MathPracticeSettingsPage).evaluate().isEmpty,
       );
+      await tester.pumpAndSettle();
+      expect(find.byType(PracticeSettingsPage), findsOneWidget);
+      router.pop();
       await tester.pumpAndSettle();
       expect(SettingsRepository().mathOperationCounts?.values, [2, 3]);
       expect(find.text('可变题型 2、3 步'), findsOneWidget);
