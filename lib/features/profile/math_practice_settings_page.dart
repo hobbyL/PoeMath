@@ -120,6 +120,20 @@ class _MathPracticeSettingsPageState
 
     return AppScaffold(
       appBar: AppBar(title: const Text('口算设置')),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(SpacingTokens.lg),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _saving ? null : _save,
+              icon: const Icon(Icons.check_circle_outline),
+              label: Text(_saving ? '保存中…' : '保存'),
+            ),
+          ),
+        ),
+      ),
       body: SafeArea(
         child: AbsorbPointer(
           absorbing: _saving,
@@ -293,18 +307,6 @@ class _MathPracticeSettingsPageState
                       ],
                     ),
                   ],
-                ),
-              ),
-
-              const SizedBox(height: SpacingTokens.xl),
-
-              // 保存按钮
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: _saving ? null : _save,
-                  icon: const Icon(Icons.check_circle_outline),
-                  label: Text(_saving ? '保存中…' : '保存'),
                 ),
               ),
             ],

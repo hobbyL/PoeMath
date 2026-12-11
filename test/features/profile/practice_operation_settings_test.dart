@@ -69,6 +69,17 @@ void main() {
     expect(find.text('每组题数'), findsOneWidget);
     expect(find.text('普通方案题型'), findsOneWidget);
     expect(find.text('每日参与目标'), findsNothing);
+    final mathSettingsPage = find.byType(MathPracticeSettingsPage);
+    final mathSettingsScaffold = tester.widget<AppScaffold>(
+      find.descendant(of: mathSettingsPage, matching: find.byType(AppScaffold)),
+    );
+    expect(
+      find.descendant(
+        of: find.byWidget(mathSettingsScaffold.bottomNavigationBar!),
+        matching: find.widgetWithText(FilledButton, '保存'),
+      ),
+      findsOneWidget,
+    );
     await tester.pageBack();
     await tester.pumpAndSettle();
 
@@ -169,7 +180,10 @@ void main() {
     for (final button in [minusButton, plusButton]) {
       final tapTarget = tester.getSize(button);
       expect(tapTarget.width, greaterThanOrEqualTo(SpacingTokens.minTapTarget));
-      expect(tapTarget.height, greaterThanOrEqualTo(SpacingTokens.minTapTarget));
+      expect(
+        tapTarget.height,
+        greaterThanOrEqualTo(SpacingTokens.minTapTarget),
+      );
     }
     expect(tester.getRect(plusButton).right, lessThanOrEqualTo(320));
     expect(tester.getSize(minusMaterial).width, SpacingTokens.xl);
