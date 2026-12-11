@@ -13,6 +13,7 @@ import 'package:poemath/domain/today_plan.dart';
 import 'package:poemath/features/home/home_page.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/home/providers/today_plan_providers.dart';
+import 'package:poemath/features/math/word_problem/word_problem_library_page.dart';
 
 import '../../helpers/day_key_override.dart';
 import '../../helpers/hive_test_helper.dart';
@@ -602,7 +603,7 @@ void main() {
           ),
           GoRoute(
             path: AppRoutes.wordProblemLibrary,
-            builder: (_, __) => const Scaffold(body: Text('应用题题库')),
+            builder: (_, __) => const WordProblemLibraryPage(),
           ),
         ],
       );
@@ -636,6 +637,11 @@ void main() {
       await tester.pumpAndSettle();
       if (scenario.section == 'wordProblem') {
         expect(find.text('应用题题库'), findsOneWidget);
+        expect(find.byType(BackButton), findsOneWidget);
+        await tester.tap(find.byType(BackButton));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.text(scenario.title), findsOneWidget);
       } else {
         expect(find.text('语文分区 expression'), findsOneWidget);
       }

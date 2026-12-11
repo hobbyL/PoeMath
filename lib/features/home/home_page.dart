@@ -62,6 +62,14 @@ class _HomePageState extends ConsumerState<HomePage> {
     ref.invalidate(streakProvider);
   }
 
+  void _openDailyGoalRoute(_DailyGoalStatus goal) {
+    if (goal.type == DailyGoalActivity.wordProblem) {
+      context.push(goal.route);
+    } else {
+      context.go(goal.route);
+    }
+  }
+
   PoemDailyModeProgress? _activePoemProgress(
     List<PoemDailyModeProgress> progress,
   ) =>
@@ -112,7 +120,7 @@ class _HomePageState extends ConsumerState<HomePage> {
           return;
         }
       }
-      context.go(pendingGoal.route);
+      _openDailyGoalRoute(pendingGoal);
       return;
     }
 
@@ -773,7 +781,7 @@ class _HomePageState extends ConsumerState<HomePage> {
           context.push(practiceRoute);
           return;
         }
-        context.go(goal.route);
+        _openDailyGoalRoute(goal);
       },
     );
   }
