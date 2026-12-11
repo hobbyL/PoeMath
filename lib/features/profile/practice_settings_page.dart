@@ -91,7 +91,32 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AppScaffold(
-      appBar: AppBar(title: const Text('练习设置')),
+      appBar: AppBar(
+        title: const Text('练习设置'),
+        actions: [
+          IconButton(
+            tooltip: '口算设置',
+            onPressed: () => Navigator.of(context).push<void>(
+              fadeSlideRoute(builder: (_) => const MathPracticeSettingsPage()),
+            ),
+            icon: const Icon(Icons.calculate_outlined),
+          ),
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(SpacingTokens.lg),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _saving ? null : _save,
+              icon: const Icon(Icons.check_circle_outline),
+              label: Text(_saving ? '保存中…' : '保存'),
+            ),
+          ),
+        ),
+      ),
       body: SafeArea(
         child: AbsorbPointer(
           absorbing: _saving,
@@ -153,37 +178,9 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: SpacingTokens.xs),
-                    Text(
-                      '这里只显示已选练习项的目标量；勾选其他类型即可设置对应目标。',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
                     const SizedBox(height: SpacingTokens.md),
                     ..._buildSelectedGoalControls(theme),
                   ],
-                ),
-              ),
-              const SizedBox(height: SpacingTokens.md),
-              AppTile(
-                icon: Icons.calculate_outlined,
-                iconColor: theme.colorScheme.primary,
-                title: '口算设置',
-                subtitle: '每组题数、方案题型、计算步数、难度和打卡正确率',
-                onTap: () => Navigator.of(context).push<void>(
-                  fadeSlideRoute(
-                    builder: (_) => const MathPracticeSettingsPage(),
-                  ),
-                ),
-              ),
-              const SizedBox(height: SpacingTokens.xl),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: _saving ? null : _save,
-                  icon: const Icon(Icons.check_circle_outline),
-                  label: Text(_saving ? '保存中…' : '保存'),
                 ),
               ),
             ],
@@ -208,7 +205,6 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
           theme: theme,
           title: '诗词',
           description: '完成背诵后计入目标',
-          icon: Icons.menu_book_rounded,
           value: _poemGoal,
           min: _poemMin,
           max: _poemMax,
@@ -224,7 +220,6 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
           theme: theme,
           title: '口算',
           description: '完成一整组后计数',
-          icon: Icons.calculate_rounded,
           value: _mathGroupGoal,
           min: _mathMin,
           max: _mathMax,
@@ -240,7 +235,6 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
           theme: theme,
           title: '应用题',
           description: '完整做完一轮计 1 次',
-          icon: Icons.quiz_outlined,
           value: _wordProblemGoal,
           min: _otherGoalMin,
           max: _otherGoalMax,
@@ -256,7 +250,6 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
           theme: theme,
           title: '看图表达',
           description: '相同内容按现有间隔规则计次',
-          icon: Icons.record_voice_over_outlined,
           value: _pictureStoryGoal,
           min: _otherGoalMin,
           max: _otherGoalMax,
@@ -273,7 +266,6 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
     required ThemeData theme,
     required String title,
     required String description,
-    required IconData icon,
     required int value,
     required int min,
     required int max,
@@ -282,51 +274,62 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
     required ValueChanged<int> onChanged,
   }) {
     final color = theme.colorScheme.primary;
-    return Column(
+    const buttonConstraints = BoxConstraints.tightFor(
+      width: SpacingTokens.xl,
+      height: SpacingTokens.xl,
+    );
+    const buttonStyle = ButtonStyle(
+      tapTargetSize: MaterialTapTargetSize.padded,
+    );
+    return Row(
       key: valueKey,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Row(
-          children: [
-            Icon(icon, color: color, size: 20),
-            const SizedBox(width: SpacingTokens.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: theme.textTheme.titleSmall),
-                  Text(
-                    description,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: theme.textTheme.titleSmall),
+              Text(
+                description,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-        const SizedBox(height: SpacingTokens.xs),
+        const SizedBox(width: SpacingTokens.xs),
         Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             IconButton.filled(
               tooltip: '减少$title目标',
               onPressed: value > min ? () => onChanged(value - 1) : null,
+              constraints: buttonConstraints,
+              style: buttonStyle,
+              padding: EdgeInsets.zero,
+              iconSize: 16,
               icon: const Icon(Icons.remove),
             ),
-            const SizedBox(width: SpacingTokens.md),
+            const SizedBox(width: SpacingTokens.xs),
             Text(
               '$value $unit',
-              style: theme.textTheme.titleLarge?.copyWith(
+              maxLines: 1,
+              softWrap: false,
+              style: theme.textTheme.bodySmall?.copyWith(
                 color: color,
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(width: SpacingTokens.md),
+            const SizedBox(width: SpacingTokens.xs),
             IconButton.filled(
               tooltip: '增加$title目标',
               onPressed: value < max ? () => onChanged(value + 1) : null,
+              constraints: buttonConstraints,
+              style: buttonStyle,
+              padding: EdgeInsets.zero,
+              iconSize: 16,
               icon: const Icon(Icons.add),
             ),
           ],

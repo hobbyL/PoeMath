@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:poemath/core/theme/app_theme.dart';
+import 'package:poemath/core/theme/design_tokens.dart';
+import 'package:poemath/core/widgets/app_scaffold.dart';
 import 'package:poemath/core/widgets/page_animation_scope.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
@@ -35,8 +37,18 @@ void main() {
     for (final label in ['认一认', '写一写', '英语']) {
       expect(find.text(label), findsNothing);
     }
+    expect(find.text('这里只显示已选练习项的目标量；勾选其他类型即可设置对应目标。'), findsNothing);
     expect(find.text('每组题数'), findsNothing);
-    expect(find.text('口算设置'), findsOneWidget);
+    expect(find.byTooltip('口算设置'), findsOneWidget);
+    final pageScaffold = tester.widget<AppScaffold>(find.byType(AppScaffold));
+    final saveButton = find.widgetWithText(FilledButton, '保存');
+    expect(
+      find.descendant(
+        of: find.byWidget(pageScaffold.bottomNavigationBar!),
+        matching: saveButton,
+      ),
+      findsOneWidget,
+    );
     expect(
       tester
           .widget<FilterChip>(find.widgetWithText(FilterChip, '应用题'))
@@ -51,7 +63,7 @@ void main() {
     expect(find.byKey(const ValueKey('daily-poem-goal')), findsOneWidget);
     expect(find.byKey(const ValueKey('daily-math-group-goal')), findsOneWidget);
 
-    await tester.tap(find.text('口算设置'));
+    await tester.tap(find.byTooltip('口算设置'));
     await tester.pumpAndSettle();
     expect(find.text('口算设置'), findsOneWidget);
     expect(find.text('每组题数'), findsOneWidget);
@@ -97,6 +109,83 @@ void main() {
       settings.dailyGoalTypes.map((activity) => activity.name),
       contains('wordProblem'),
     );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('每日目标数量调节器在窄屏大字号下保持右侧单行', (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final settings = SettingsRepository();
+    await tester.runAsync(() => settings.setDailyMathGroupGoal(100));
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: const PageAnimationScope(
+            enabled: false,
+            child: PracticeSettingsPage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final mathGoal = find.byKey(const ValueKey('daily-math-group-goal'));
+    final title = find.descendant(of: mathGoal, matching: find.text('口算'));
+    final minus = find.descendant(
+      of: mathGoal,
+      matching: find.byTooltip('减少口算目标'),
+    );
+    final value = find.descendant(of: mathGoal, matching: find.text('100 组'));
+    final plus = find.descendant(
+      of: mathGoal,
+      matching: find.byTooltip('增加口算目标'),
+    );
+    final minusButton = find.descendant(
+      of: mathGoal,
+      matching: find.widgetWithIcon(IconButton, Icons.remove),
+    );
+    final plusButton = find.descendant(
+      of: mathGoal,
+      matching: find.widgetWithIcon(IconButton, Icons.add),
+    );
+    final minusMaterial = find.descendant(
+      of: minusButton,
+      matching: find.byType(Material),
+    );
+    final plusMaterial = find.descendant(
+      of: plusButton,
+      matching: find.byType(Material),
+    );
+    expect(tester.getCenter(plus).dx, greaterThan(tester.getCenter(title).dx));
+    expect(tester.getRect(plus).right, lessThanOrEqualTo(320));
+    for (final button in [minusButton, plusButton]) {
+      final tapTarget = tester.getSize(button);
+      expect(tapTarget.width, greaterThanOrEqualTo(SpacingTokens.minTapTarget));
+      expect(tapTarget.height, greaterThanOrEqualTo(SpacingTokens.minTapTarget));
+    }
+    expect(tester.getRect(plusButton).right, lessThanOrEqualTo(320));
+    expect(tester.getSize(minusMaterial).width, SpacingTokens.xl);
+    expect(tester.getSize(plusMaterial).width, SpacingTokens.xl);
+    expect(tester.widget<IconButton>(minusButton).iconSize, 16);
+    expect(tester.widget<IconButton>(plusButton).iconSize, 16);
+    expect(
+      tester.widget<IconButton>(minusButton).style?.tapTargetSize,
+      MaterialTapTargetSize.padded,
+    );
+    expect(
+      tester.widget<IconButton>(plusButton).style?.tapTargetSize,
+      MaterialTapTargetSize.padded,
+    );
+    expect(tester.widget<Text>(value).maxLines, 1);
+    expect(tester.getCenter(minus).dy, closeTo(tester.getCenter(plus).dy, 1));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
