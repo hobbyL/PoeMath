@@ -212,7 +212,7 @@ void main() {
     );
     await tester.pump(const Duration(seconds: 1));
     await drainHiveWritesForTesting(tester);
-    expect(find.widgetWithText(FilledButton, '去学诗词'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, '去学诗词 0/4'), findsOneWidget);
     container.read(poems.notifier).state = 1;
     await tester.pump();
     expect(find.widgetWithText(FilledButton, '去练口算'), findsOneWidget);

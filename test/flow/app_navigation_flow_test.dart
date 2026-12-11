@@ -148,31 +148,37 @@ void main() {
   });
 
   testWidgets('首页显示目标入口，滚动后显示快捷入口', (tester) async {
-    await tester.pumpWidget(const ProviderScope(child: App()));
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.pump(const Duration(milliseconds: 200));
-    // 消耗 MainShell IndexedStack 中所有 tab 的 flutter_animate 入场动画
-    await tester.pump(const Duration(seconds: 3));
+    try {
+      await tester.pumpWidget(const ProviderScope(child: App()));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 200));
+      // 消耗 MainShell IndexedStack 中所有 tab 的 flutter_animate 入场动画
+      await tester.pump(const Duration(seconds: 3));
 
-    expect(find.text('今日学习目标 · 完成后可打卡'), findsOneWidget);
-    expect(find.text('去学诗词'), findsOneWidget);
+      expect(find.text('今日学习目标 · 完成后可打卡'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, '去学诗词 0/4'), findsOneWidget);
 
-    await tester.scrollUntilVisible(
-      find.text('背诗词'),
-      250,
-      scrollable: find.descendant(
-        of: find.byType(HomePage),
-        matching: find.byType(Scrollable),
-      ),
-    );
-    // 快捷入口保留在今日行动之后。
-    expect(find.text('背诗词'), findsOneWidget);
-    expect(find.text('做口算'), findsOneWidget);
-    expect(find.text('查公式'), findsOneWidget);
-    expect(find.text('错题本'), findsOneWidget);
-
-    // 排空 Hive 写链，否则 tearDown 的 Hive.close() 在 fake 时钟下永不返回。
-    await drainHiveWritesForTesting(tester);
+      await tester.scrollUntilVisible(
+        find.text('背诗词'),
+        250,
+        scrollable: find.descendant(
+          of: find.byType(HomePage),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      // 快捷入口保留在今日行动之后。
+      expect(find.text('背诗词'), findsOneWidget);
+      expect(find.text('做口算'), findsOneWidget);
+      expect(find.text('查公式'), findsOneWidget);
+      expect(find.text('错题本'), findsOneWidget);
+    } finally {
+      // 即使上方断言失败，也要结束异步 Hive 写入，避免 teardown 超时遮住根因。
+      try {
+        await tester.pumpWidget(const SizedBox.shrink());
+      } finally {
+        await drainHiveWritesForTesting(tester);
+      }
+    }
   });
 }

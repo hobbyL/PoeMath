@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
+import 'package:poemath/core/widgets/app_tile.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/learning_activity.dart';
 import 'package:poemath/data/models/picture_story_practice_record.dart';
@@ -407,9 +408,33 @@ void main() {
       // 待打卡页头持续播放提醒动效，等待有限帧而不是等待所有动画停止。
       await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text(isPoem ? '诗词 0/1 首' : '看图表达 0/1 次'), findsOneWidget);
+      if (isPoem) {
+        expect(
+          ProviderScope.containerOf(tester.element(find.byType(HomePage)))
+              .read(todayPoemCountProvider),
+          0,
+        );
+        final poemGoal = find.ancestor(
+          of: find.text('same-poem'),
+          matching: find.byType(AppTile),
+        );
+        expect(poemGoal, findsOneWidget);
+        expect(
+          find.descendant(of: poemGoal, matching: find.text('4/4 项')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: poemGoal,
+            matching: find.text('四项已完成，仍在五日间隔内，今日不计入目标'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('诗词 0/1 首'), findsNothing);
+      } else {
+        expect(find.text('看图表达 0/1 次'), findsOneWidget);
+      }
       expect(find.widgetWithText(FilledButton, '打卡'), findsNothing);
-      expect(find.textContaining('5 天内只计入一天的目标'), findsNothing);
       final action = find.widgetWithText(
         FilledButton,
         isPoem ? '去学诗词 4/4' : '去看图表达',
