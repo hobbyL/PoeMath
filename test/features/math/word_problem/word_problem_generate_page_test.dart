@@ -47,6 +47,41 @@ const _config = LlmConfig(
   model: 'test',
 );
 
+http.Response _candidateChoicesResponse(http.Request request) {
+  final body = jsonDecode(request.body) as Map;
+  final prompt = body['messages'].last['content'] as String;
+  final candidates = jsonDecode(prompt.substring(prompt.indexOf('['))) as List;
+  final usedPairs = <String>{};
+  final choices = <Map<String, Object?>>[];
+  for (final item in candidates) {
+    final options = item['choiceCandidates'] as List;
+    final option = options.cast<Map<String, Object?>>().firstWhere((candidate) {
+      final key = '${candidate['sceneId']}\u0000${candidate['variantId']}';
+      return !usedPairs.contains(key);
+    });
+    final key = '${option['sceneId']}\u0000${option['variantId']}';
+    usedPairs.add(key);
+    choices.add({
+      'index': item['index'],
+      'sceneId': option['sceneId'],
+      'variantId': option['variantId'],
+    });
+  }
+  return http.Response.bytes(
+    utf8.encode(
+      jsonEncode({
+        'choices': [
+          {
+            'message': {'content': jsonEncode(choices)},
+          },
+        ],
+      }),
+    ),
+    200,
+    headers: const {'content-type': 'application/json; charset=utf-8'},
+  );
+}
+
 class _DelayedSettingsRepository extends SettingsRepository {
   final pending = Completer<LlmConfig?>();
   var calls = 0;
@@ -113,6 +148,9 @@ void main() {
 
   testWidgets('多选知识点共用总题数，后续修改选项不改变已发起的题组', (tester) async {
     final settings = _DelayedSettingsRepository();
+    await tester.runAsync(
+      () => settings.setMathOperationCounts(OperationCounts([1])),
+    );
     final skeletonCounts = <String, int>{};
     WordProblemPreviewData? preview;
     await _pumpDelayedGenerator(
@@ -125,6 +163,8 @@ void main() {
             required String topic,
             required int count,
             DifficultyLevel difficulty = DifficultyLevel.medium,
+            int? operationCount,
+            Operator? requiredMixedOperator,
           }) {
             skeletonCounts.putIfAbsent(topic, () => count);
             return List.generate(
@@ -234,6 +274,7 @@ void main() {
         models: ['A', 'B'],
         apiKey: '',
       );
+      await repo.setMathOperationCounts(OperationCounts([1]));
       return repo;
     }))!;
     final models = <String>[];
@@ -248,6 +289,8 @@ void main() {
             required String topic,
             required int count,
             DifficultyLevel difficulty = DifficultyLevel.medium,
+            int? operationCount,
+            Operator? requiredMixedOperator,
           }) => List.filled(
             count,
             const ProblemSkeleton(
@@ -262,29 +305,7 @@ void main() {
         final model = (jsonDecode(request.body) as Map)['model'] as String;
         models.add(model);
         if (model == 'A') return http.Response('', 503);
-        return http.Response.bytes(
-          utf8.encode(
-            jsonEncode({
-              'choices': [
-                {
-                  'message': {
-                    'content': jsonEncode(
-                      List.generate(
-                        10,
-                        (i) => {
-                          'index': i + 1,
-                          'sceneId': 'pencils',
-                          'variantId': 'standard',
-                        },
-                      ),
-                    ),
-                  },
-                },
-              ],
-            }),
-          ),
-          200,
-        );
+        return _candidateChoicesResponse(request);
       }),
       onPreview: (data) => preview = data,
     );
@@ -341,6 +362,8 @@ void main() {
             required String topic,
             required int count,
             DifficultyLevel difficulty = DifficultyLevel.medium,
+            int? operationCount,
+            Operator? requiredMixedOperator,
           }) {
             skeletonCalls++;
             return [];
@@ -363,6 +386,7 @@ void main() {
     // 都能在真实 zone 收尾，不把本用例的 FakeAsync 留给后续用例。
     final settings = (await tester.runAsync(() async {
       final repository = _DelayedSettingsRepository();
+      await repository.setMathOperationCounts(OperationCounts([1]));
       repository.pending.complete(_config);
       return repository;
     }))!;
@@ -377,6 +401,8 @@ void main() {
             required String topic,
             required int count,
             DifficultyLevel difficulty = DifficultyLevel.medium,
+            int? operationCount,
+            Operator? requiredMixedOperator,
           }) => List.filled(
             count,
             const ProblemSkeleton(
@@ -451,8 +477,11 @@ void main() {
     await tester.runAsync(
       () => settings.setWordProblemGenerationPrompt('发起时的自然观察偏好'),
     );
+    await tester.runAsync(
+      () => settings.setMathOperationCounts(OperationCounts([2])),
+    );
     http.Request? request;
-    final skeletonCalls = <(int, String, String, int, DifficultyLevel)>[];
+    final skeletonCalls = <(int, String, String, int, DifficultyLevel, int?)>[];
     WordProblemPreviewData? preview;
     await _pumpDelayedGenerator(
       tester,
@@ -464,10 +493,32 @@ void main() {
             required String topic,
             required int count,
             DifficultyLevel difficulty = DifficultyLevel.medium,
+            int? operationCount,
+            Operator? requiredMixedOperator,
           }) {
-            skeletonCalls.add((grade, semester, topic, count, difficulty));
-            // 首批骨架重复，确保触发单题去重重试；重试时提供不同的骨架。
+            skeletonCalls.add((
+              grade,
+              semester,
+              topic,
+              count,
+              difficulty,
+              operationCount,
+            ));
             final left = 11 + skeletonCalls.length;
+            if (operationCount == 2) {
+              return List.generate(count, (index) {
+                final a = 1 + index % 4;
+                final b = 1 + index ~/ 4 % 4;
+                final c = 1 + index ~/ 16 % 4;
+                return ProblemSkeleton(
+                  operands: [a, b, c],
+                  operators: const [Operator.add, Operator.add],
+                  answer: a + b + c,
+                  unitHint: '个',
+                  difficulty: 3,
+                );
+              });
+            }
             return List.generate(
               count,
               (_) => ProblemSkeleton(
@@ -481,28 +532,7 @@ void main() {
           },
       client: MockClient((incoming) async {
         request = incoming;
-        return http.Response(
-          jsonEncode({
-            'choices': [
-              {
-                'message': {
-                  'content': jsonEncode(
-                    List.generate(
-                      10,
-                      (i) => {
-                        'index': i + 1,
-                        'sceneId': 'apples',
-                        'variantId': 'standard',
-                      },
-                    ),
-                  ),
-                },
-              },
-            ],
-          }),
-          200,
-          headers: {'content-type': 'application/json; charset=utf-8'},
-        );
+        return _candidateChoicesResponse(incoming);
       }),
       onPreview: (data) => preview = data,
     );
@@ -519,6 +549,9 @@ void main() {
       await tester.runAsync(() => settings.setMathDifficulty('easy'));
       await tester.runAsync(
         () => settings.setWordProblemGenerationPrompt('等待时改为购物偏好'),
+      );
+      await tester.runAsync(
+        () => settings.setMathOperationCounts(OperationCounts([1, 3])),
       );
       await tester.tap(find.widgetWithText(FilterChip, '减法'));
       await tester.pump();
@@ -543,12 +576,9 @@ void main() {
         'addition',
         10,
         DifficultyLevel.hard,
+        2,
       ));
-      expect(skeletonCalls.skip(1), isNotEmpty);
-      expect(
-        skeletonCalls.skip(1),
-        everyElement((2, '上', 'addition', 1, DifficultyLevel.hard)),
-      );
+      expect(skeletonCalls.map((call) => call.$6), everyElement(2));
       expect(request, isNotNull);
       final body = jsonDecode(request!.body) as Map<String, dynamic>;
       final systemPrompt =
@@ -624,6 +654,8 @@ void main() {
               required String topic,
               required int count,
               DifficultyLevel difficulty = DifficultyLevel.medium,
+              int? operationCount,
+              Operator? requiredMixedOperator,
             }) => throw StateError('无法生成目标运算符的加减法骨架'),
           ),
         ],

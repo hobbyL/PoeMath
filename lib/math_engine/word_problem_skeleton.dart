@@ -15,6 +15,7 @@ import 'generators/multi_digit_mul_div_gen.dart';
 import 'models/grade_config.dart';
 import 'models/difficulty_level.dart';
 import 'models/math_problem.dart';
+import 'models/math_skill.dart';
 import 'models/number_value.dart';
 import 'models/problem_skeleton.dart';
 import 'presets/grade_presets.dart';
@@ -57,6 +58,8 @@ class WordProblemSkeletonGenerator {
     required int count,
     DifficultyLevel difficulty = DifficultyLevel.medium,
     Random? random,
+    int? operationCount,
+    Operator? requiredMixedOperator,
   }) {
     final parsedTopic = WordProblemTopic.tryParse(topic);
     if (parsedTopic == null) {
@@ -65,30 +68,65 @@ class WordProblemSkeletonGenerator {
     if (count < 1) {
       throw ArgumentError('生成数量必须 ≥ 1');
     }
-    final config =
-        configuration(grade: grade, semester: semester, difficulty: difficulty);
+    final config = configuration(
+      grade: grade,
+      semester: semester,
+      difficulty: difficulty,
+    );
     final r = random ?? Random();
     if (!isTopicAvailable(config, parsedTopic, difficulty: difficulty)) {
       throw ArgumentError('该学期不学习此知识点');
     }
-    final mixedOperators = [Operator.multiply, Operator.divide]
-        .where(config.allowedOperators.contains)
-        .toList();
-    final mixedOffset = parsedTopic == WordProblemTopic.mixed
-        ? r.nextInt(mixedOperators.length)
-        : 0;
-
-    return List.generate(
-      count,
-      (index) {
+    if (requiredMixedOperator != null &&
+        (parsedTopic != WordProblemTopic.mixed ||
+            ![
+              Operator.multiply,
+              Operator.divide,
+            ].contains(requiredMixedOperator) ||
+            !config.allowedOperators.contains(requiredMixedOperator))) {
+      throw ArgumentError('指定的混合运算类型与知识点不兼容');
+    }
+    if (operationCount != null) {
+      if (operationCount < 1 || operationCount > 3) {
+        throw ArgumentError('应用题只支持 1、2、3 步运算');
+      }
+      if (parsedTopic == WordProblemTopic.mixed && operationCount == 1) {
+        throw ArgumentError('混合运算题至少需要 2 步');
+      }
+      final mixedOperators = [Operator.multiply, Operator.divide]
+          .where(config.allowedOperators.contains)
+          .where(
+            (operator) =>
+                requiredMixedOperator == null ||
+                operator == requiredMixedOperator,
+          )
+          .toList(growable: false);
+      if (parsedTopic == WordProblemTopic.mixed && mixedOperators.isEmpty) {
+        throw ArgumentError('该学期没有可用的混合运算类型');
+      }
+      final mixedOffset = mixedOperators.isEmpty
+          ? 0
+          : r.nextInt(mixedOperators.length);
+      return List.generate(count, (index) {
         final mixedOperator = parsedTopic == WordProblemTopic.mixed
             ? mixedOperators[(mixedOffset + index) % mixedOperators.length]
             : null;
-        var best = _generateOne(config, parsedTopic, r, mixedOperator);
+        var best = _generateExplicitOne(
+          config,
+          parsedTopic,
+          operationCount,
+          r,
+          mixedOperator,
+        );
         if (difficulty == DifficultyLevel.hard) {
           for (var i = 1; i < 8; i++) {
-            final candidate =
-                _generateOne(config, parsedTopic, r, mixedOperator);
+            final candidate = _generateExplicitOne(
+              config,
+              parsedTopic,
+              operationCount,
+              r,
+              mixedOperator,
+            );
             if (_selectionScore(candidate, grade) >
                 _selectionScore(best, grade)) {
               best = candidate;
@@ -96,8 +134,39 @@ class WordProblemSkeletonGenerator {
           }
         }
         return best;
-      },
-    );
+      });
+    }
+    final mixedOperators = [Operator.multiply, Operator.divide]
+        .where(config.allowedOperators.contains)
+        .where(
+          (operator) =>
+              requiredMixedOperator == null ||
+              operator == requiredMixedOperator,
+        )
+        .toList();
+    if (parsedTopic == WordProblemTopic.mixed && mixedOperators.isEmpty) {
+      throw ArgumentError('该学期没有可用的混合运算类型');
+    }
+    final mixedOffset = parsedTopic == WordProblemTopic.mixed
+        ? r.nextInt(mixedOperators.length)
+        : 0;
+
+    return List.generate(count, (index) {
+      final mixedOperator = parsedTopic == WordProblemTopic.mixed
+          ? mixedOperators[(mixedOffset + index) % mixedOperators.length]
+          : null;
+      var best = _generateOne(config, parsedTopic, r, mixedOperator);
+      if (difficulty == DifficultyLevel.hard) {
+        for (var i = 1; i < 8; i++) {
+          final candidate = _generateOne(config, parsedTopic, r, mixedOperator);
+          if (_selectionScore(candidate, grade) >
+              _selectionScore(best, grade)) {
+            best = candidate;
+          }
+        }
+      }
+      return best;
+    });
   }
 
   /// 判定某学期配置下指定知识点是否可生成（镜像 [generate] 各分支的学期守卫）。
@@ -179,9 +248,8 @@ class WordProblemSkeletonGenerator {
     Operator? mixedOperator,
   ) {
     // 单位池随机（骨架内单位同质：每题独立随机一次）。
-    final unitHint = kWordProblemUnitPool[random.nextInt(
-      kWordProblemUnitPool.length,
-    )];
+    final unitHint =
+        kWordProblemUnitPool[random.nextInt(kWordProblemUnitPool.length)];
 
     MathProblem problem;
     switch (topic) {
@@ -198,6 +266,190 @@ class WordProblemSkeletonGenerator {
     }
 
     return _toSkeleton(problem, unitHint);
+  }
+
+  static ProblemSkeleton _generateExplicitOne(
+    GradeConfig config,
+    WordProblemTopic topic,
+    int operationCount,
+    Random random,
+    Operator? mixedOperator,
+  ) {
+    if (operationCount == 1) {
+      return _generateOne(config, topic, random, null);
+    }
+
+    final requiredOperator = switch (topic) {
+      WordProblemTopic.addition => Operator.add,
+      WordProblemTopic.subtraction => Operator.subtract,
+      WordProblemTopic.multiplication => Operator.multiply,
+      WordProblemTopic.division => Operator.divide,
+      WordProblemTopic.mixed => mixedOperator!,
+    };
+    final MathProblem problem;
+    if (requiredOperator == Operator.add ||
+        requiredOperator == Operator.subtract) {
+      problem = _generateExactAddSubChain(
+        config,
+        requiredOperator,
+        operationCount,
+        random,
+      );
+    } else if (operationCount == 2) {
+      problem = _generateMixedChain(config, requiredOperator, random);
+    } else {
+      problem = _generateThreeStepChain(config, requiredOperator, random);
+    }
+    return _toSkeleton(
+      problem,
+      kWordProblemUnitPool[random.nextInt(kWordProblemUnitPool.length)],
+    );
+  }
+
+  static MathProblem _generateExactAddSubChain(
+    GradeConfig config,
+    Operator requiredOperator,
+    int operationCount,
+    Random random,
+  ) {
+    final changes = [
+      Operator.add,
+      Operator.subtract,
+    ].where(config.allowedOperators.contains).toList(growable: false);
+    final minimum = max(1, config.minOperand.round());
+    final maximum = config.maxOperand.round();
+    for (var attempt = 0; attempt < 256; attempt++) {
+      final operators = List.generate(
+        operationCount,
+        (_) => changes[random.nextInt(changes.length)],
+      );
+      operators[random.nextInt(operationCount)] = requiredOperator;
+      var value = minimum + random.nextInt(maximum - minimum + 1);
+      final operands = [value];
+      var valid = value <= config.maxResult;
+      for (final operator in operators) {
+        if (!valid) break;
+        final maxNext = min(
+          maximum,
+          operator == Operator.add ? config.maxResult - value : value,
+        );
+        if (maxNext < minimum) {
+          valid = false;
+          break;
+        }
+        final next = minimum + random.nextInt(maxNext - minimum + 1);
+        final trace = ExpressionEvaluator.evaluateWithSteps(
+          [NumberValue.fromInt(value), NumberValue.fromInt(next)],
+          [operator],
+        );
+        final step = trace?.steps.single;
+        if (step == null ||
+            !step.value.isInteger ||
+            step.value.numerator < 0 ||
+            step.value.asInteger > config.maxResult ||
+            (operator == Operator.add &&
+                !config.allowCarry &&
+                MathSkill.hasIntegerRegrouping(value, next, operator)) ||
+            (operator == Operator.subtract &&
+                !config.allowBorrow &&
+                MathSkill.hasIntegerRegrouping(value, next, operator))) {
+          valid = false;
+          break;
+        }
+        value = step.value.asInteger;
+        operands.add(next);
+      }
+      if (!valid) continue;
+      final problem = MathProblem(
+        operands: operands.map(NumberValue.fromInt).toList(),
+        operators: operators,
+        result: NumberValue.fromInt(value),
+        mode: ProblemMode.chain,
+        grade: config.grade,
+        semester: config.semester,
+      );
+      final trace = ExpressionEvaluator.evaluateWithSteps(
+        problem.operands,
+        problem.operators,
+      );
+      if (ConstraintChecker.check(problem, config) != null ||
+          ConstraintChecker.checkIntegerSteps(trace, config) != null ||
+          !_isNonNegativeIntegerProblem(problem)) {
+        continue;
+      }
+      return problem;
+    }
+    throw StateError('无法生成符合本学期范围的加减应用题骨架');
+  }
+
+  /// 构造无括号的 a ± b ×/÷ c ± d，并由 evaluator 按优先级求值。
+  static MathProblem _generateThreeStepChain(
+    GradeConfig config,
+    Operator target,
+    Random random,
+  ) {
+    if (!config.allowedOperators.contains(target)) {
+      throw ArgumentError('该学期不学习此知识点: ${target.symbol}');
+    }
+    final changes = [
+      Operator.add,
+      Operator.subtract,
+    ].where(config.allowedOperators.contains).toList(growable: false);
+    if (changes.isEmpty) throw ArgumentError('该学期不学习加减法');
+    final minimum = max(1, config.minOperand.round());
+    final maximum = config.maxOperand.round();
+
+    for (var attempt = 0; attempt < 256; attempt++) {
+      final part = _generateMulDiv(config, target, random);
+      final before = changes[random.nextInt(changes.length)];
+      final after = changes[random.nextInt(changes.length)];
+      final groupedValue = part.result.asInteger;
+      final initial = minimum + random.nextInt(maximum - minimum + 1);
+      final afterFirst = before == Operator.add
+          ? initial + groupedValue
+          : initial - groupedValue;
+      if (afterFirst < 0 || afterFirst > config.maxResult) continue;
+
+      final maximumLast = min(
+        maximum,
+        after == Operator.add ? config.maxResult - afterFirst : afterFirst,
+      );
+      if (maximumLast < minimum) continue;
+      final last = minimum + random.nextInt(maximumLast - minimum + 1);
+      final answer = after == Operator.add
+          ? afterFirst + last
+          : afterFirst - last;
+      final problem = MathProblem(
+        operands: [
+          NumberValue.fromInt(initial),
+          ...part.operands,
+          NumberValue.fromInt(last),
+        ],
+        operators: [before, target, after],
+        result: NumberValue.fromInt(answer),
+        mode: ProblemMode.chain,
+        grade: config.grade,
+        semester: config.semester,
+      );
+      final trace = ExpressionEvaluator.evaluateWithSteps(
+        problem.operands,
+        problem.operators,
+      );
+      if (ConstraintChecker.check(problem, config) != null ||
+          ConstraintChecker.checkIntegerSteps(trace, config) != null ||
+          !_isNonNegativeIntegerProblem(problem) ||
+          trace == null ||
+          trace.steps.any(
+            (step) =>
+                !step.value.isInteger ||
+                step.value.numerator < 0 ||
+                step.value.asInteger > config.maxResult,
+          )) {
+        continue;
+      }
+      return problem;
+    }
+    throw StateError('无法生成符合本学期范围的三步应用题骨架');
   }
 
   /// 加减法锁定单一运算符：反复生成直到产出目标运算符的 findResult 题。
@@ -248,8 +500,9 @@ class WordProblemSkeletonGenerator {
       if (problem.operators.length != 1) continue;
       if (problem.operators.first != target) continue;
       if (target == Operator.multiply &&
-          problem.operands
-              .any((value) => value.asInteger > config.maxMultiplier)) {
+          problem.operands.any(
+            (value) => value.asInteger > config.maxMultiplier,
+          )) {
         continue;
       }
       if (target == Operator.divide &&
@@ -277,9 +530,10 @@ class WordProblemSkeletonGenerator {
         !config.allowedOperators.contains(target)) {
       throw ArgumentError('该学期不学习混合运算');
     }
-    final changes = [Operator.add, Operator.subtract]
-        .where(config.allowedOperators.contains)
-        .toList();
+    final changes = [
+      Operator.add,
+      Operator.subtract,
+    ].where(config.allowedOperators.contains).toList();
     for (var attempt = 0; attempt < 200; attempt++) {
       final part = _generateMulDiv(config, target, random);
       final change = changes[random.nextInt(changes.length)];
@@ -323,10 +577,7 @@ class WordProblemSkeletonGenerator {
   }
 
   /// MathProblem → ProblemSkeleton（复算校验 + 组装）。
-  static ProblemSkeleton _toSkeleton(
-    MathProblem problem,
-    String unitHint,
-  ) {
+  static ProblemSkeleton _toSkeleton(MathProblem problem, String unitHint) {
     final operands = problem.operands.map((o) => o.asInteger).toList();
     final answer = problem.result.asInteger;
 

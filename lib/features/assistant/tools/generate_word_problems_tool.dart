@@ -28,42 +28,39 @@ class GenerateWordProblemsTool extends AssistantTool {
   String get name => 'generate_word_problems';
 
   @override
-  String get description => '为孩子生成一组小学应用题并打开家长预览页确认后入库。'
+  String get description =>
+      '为孩子生成一组小学应用题并打开家长预览页确认后入库。'
       '题目的数字与答案在本地生成并校验，模型只负责题面文字。'
       '适用于孩子想练习某个知识点的应用题时。';
 
   @override
   Map<String, Object?> get parametersSchema => <String, Object?>{
-        'type': 'object',
-        'properties': <String, Object?>{
-          'grade': <String, Object?>{
-            'type': 'integer',
-            'description': '年级（1-6）',
-          },
-          'semester': <String, Object?>{
-            'type': 'string',
-            'description': '学期：上 或 下',
-            'enum': <String>['上', '下'],
-          },
-          'topic': <String, Object?>{
-            'type': 'string',
-            'description':
-                '知识点：addition/subtraction/multiplication/division/mixed',
-            'enum': <String>[
-              'addition',
-              'subtraction',
-              'multiplication',
-              'division',
-              'mixed',
-            ],
-          },
-          'count': <String, Object?>{
-            'type': 'integer',
-            'description': '题目数量（1-10）',
-          },
-        },
-        'required': <String>['grade', 'semester', 'topic', 'count'],
-      };
+    'type': 'object',
+    'properties': <String, Object?>{
+      'grade': <String, Object?>{'type': 'integer', 'description': '年级（1-6）'},
+      'semester': <String, Object?>{
+        'type': 'string',
+        'description': '学期：上 或 下',
+        'enum': <String>['上', '下'],
+      },
+      'topic': <String, Object?>{
+        'type': 'string',
+        'description': '知识点：addition/subtraction/multiplication/division/mixed',
+        'enum': <String>[
+          'addition',
+          'subtraction',
+          'multiplication',
+          'division',
+          'mixed',
+        ],
+      },
+      'count': <String, Object?>{
+        'type': 'integer',
+        'description': '题目数量（1-10）',
+      },
+    },
+    'required': <String>['grade', 'semester', 'topic', 'count'],
+  };
 
   @override
   Future<ToolResult> execute(Ref ref, Map<String, dynamic> args) async {
@@ -98,10 +95,12 @@ class GenerateWordProblemsTool extends AssistantTool {
 
     // 出题走「AI 出题」场景配置，非助手配置。
     final settings = ref.read(settingsRepositoryProvider);
+    final operationCounts = settings.mathOperationCounts;
     final promptOverride = settings.wordProblemGenerationPromptOverride;
     final difficulty = DifficultyLevel.values.byName(settings.mathDifficulty);
-    final config =
-        await settings.readLlmConfigForScenario(LlmScenario.wordProblem);
+    final config = await settings.readLlmConfigForScenario(
+      LlmScenario.wordProblem,
+    );
     if (config == null) {
       return const ToolResult.error('还没有配置 AI 出题服务，无法生成题目。');
     }
@@ -115,17 +114,19 @@ class GenerateWordProblemsTool extends AssistantTool {
           ref.read(llmSelectionVersionProvider.notifier).state++,
     );
     try {
-      final generated =
-          await ref.read(wordProblemGenerationServiceProvider)(client).generate(
-                config: config,
-                grade: grade,
-                semester: semester,
-                topics: [topic],
-                count: count,
-                difficulty: difficulty,
-                isActive: isActive,
-                promptOverride: promptOverride,
-              );
+      final generated = await ref
+          .read(wordProblemGenerationServiceProvider)(client)
+          .generate(
+            config: config,
+            grade: grade,
+            semester: semester,
+            topics: [topic],
+            count: count,
+            difficulty: difficulty,
+            isActive: isActive,
+            promptOverride: promptOverride,
+            operationCounts: operationCounts,
+          );
       final items = [
         for (var i = 0; i < generated.length; i++)
           WordProblemPreviewItem.fromGenerated(generated[i], index: i + 1),
@@ -133,20 +134,25 @@ class GenerateWordProblemsTool extends AssistantTool {
 
       if (!isActive()) return const ToolResult.error('操作已取消');
       // 走家长确认预览页（context-free 导航），确认后才入库——绝不静默存。
-      ref.read(appRouterProvider).push(
+      ref
+          .read(appRouterProvider)
+          .push(
             AppRoutes.wordProblemPreview,
             extra: WordProblemPreviewData(
               grade: grade,
               semester: semester,
               topics: [topic],
               items: items,
+              generationNotice: generated.first.generationNotice,
             ),
           );
 
       final accepted = items.where((it) => it.accepted).length;
+      final generationNotice = generated.first.generationNotice;
       return ToolResult(
         '已生成 ${items.length} 道${topic.label}题（其中 $accepted 道通过校验），'
-        '并打开了家长预览页，确认后才会入库。',
+        '并打开了家长预览页，确认后才会入库。'
+        '${generationNotice == null ? '' : '\n$generationNotice'}',
       );
     } on LlmGenerationCancelled {
       return const ToolResult.error('操作已取消');

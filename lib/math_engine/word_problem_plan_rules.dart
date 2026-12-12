@@ -16,25 +16,42 @@ class WordProblemPlanRules {
     if (operators.length == 1) {
       return switch (operators.single) {
         Operator.add => [
-            WordProblemRelation.merge,
-            WordProblemRelation.increase,
-            WordProblemRelation.more,
-            WordProblemRelation.restoreInitial,
-            WordProblemRelation.inverseLess,
-          ],
+          WordProblemRelation.merge,
+          WordProblemRelation.increase,
+          WordProblemRelation.more,
+          WordProblemRelation.restoreInitial,
+          WordProblemRelation.inverseLess,
+        ],
         Operator.subtract => [
-            WordProblemRelation.decrease,
-            WordProblemRelation.less,
-            WordProblemRelation.difference,
-            WordProblemRelation.findAdded,
-            WordProblemRelation.inverseMore,
-          ],
+          WordProblemRelation.decrease,
+          WordProblemRelation.less,
+          WordProblemRelation.difference,
+          WordProblemRelation.findAdded,
+          WordProblemRelation.inverseMore,
+        ],
         Operator.multiply => [WordProblemRelation.equalGroups],
         Operator.divide => [
-            WordProblemRelation.equalShare,
-            WordProblemRelation.groupCount,
-          ],
+          WordProblemRelation.equalShare,
+          WordProblemRelation.groupCount,
+        ],
       };
+    }
+    if (operators.length == 3) {
+      if (operators.every(
+        (operator) => operator == Operator.add || operator == Operator.subtract,
+      )) {
+        return [WordProblemRelation.sequentialThree];
+      }
+      if ([Operator.add, Operator.subtract].contains(operators.first) &&
+          [Operator.multiply, Operator.divide].contains(operators[1]) &&
+          [Operator.add, Operator.subtract].contains(operators.last)) {
+        return [
+          operators[1] == Operator.multiply
+              ? WordProblemRelation.groupedChangeThree
+              : WordProblemRelation.sharedChangeThree,
+        ];
+      }
+      return [];
     }
     if (operators.length != 2 ||
         ![Operator.add, Operator.subtract].contains(operators.first)) {
@@ -50,19 +67,17 @@ class WordProblemPlanRules {
   }
 
   static bool isInverse(WordProblemRelation relation) => switch (relation) {
-        WordProblemRelation.restoreInitial ||
-        WordProblemRelation.findAdded ||
-        WordProblemRelation.inverseMore ||
-        WordProblemRelation.inverseLess =>
-          true,
-        _ => false,
-      };
+    WordProblemRelation.restoreInitial ||
+    WordProblemRelation.findAdded ||
+    WordProblemRelation.inverseMore ||
+    WordProblemRelation.inverseLess => true,
+    _ => false,
+  };
 
   static String answerUnit(
     WordProblemRelation relation,
     WordProblemScene scene,
-  ) =>
-      relation == WordProblemRelation.groupCount ? scene.group : scene.unit;
+  ) => relation == WordProblemRelation.groupCount ? scene.group : scene.unit;
 
   /// 生成、确认和恢复共用学期合同，避免正确题意挂到错误知识点。
   static WordProblemValidationResult validateContext(
@@ -91,12 +106,33 @@ class WordProblemPlanRules {
       if (grade == 2 && skeleton.operators.length == 2 && plan.version < 2) {
         fail('二年级两步题需要新版题意快照');
       }
-      final expectedOperator = switch (parsed) {
-        WordProblemTopic.addition => Operator.add,
-        WordProblemTopic.subtraction => Operator.subtract,
-        WordProblemTopic.multiplication => Operator.multiply,
-        WordProblemTopic.division => Operator.divide,
-        WordProblemTopic.mixed => null,
+      final hasAddSub = skeleton.operators.any(
+        (operator) => operator == Operator.add || operator == Operator.subtract,
+      );
+      final hasMulDiv = skeleton.operators.any(
+        (operator) =>
+            operator == Operator.multiply || operator == Operator.divide,
+      );
+      // 兼容历史二年级版本 2：当时 mixed 题可由两步加减组成。
+      final legacyGradeTwoAddSubMixed =
+          grade == 2 &&
+          plan.version == 2 &&
+          skeleton.operators.length == 2 &&
+          hasAddSub &&
+          !hasMulDiv;
+      final containsTopicOperator = switch (parsed) {
+        WordProblemTopic.addition => skeleton.operators.contains(Operator.add),
+        WordProblemTopic.subtraction => skeleton.operators.contains(
+          Operator.subtract,
+        ),
+        WordProblemTopic.multiplication => skeleton.operators.contains(
+          Operator.multiply,
+        ),
+        WordProblemTopic.division => skeleton.operators.contains(
+          Operator.divide,
+        ),
+        WordProblemTopic.mixed =>
+          hasAddSub && (hasMulDiv || legacyGradeTwoAddSubMixed),
       };
       // 存储校验依据实际课程结构，不依赖家长之后可能修改的难度设置。
       if (!WordProblemSkeletonGenerator.isTopicAvailable(
@@ -104,12 +140,12 @@ class WordProblemPlanRules {
             parsed,
             difficulty: DifficultyLevel.hard,
           ) ||
-          skeleton.operators
-              .any((op) => !config.allowedOperators.contains(op)) ||
-          (expectedOperator == null
-              ? skeleton.operators.length != 2
-              : skeleton.operators.length != 1 ||
-                  skeleton.operators.single != expectedOperator)) {
+          skeleton.operators.any(
+            (op) => !config.allowedOperators.contains(op),
+          ) ||
+          skeleton.operators.isEmpty ||
+          skeleton.operators.length > 3 ||
+          !containsTopicOperator) {
         fail('数量关系与本学期知识点不一致');
       }
       final violation = ConstraintChecker.check(
@@ -127,58 +163,43 @@ class WordProblemPlanRules {
         config,
       );
       if (violation != null) fail(violation);
-      if (grade == 2) {
-        final quantitiesById = {
-          for (final q in quantities(plan)) q.id: q.value,
-        };
-        for (final step in steps(plan)) {
-          final a = quantitiesById[step.inputs[0]]!;
-          final b = quantitiesById[step.inputs[1]]!;
-          if (step.value > config.maxResult) fail('中间数量超出本学期范围');
-          if (step.operator == Operator.multiply &&
-              (a > config.maxMultiplier ||
-                  b > config.maxMultiplier ||
-                  b > (grade == 2 || semester == '上' ? 9 : 99))) {
-            fail('乘法因数超出本学期范围');
-          }
-          if (step.operator == Operator.divide &&
-              (a > config.maxDividend ||
-                  b > (grade == 2 || semester == '上' ? 9 : 99) ||
-                  grade == 2 && step.value > 9)) {
-            fail('除法数量超出本学期范围');
-          }
-          if (step.operator == Operator.add &&
-                  !config.allowCarry &&
-                  _requiresRegrouping(a, b, subtract: false) ||
-              step.operator == Operator.subtract &&
-                  !config.allowBorrow &&
-                  _requiresRegrouping(a, b, subtract: true)) {
-            fail('本学期尚未学习进退位');
-          }
-        }
-      }
-      if (skeleton.operators.length == 1) {
-        final a = skeleton.operands[0], b = skeleton.operands[1];
-        if (expectedOperator == Operator.multiply &&
-            (a > config.maxMultiplier ||
-                b > config.maxMultiplier ||
-                b > (grade == 2 || semester == '上' ? 9 : 99))) {
+      final trace = ExpressionEvaluator.evaluateWithSteps(
+        skeleton.operands.map(NumberValue.fromInt).toList(),
+        skeleton.operators,
+      );
+      final stepViolation = ConstraintChecker.checkIntegerSteps(
+        trace,
+        config,
+        tableDivisionOnly: grade == 2,
+      );
+      if (stepViolation != null) fail(stepViolation);
+      final quantityValues = {
+        for (final quantity in quantities(plan)) quantity.id: quantity.value,
+      };
+      for (final step in steps(plan)) {
+        final left = quantityValues[step.inputs[0]]!;
+        final right = quantityValues[step.inputs[1]]!;
+        final factorLimit = grade == 2 || semester == '上' ? 9 : 99;
+        if (step.operator == Operator.multiply &&
+            (left > config.maxMultiplier ||
+                right > config.maxMultiplier ||
+                right > factorLimit)) {
           fail('乘法因数超出本学期范围');
         }
-        if (expectedOperator == Operator.divide &&
-            (a > config.maxDividend ||
-                b > (grade == 2 || semester == '上' ? 9 : 99) ||
-                grade == 2 && skeleton.answer > 9)) {
+        if (step.operator == Operator.divide &&
+            (left > config.maxDividend ||
+                right > factorLimit ||
+                grade == 2 && step.value > 9)) {
           fail('除法数量超出本学期范围');
         }
-        if (expectedOperator == Operator.add &&
-                !config.allowCarry &&
-                _requiresRegrouping(a, b, subtract: false) ||
-            expectedOperator == Operator.subtract &&
-                !config.allowBorrow &&
-                _requiresRegrouping(a, b, subtract: true)) {
-          fail('本学期尚未学习进退位');
-        }
+      }
+      if (trace != null &&
+          trace.steps.any(
+            (step) =>
+                step.operator == Operator.divide &&
+                (step.right.asInteger <= 1 || step.value.asInteger <= 1),
+          )) {
+        fail('除数和商必须大于 1');
       }
     }
     return WordProblemValidationResult(
@@ -189,22 +210,15 @@ class WordProblemPlanRules {
     );
   }
 
-  static bool _requiresRegrouping(int a, int b, {required bool subtract}) {
-    while (a > 0 || b > 0) {
-      if (subtract ? a % 10 < b % 10 : a % 10 + b % 10 >= 10) return true;
-      a ~/= 10;
-      b ~/= 10;
-    }
-    return false;
-  }
-
   static WordProblemValidationResult validate(WordProblemPlan plan) {
     final issues = <WordProblemIssue>[];
     void fail(String code, String message, String field) =>
         issues.add(WordProblemIssue(code, message, field: field));
     final skeleton = plan.skeleton;
     if (plan.version < 1 ||
-        plan.version > 2 ||
+        plan.version > 3 ||
+        (skeleton.operators.length == 3 && plan.version < 3) ||
+        (plan.version == 3 && skeleton.operators.length != 3) ||
         isInverse(plan.relation) && plan.version < 2) {
       fail('version', '题目计划版本无效', 'planVersion');
     }
@@ -238,9 +252,16 @@ class WordProblemPlanRules {
         !trace.value.isInteger ||
         trace.value.asInteger != skeleton.answer) {
       fail('answer', '答案与本地计算不一致', 'answer');
-    } else if (trace.steps
-        .any((step) => !step.value.isInteger || step.value.numerator < 0)) {
+    } else if (trace.steps.any(
+      (step) => !step.value.isInteger || step.value.numerator < 0,
+    )) {
       fail('event', '分配须整除，增减过程中数量不能为负', 'steps');
+    } else if (trace.steps.any(
+      (step) =>
+          step.operator == Operator.divide &&
+          (step.right.asInteger <= 1 || step.value.asInteger <= 1),
+    )) {
+      fail('division', '除数和商必须大于 1', 'operators');
     }
     if (skeleton.operands.length == 2 &&
         skeleton.operators.length == 1 &&
@@ -254,7 +275,12 @@ class WordProblemPlanRules {
     }
     if (plan.relation == WordProblemRelation.groupedChange &&
         skeleton.operands.length == 3 &&
-        skeleton.operands.last <= 0) {
+        skeleton.operands[2] <= 0) {
+      fail('groups', '份数必须大于零', 'operands');
+    }
+    if ((plan.relation == WordProblemRelation.groupedChangeThree ||
+            plan.relation == WordProblemRelation.sharedChangeThree) &&
+        skeleton.operands[2] <= 0) {
       fail('groups', '份数必须大于零', 'operands');
     }
     return WordProblemValidationResult(
@@ -273,10 +299,8 @@ class WordProblemPlanRules {
       WordProblemRelation.merge => ['firstBatch', 'secondBatch'],
       WordProblemRelation.increase => ['initial', 'added'],
       WordProblemRelation.decrease => ['initial', 'removed'],
-      WordProblemRelation.more || WordProblemRelation.less => [
-          'reference',
-          'difference',
-        ],
+      WordProblemRelation.more ||
+      WordProblemRelation.less => ['reference', 'difference'],
       WordProblemRelation.difference => ['larger', 'smaller'],
       WordProblemRelation.restoreInitial => ['remaining', 'removed'],
       WordProblemRelation.findAdded => ['final', 'initial'],
@@ -286,24 +310,43 @@ class WordProblemPlanRules {
       WordProblemRelation.equalShare => ['total', 'groupCount'],
       WordProblemRelation.groupCount => ['total', 'perGroup'],
       WordProblemRelation.sequential => [
-          'initial',
-          'firstChange',
-          'secondChange',
-        ],
+        'initial',
+        'firstChange',
+        'secondChange',
+      ],
+      WordProblemRelation.sequentialThree => [
+        'initial',
+        'firstChange',
+        'secondChange',
+        'thirdChange',
+      ],
       WordProblemRelation.groupedChange => [
-          'initial',
-          'perGroup',
-          'groupCount',
-        ],
+        'initial',
+        'perGroup',
+        'groupCount',
+      ],
+      WordProblemRelation.groupedChangeThree => [
+        'initial',
+        'perGroup',
+        'groupCount',
+        'finalChange',
+      ],
       WordProblemRelation.sharedChange => [
-          'initial',
-          'sharedTotal',
-          'groupCount',
-        ],
+        'initial',
+        'sharedTotal',
+        'groupCount',
+      ],
+      WordProblemRelation.sharedChangeThree => [
+        'initial',
+        'sharedTotal',
+        'groupCount',
+        'finalChange',
+      ],
     };
     final groupUnit = switch (relation) {
       WordProblemRelation.equalShare => '组',
-      WordProblemRelation.sharedChange => '份',
+      WordProblemRelation.sharedChange ||
+      WordProblemRelation.sharedChangeThree => '份',
       _ => scene.group,
     };
     final quantities = <WordProblemQuantity>[];
@@ -324,17 +367,22 @@ class WordProblemPlanRules {
       quantities.add(
         WordProblemQuantity(
           id: step.output,
-          role:
-              step.output == plan.targetQuantityId ? 'target' : 'intermediate',
-          entity:
-              relation == WordProblemRelation.groupCount ? 'groups' : scene.id,
+          role: step.output == plan.targetQuantityId
+              ? 'target'
+              : 'intermediate',
+          entity: relation == WordProblemRelation.groupCount
+              ? 'groups'
+              : scene.id,
           unit: step.output == plan.targetQuantityId
               ? plan.skeleton.unitHint
               : scene.unit,
-          perUnit: (step.output == plan.targetQuantityId &&
+          perUnit:
+              (step.output == plan.targetQuantityId &&
                       relation == WordProblemRelation.equalShare ||
-                  step.output == 'intermediate' &&
-                      relation == WordProblemRelation.sharedChange)
+                  relation == WordProblemRelation.sharedChange &&
+                      step.output == 'intermediate' ||
+                  relation == WordProblemRelation.sharedChangeThree &&
+                      step.operator == Operator.divide)
               ? groupUnit
               : null,
           value: step.value,
@@ -347,43 +395,82 @@ class WordProblemPlanRules {
 
   static List<WordProblemPlanStep> steps(WordProblemPlan plan) {
     final skeleton = plan.skeleton;
-    if (skeleton.operators.length == 1) {
-      return [
-        WordProblemPlanStep(
-          inputs: ['q0', 'q1'],
-          output: 'target',
-          operator: skeleton.operators.single,
-          value: skeleton.answer,
-        ),
-      ];
-    }
-    final highPriority = plan.relation == WordProblemRelation.groupedChange ||
-        plan.relation == WordProblemRelation.sharedChange;
-    final firstInputs = highPriority ? ['q1', 'q2'] : ['q0', 'q1'];
-    final firstOp =
-        highPriority ? skeleton.operators.last : skeleton.operators.first;
+    final operators = skeleton.operators;
     final values = skeleton.operands;
-    final firstValue = ExpressionEvaluator.evaluate(
-      (highPriority ? values.sublist(1) : values.sublist(0, 2))
-          .map(NumberValue.fromInt)
-          .toList(),
-      [firstOp],
-    )!
-        .asInteger;
-    return [
-      WordProblemPlanStep(
-        inputs: firstInputs,
-        output: 'intermediate',
-        operator: firstOp,
-        value: firstValue,
-      ),
-      WordProblemPlanStep(
-        inputs: highPriority ? ['q0', 'intermediate'] : ['intermediate', 'q2'],
-        output: 'target',
-        operator:
-            highPriority ? skeleton.operators.first : skeleton.operators.last,
-        value: skeleton.answer,
-      ),
-    ];
+    final threeStep = operators.length == 3;
+    final highPriority =
+        plan.relation == WordProblemRelation.groupedChange ||
+        plan.relation == WordProblemRelation.sharedChange ||
+        plan.relation == WordProblemRelation.groupedChangeThree ||
+        plan.relation == WordProblemRelation.sharedChangeThree;
+    final steps = <WordProblemPlanStep>[];
+    String outputFor(int index) {
+      if (index == operators.length - 1) return 'target';
+      if (!threeStep) return 'intermediate';
+      return 'intermediate${index + 1}';
+    }
+
+    if (highPriority) {
+      final grouped = _apply(values[1], values[2], operators[1]);
+      final firstOutput = outputFor(0);
+      steps.add(
+        WordProblemPlanStep(
+          inputs: const ['q1', 'q2'],
+          output: firstOutput,
+          operator: operators[1],
+          value: grouped,
+        ),
+      );
+      final changed = _apply(values[0], grouped, operators[0]);
+      final secondOutput = threeStep ? outputFor(1) : 'target';
+      steps.add(
+        WordProblemPlanStep(
+          inputs: ['q0', firstOutput],
+          output: secondOutput,
+          operator: operators[0],
+          value: changed,
+        ),
+      );
+      if (threeStep) {
+        steps.add(
+          WordProblemPlanStep(
+            inputs: [secondOutput, 'q3'],
+            output: 'target',
+            operator: operators[2],
+            value: _apply(changed, values[3], operators[2]),
+          ),
+        );
+      }
+      return List.unmodifiable(steps);
+    }
+
+    var currentId = 'q0';
+    var currentValue = values.first;
+    for (var i = 0; i < operators.length; i++) {
+      final output = outputFor(i);
+      final nextValue = _apply(currentValue, values[i + 1], operators[i]);
+      steps.add(
+        WordProblemPlanStep(
+          inputs: [currentId, 'q${i + 1}'],
+          output: output,
+          operator: operators[i],
+          value: nextValue,
+        ),
+      );
+      currentId = output;
+      currentValue = nextValue;
+    }
+    return List.unmodifiable(steps);
+  }
+
+  static int _apply(int left, int right, Operator operator) {
+    final value = ExpressionEvaluator.evaluate(
+      [NumberValue.fromInt(left), NumberValue.fromInt(right)],
+      [operator],
+    );
+    if (value == null || !value.isInteger) {
+      throw StateError('应用题步骤不是整数运算');
+    }
+    return value.asInteger;
   }
 }

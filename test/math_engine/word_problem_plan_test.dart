@@ -15,8 +15,7 @@ WordProblemPlan plan(
   final answer = ExpressionEvaluator.evaluate(
     operands.map(NumberValue.fromInt).toList(),
     operators,
-  )!
-      .asInteger;
+  )!.asInteger;
   return WordProblemPlanGenerator.withScene(
     ProblemSkeleton(
       operands: operands,
@@ -39,28 +38,28 @@ void main() {
         [17, 18],
         Operator.add,
         '文具室用去18支铅笔后，还剩17支铅笔，原来有多少支铅笔？',
-        35
+        35,
       ),
       (
         WordProblemRelation.findAdded,
         [35, 17],
         Operator.subtract,
         '文具室原有17支铅笔，又添了一些后有35支铅笔，添了多少支铅笔？',
-        18
+        18,
       ),
       (
         WordProblemRelation.inverseMore,
         [35, 18],
         Operator.subtract,
         '小红有35支铅笔，比小明多18支，小明有多少支铅笔？',
-        17
+        17,
       ),
       (
         WordProblemRelation.inverseLess,
         [17, 18],
         Operator.add,
         '小红有17支铅笔，比小明少18支，小明有多少支铅笔？',
-        35
+        35,
       ),
     ];
     for (final c in cases) {
@@ -72,8 +71,10 @@ void main() {
         rendered.explanation,
         contains('${c.$2[0]} ${c.$3.symbol} ${c.$2[1]} = ${c.$5}'),
       );
-      final metadata =
-          WordProblemMetadata(plan: p, source: WordProblemSource.localTemplate);
+      final metadata = WordProblemMetadata(
+        plan: p,
+        source: WordProblemSource.localTemplate,
+      );
       expect(metadata.toJson()['planVersion'], 2);
       expect(
         WordProblemMetadata.decode(metadata.encode())!.encode(),
@@ -90,8 +91,188 @@ void main() {
     final rendered = WordProblemRenderer.render(metadata.plan);
     expect(rendered.text, '一共有36瓶水，平均分给4个小组，每组分到多少瓶水？');
     expect(rendered.explanation, '求每组数量，用总量除以组数。36 ÷ 4 = 9。\n答：9瓶。');
-    final future = metadata.toJson()..['planVersion'] = 3;
+    final future = metadata.toJson()..['planVersion'] = 4;
     expect(WordProblemMetadata.decode(jsonEncode(future)), isNull);
+  });
+
+  test('显式 1、2、3 步覆盖所有可用知识点并保存新版本三步关系', () {
+    for (final config in GradePresets.all) {
+      final topics = WordProblemSkeletonGenerator.availableTopics(
+        grade: config.grade,
+        semester: config.semester,
+        difficulty: DifficultyLevel.hard,
+      );
+      for (final topic in topics) {
+        final counts = topic == WordProblemTopic.mixed ? [2, 3] : [1, 2, 3];
+        for (final operationCount in counts) {
+          final generated = WordProblemPlanGenerator.generate(
+            grade: config.grade,
+            semester: config.semester,
+            topic: topic.name,
+            count: 1,
+            difficulty: DifficultyLevel.hard,
+            random: Random(config.grade * 100 + operationCount),
+            operationCounts: OperationCounts([operationCount]),
+          ).single;
+          expect(
+            generated.skeleton.operators,
+            hasLength(operationCount),
+            reason: '${config.label}/${topic.name}/$operationCount',
+          );
+          final operators = generated.skeleton.operators;
+          if (topic == WordProblemTopic.mixed) {
+            expect(
+              operators.any(
+                (operator) =>
+                    operator == Operator.add || operator == Operator.subtract,
+              ),
+              isTrue,
+            );
+            expect(
+              operators.any(
+                (operator) =>
+                    operator == Operator.multiply ||
+                    operator == Operator.divide,
+              ),
+              isTrue,
+            );
+          } else {
+            final target = switch (topic) {
+              WordProblemTopic.addition => Operator.add,
+              WordProblemTopic.subtraction => Operator.subtract,
+              WordProblemTopic.multiplication => Operator.multiply,
+              WordProblemTopic.division => Operator.divide,
+              WordProblemTopic.mixed => throw StateError('unreachable'),
+            };
+            expect(operators, contains(target));
+          }
+          expect(
+            WordProblemPlanRules.validateContext(
+              generated,
+              grade: config.grade,
+              semester: config.semester,
+              topic: topic.name,
+            ).canSave,
+            isTrue,
+            reason: '${config.label}/${topic.name}/$operationCount',
+          );
+          final rendered = WordProblemRenderer.render(generated);
+          final dependencies = WordProblemPlanRules.steps(generated);
+          expect(dependencies, hasLength(operationCount));
+          final quantities = {
+            for (final quantity in WordProblemPlanRules.quantities(generated))
+              if (quantity.known) quantity.id: quantity.value,
+          };
+          for (final step in dependencies) {
+            final left = quantities[step.inputs[0]]!;
+            final right = quantities[step.inputs[1]]!;
+            if (step.operator == Operator.divide) {
+              expect(right, greaterThan(0));
+              expect(left % right, 0);
+            }
+            final computed = switch (step.operator) {
+              Operator.add => left + right,
+              Operator.subtract => left - right,
+              Operator.multiply => left * right,
+              Operator.divide => left ~/ right,
+            };
+            expect(computed, step.value);
+            expect(computed, greaterThanOrEqualTo(0));
+            quantities[step.output] = computed;
+          }
+          expect(
+            quantities[generated.targetQuantityId],
+            generated.skeleton.answer,
+          );
+          expect(rendered.text.length, lessThanOrEqualTo(120));
+          expect(rendered.explanation.length, lessThanOrEqualTo(300));
+          if (operationCount == 3) {
+            final metadata = WordProblemMetadata(
+              plan: generated,
+              source: WordProblemSource.localTemplate,
+            );
+            expect(metadata.toJson()['planVersion'], 3);
+            expect(metadata.toJson()['templateVersion'], 2);
+            expect(WordProblemMetadata.decode(metadata.encode()), isNotNull);
+          }
+        }
+      }
+    }
+  });
+
+  test('步数批次均匀分配，混合题剔除一步并拒绝仅一步配置', () {
+    final addition = WordProblemPlanGenerator.generate(
+      grade: 3,
+      semester: '上',
+      topic: 'addition',
+      count: 5,
+      operationCounts: OperationCounts([1, 2, 3]),
+      random: Random(14),
+    );
+    expect(addition.map((plan) => plan.skeleton.operators.length), [
+      1,
+      2,
+      3,
+      1,
+      2,
+    ]);
+
+    final mixed = WordProblemPlanGenerator.generate(
+      grade: 3,
+      semester: '上',
+      topic: 'mixed',
+      count: 5,
+      operationCounts: OperationCounts([1, 2]),
+      random: Random(15),
+    );
+    expect(
+      mixed.map((plan) => plan.skeleton.operators.length),
+      everyElement(2),
+    );
+    expect(
+      () => WordProblemPlanGenerator.generate(
+        grade: 3,
+        semester: '上',
+        topic: 'mixed',
+        count: 1,
+        operationCounts: OperationCounts([1]),
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test('未配置步数时自动均匀生成知识点支持的多种步数', () {
+    final addition = WordProblemPlanGenerator.generate(
+      grade: 3,
+      semester: '上',
+      topic: 'addition',
+      count: 20,
+      random: Random(20),
+    );
+    final additionCounts = <int, int>{};
+    for (final plan in addition) {
+      additionCounts.update(
+        plan.skeleton.operators.length,
+        (count) => count + 1,
+        ifAbsent: () => 1,
+      );
+    }
+    expect(additionCounts.keys, {1, 2, 3});
+    expect(additionCounts.values, [7, 7, 6]);
+
+    final mixed = WordProblemPlanGenerator.generate(
+      grade: 3,
+      semester: '上',
+      topic: 'mixed',
+      count: 20,
+      random: Random(21),
+    );
+    final mixedCounts = mixed
+        .map((plan) => plan.skeleton.operators.length)
+        .toList();
+    expect(mixedCounts.where((count) => count == 2), hasLength(10));
+    expect(mixedCounts.where((count) => count == 3), hasLength(10));
+    expect(mixedCounts, everyElement(anyOf(2, 3)));
   });
 
   test('全部学期三档均能生成，困难加减使用逆向关系，二年级困难开放两步', () {
@@ -109,6 +290,11 @@ void main() {
             topic: topic.name,
             count: 5,
             random: Random(42),
+            operationCounts:
+                topic == WordProblemTopic.addition ||
+                    topic == WordProblemTopic.subtraction
+                ? OperationCounts([1])
+                : null,
           );
           expect(plans, hasLength(5));
           if (topic == WordProblemTopic.addition ||
@@ -120,8 +306,8 @@ void main() {
               level == DifficultyLevel.hard
                   ? 5
                   : level == DifficultyLevel.easy
-                      ? 0
-                      : 2,
+                  ? 0
+                  : 2,
             );
           }
           for (final p in plans) {
@@ -131,18 +317,35 @@ void main() {
               difficulty: level,
             );
             if (topic == WordProblemTopic.multiplication) {
-              expect(
-                p.skeleton.operands,
-                everyElement(lessThanOrEqualTo(adjusted.maxMultiplier)),
-              );
+              for (
+                var index = 0;
+                index < p.skeleton.operators.length;
+                index++
+              ) {
+                if (p.skeleton.operators[index] != Operator.multiply) continue;
+                expect(
+                  p.skeleton.operands[index],
+                  lessThanOrEqualTo(adjusted.maxMultiplier),
+                );
+                expect(
+                  p.skeleton.operands[index + 1],
+                  lessThanOrEqualTo(adjusted.maxMultiplier),
+                );
+              }
             }
             if (topic == WordProblemTopic.division) {
-              expect(
-                p.skeleton.operands.first,
-                lessThanOrEqualTo(adjusted.maxDividend),
-              );
-              expect(p.skeleton.operands[1], greaterThan(1));
-              expect(p.skeleton.answer, greaterThan(1));
+              for (
+                var index = 0;
+                index < p.skeleton.operators.length;
+                index++
+              ) {
+                if (p.skeleton.operators[index] != Operator.divide) continue;
+                final dividend = p.skeleton.operands[index];
+                final divisor = p.skeleton.operands[index + 1];
+                expect(dividend, lessThanOrEqualTo(adjusted.maxDividend));
+                expect(divisor, greaterThan(1));
+                expect(dividend ~/ divisor, greaterThan(1));
+              }
             }
 
             expect(
@@ -178,15 +381,8 @@ void main() {
       );
     }
     final valid = plan(
-      [
-        50,
-        7,
-        4,
-      ],
-      [
-        Operator.subtract,
-        Operator.multiply,
-      ],
+      [50, 7, 4],
+      [Operator.subtract, Operator.multiply],
       WordProblemRelation.groupedChange,
       version: 2,
     );
@@ -202,41 +398,20 @@ void main() {
     );
     for (final invalid in [
       plan(
-        [
-          100,
-          10,
-          5,
-        ],
-        [
-          Operator.subtract,
-          Operator.multiply,
-        ],
+        [100, 10, 5],
+        [Operator.subtract, Operator.multiply],
         WordProblemRelation.groupedChange,
         version: 2,
       ),
       plan(
-        [
-          60,
-          99,
-          9,
-        ],
-        [
-          Operator.subtract,
-          Operator.divide,
-        ],
+        [60, 99, 9],
+        [Operator.subtract, Operator.divide],
         WordProblemRelation.sharedChange,
         version: 2,
       ),
       plan(
-        [
-          9900,
-          200,
-          200,
-        ],
-        [
-          Operator.add,
-          Operator.subtract,
-        ],
+        [9900, 200, 200],
+        [Operator.add, Operator.subtract],
         WordProblemRelation.sequential,
         version: 2,
       ),
@@ -264,6 +439,7 @@ void main() {
             count: count,
             difficulty: DifficultyLevel.hard,
             random: Random(seed),
+            operationCounts: OperationCounts([2]),
           );
           expect(plans, hasLength(count));
           expect(
@@ -346,24 +522,29 @@ void main() {
       count: 3,
       difficulty: DifficultyLevel.hard,
       random: Random(42),
-      skeletonFactory: ({
-        required grade,
-        required semester,
-        required topic,
-        required count,
-        DifficultyLevel difficulty = DifficultyLevel.medium,
-      }) {
-        calls++;
-        return calls == 1
-            ? [multiplication, division, multiplication]
-            : [replacements[calls - 2]];
-      },
+      skeletonFactory:
+          ({
+            required grade,
+            required semester,
+            required topic,
+            required count,
+            DifficultyLevel difficulty = DifficultyLevel.medium,
+            int? operationCount,
+            Operator? requiredMixedOperator,
+          }) {
+            calls++;
+            return calls == 1
+                ? [multiplication, division, multiplication]
+                : [replacements[calls - 2]];
+          },
+      operationCounts: OperationCounts([2]),
     );
     expect(calls, 3);
-    expect(
-      plans.map((p) => p.skeleton.operators.last),
-      [Operator.multiply, Operator.divide, Operator.multiply],
-    );
+    expect(plans.map((p) => p.skeleton.operators.last), [
+      Operator.multiply,
+      Operator.divide,
+      Operator.multiply,
+    ]);
     expect(plans.last.skeleton.operands, [30, 7, 4]);
   });
 
@@ -394,8 +575,11 @@ void main() {
   });
 
   test('课程上下文拒绝知识点错配、未学运算、超范围和未学进位', () {
-    final division =
-        plan([36, 4], [Operator.divide], WordProblemRelation.equalShare);
+    final division = plan(
+      [36, 4],
+      [Operator.divide],
+      WordProblemRelation.equalShare,
+    );
     expect(
       WordProblemPlanRules.validateContext(
         division,
@@ -433,8 +617,11 @@ void main() {
       ).canSave,
       isFalse,
     );
-    final oversized =
-        plan([1000, 2], [Operator.multiply], WordProblemRelation.equalGroups);
+    final oversized = plan(
+      [1000, 2],
+      [Operator.multiply],
+      WordProblemRelation.equalGroups,
+    );
     expect(
       WordProblemPlanRules.validateContext(
         oversized,
@@ -542,12 +729,16 @@ void main() {
   });
 
   test('相同值不混淆量角色，答案0和1能生成', () {
-    final zero =
-        plan([5, 5], [Operator.subtract], WordProblemRelation.decrease);
-    expect(
-      WordProblemPlanRules.quantities(zero).map((q) => q.id),
-      ['q0', 'q1', 'target'],
+    final zero = plan(
+      [5, 5],
+      [Operator.subtract],
+      WordProblemRelation.decrease,
     );
+    expect(WordProblemPlanRules.quantities(zero).map((q) => q.id), [
+      'q0',
+      'q1',
+      'target',
+    ]);
     expect(WordProblemPlanRules.validate(zero).canSave, isTrue);
     expect(WordProblemRenderer.render(zero).explanation, contains('答：0支'));
     final one = plan([9, 8], [Operator.subtract], WordProblemRelation.decrease);
@@ -556,8 +747,10 @@ void main() {
 
   test('快照重建并核对角色与步骤，拒绝篡改并保留未来版本', () {
     final p = plan([12, 4], [Operator.add], WordProblemRelation.increase);
-    final metadata =
-        WordProblemMetadata(plan: p, source: WordProblemSource.aiScene);
+    final metadata = WordProblemMetadata(
+      plan: p,
+      source: WordProblemSource.aiScene,
+    );
     expect(
       WordProblemMetadata.decode(metadata.encode())!.encode(),
       metadata.encode(),
@@ -643,24 +836,28 @@ void main() {
         semester: '上',
         topic: 'mixed',
         count: 1,
-        skeletonFactory: ({
-          required grade,
-          required semester,
-          required topic,
-          required count,
-          DifficultyLevel difficulty = DifficultyLevel.medium,
-        }) {
-          calls++;
-          return [
-            const ProblemSkeleton(
-              operands: [1, 2, 3, 4],
-              operators: [Operator.add, Operator.add, Operator.add],
-              answer: 10,
-              unitHint: '个',
-              difficulty: 2,
-            ),
-          ];
-        },
+        operationCounts: OperationCounts([3]),
+        skeletonFactory:
+            ({
+              required grade,
+              required semester,
+              required topic,
+              required count,
+              DifficultyLevel difficulty = DifficultyLevel.medium,
+              int? operationCount,
+              Operator? requiredMixedOperator,
+            }) {
+              calls++;
+              return [
+                const ProblemSkeleton(
+                  operands: [1, 2, 3, 4],
+                  operators: [Operator.add, Operator.add, Operator.add],
+                  answer: 10,
+                  unitHint: '个',
+                  difficulty: 2,
+                ),
+              ];
+            },
       ),
       throwsStateError,
     );

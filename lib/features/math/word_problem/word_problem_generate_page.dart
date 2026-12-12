@@ -72,6 +72,7 @@ class _WordProblemGeneratePageState
     final count = _count;
     final difficulty = _difficulty;
     final settings = ref.read(settingsRepositoryProvider);
+    final operationCounts = settings.mathOperationCounts;
     final promptOverride = settings.wordProblemGenerationPromptOverride;
     final createService = ref.read(wordProblemGenerationServiceProvider);
     final client = createRuntimeLlmClient(
@@ -98,6 +99,7 @@ class _WordProblemGeneratePageState
         difficulty: difficulty,
         isActive: () => mounted,
         promptOverride: promptOverride,
+        operationCounts: operationCounts,
       );
       final items = [
         for (var i = 0; i < generated.length; i++)
@@ -112,6 +114,7 @@ class _WordProblemGeneratePageState
           semester: semester,
           topics: topics,
           items: items,
+          generationNotice: generated.first.generationNotice,
         ),
       );
     } on LlmException catch (e) {

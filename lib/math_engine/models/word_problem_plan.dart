@@ -19,6 +19,9 @@ enum WordProblemRelation {
   findAdded,
   inverseMore,
   inverseLess,
+  sequentialThree,
+  groupedChangeThree,
+  sharedChangeThree,
 }
 
 enum WordProblemSource { aiScene, localTemplate }
@@ -65,14 +68,14 @@ class WordProblemQuantity {
   final bool known;
 
   Map<String, Object?> toJson() => {
-        'id': id,
-        'role': role,
-        'entity': entity,
-        'unit': unit,
-        'perUnit': perUnit,
-        'value': value,
-        'known': known,
-      };
+    'id': id,
+    'role': role,
+    'entity': entity,
+    'unit': unit,
+    'perUnit': perUnit,
+    'value': value,
+    'known': known,
+  };
 }
 
 class WordProblemPlanStep {
@@ -89,11 +92,11 @@ class WordProblemPlanStep {
   final int value;
 
   Map<String, Object?> toJson() => {
-        'inputs': inputs,
-        'output': output,
-        'operator': operator.symbol,
-        'value': value,
-      };
+    'inputs': inputs,
+    'output': output,
+    'operator': operator.symbol,
+    'value': value,
+  };
 }
 
 /// 本地题意计划。每个关系对应审核过的条件、所求和解题步骤。
@@ -105,22 +108,25 @@ class WordProblemPlan {
     required this.sceneId,
     this.variantId = 'standard',
     int? version,
-  })  : version = version ??
-            switch (relation) {
-              WordProblemRelation.restoreInitial ||
-              WordProblemRelation.findAdded ||
-              WordProblemRelation.inverseMore ||
-              WordProblemRelation.inverseLess =>
-                2,
-              _ => 1,
-            },
-        skeleton = ProblemSkeleton(
-          operands: List.unmodifiable(skeleton.operands),
-          operators: List.unmodifiable(skeleton.operators),
-          answer: skeleton.answer,
-          unitHint: skeleton.unitHint,
-          difficulty: skeleton.difficulty,
-        );
+  }) : version =
+           version ??
+           switch (relation) {
+             WordProblemRelation.restoreInitial ||
+             WordProblemRelation.findAdded ||
+             WordProblemRelation.inverseMore ||
+             WordProblemRelation.inverseLess => 2,
+             WordProblemRelation.sequentialThree ||
+             WordProblemRelation.groupedChangeThree ||
+             WordProblemRelation.sharedChangeThree => 3,
+             _ => 1,
+           },
+       skeleton = ProblemSkeleton(
+         operands: List.unmodifiable(skeleton.operands),
+         operators: List.unmodifiable(skeleton.operators),
+         answer: skeleton.answer,
+         unitHint: skeleton.unitHint,
+         difficulty: skeleton.difficulty,
+       );
 
   final ProblemSkeleton skeleton;
   final WordProblemRelation relation;

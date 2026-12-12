@@ -73,19 +73,211 @@ WordProblemGenerationService service(
         required topic,
         required count,
         DifficultyLevel difficulty = DifficultyLevel.medium,
-      }) => List.filled(
-        count,
-        const ProblemSkeleton(
-          operands: [12, 4],
-          operators: [Operator.add],
-          answer: 16,
-          unitHint: '支',
-          difficulty: 1,
-        ),
-      ),
+        int? operationCount,
+        Operator? requiredMixedOperator,
+      }) {
+        if (operationCount != null && operationCount > 1) {
+          return WordProblemSkeletonGenerator.generate(
+            grade: grade,
+            semester: semester,
+            topic: topic,
+            count: count,
+            difficulty: difficulty,
+            operationCount: operationCount,
+            requiredMixedOperator: requiredMixedOperator,
+          );
+        }
+        return List.filled(
+          count,
+          const ProblemSkeleton(
+            operands: [12, 4],
+            operators: [Operator.add],
+            answer: 16,
+            unitHint: '支',
+            difficulty: 1,
+          ),
+        );
+      },
 );
 
 void main() {
+  test('混合题只有一步时在调用 LLM 前明确拒绝', () async {
+    var requests = 0;
+    final generation = service(
+      MockClient((_) async {
+        requests++;
+        return response(const []);
+      }),
+    );
+    addTearDown(generation.client.close);
+
+    await expectLater(
+      generation.generate(
+        config: config,
+        grade: 3,
+        semester: '上',
+        topics: const [WordProblemTopic.mixed],
+        count: 2,
+        operationCounts: OperationCounts([1]),
+        isActive: () => true,
+      ),
+      throwsA(
+        isA<ArgumentError>().having(
+          (error) => error.message,
+          'message',
+          contains('混合运算题至少需要 2 步'),
+        ),
+      ),
+    );
+    expect(requests, 0);
+  });
+
+  test('混合题步数选择含一步时剔除一步配额并返回调整提示', () async {
+    final client = LlmClient(
+      httpClient: MockClient((request) async {
+        final body = jsonDecode(request.body) as Map;
+        final prompt = body['messages'].last['content'] as String;
+        final candidates =
+            jsonDecode(prompt.substring(prompt.indexOf('['))) as List;
+        return response([
+          for (final item in candidates)
+            {
+              'index': item['index'],
+              'sceneId': item['choiceCandidates'].first['sceneId'],
+              'variantId': item['choiceCandidates'].first['variantId'],
+            },
+        ]);
+      }),
+    );
+    addTearDown(client.close);
+    final generation = WordProblemGenerationService(
+      client: client,
+      skeletonFactory: WordProblemSkeletonGenerator.generate,
+      rotationStore: _MemoryRotationStore(),
+    );
+
+    final items = await generation.generate(
+      config: config,
+      grade: 3,
+      semester: '上',
+      topics: const [WordProblemTopic.mixed],
+      count: 5,
+      operationCounts: OperationCounts([1, 2]),
+      isActive: () => true,
+    );
+
+    expect(items, hasLength(5));
+    expect(
+      items.map((item) => item.plan.skeleton.operators.length),
+      everyElement(2),
+    );
+    expect(items.map((item) => item.generationNotice).toSet(), {
+      '混合运算题至少需要 2 步，本次忽略不适用的 1 步选项，混合题按可选的 2 步数分配。',
+    });
+    for (final item in items) {
+      final operators = item.plan.skeleton.operators;
+      expect(
+        operators.any(
+          (operator) =>
+              operator == Operator.add || operator == Operator.subtract,
+        ),
+        isTrue,
+      );
+      expect(
+        operators.any(
+          (operator) =>
+              operator == Operator.multiply || operator == Operator.divide,
+        ),
+        isTrue,
+      );
+    }
+  });
+
+  test('未保存步数选择时，普通题自动均匀分配1至3步，混合题分配2至3步', () async {
+    final client = LlmClient(
+      httpClient: MockClient((request) async {
+        final body = jsonDecode(request.body) as Map;
+        final prompt = body['messages'].last['content'] as String;
+        final candidates =
+            jsonDecode(prompt.substring(prompt.indexOf('['))) as List;
+        return response([
+          for (final item in candidates)
+            {
+              'index': item['index'],
+              'sceneId': item['choiceCandidates'].first['sceneId'],
+              'variantId': item['choiceCandidates'].first['variantId'],
+            },
+        ]);
+      }),
+    );
+    addTearDown(client.close);
+    final generation = WordProblemGenerationService(
+      client: client,
+      skeletonFactory: WordProblemSkeletonGenerator.generate,
+      rotationStore: _MemoryRotationStore(),
+    );
+
+    final addition = await generation.generate(
+      config: config,
+      grade: 3,
+      semester: '上',
+      topics: const [WordProblemTopic.addition],
+      count: 20,
+      isActive: () => true,
+    );
+    final additionCounts = <int, int>{};
+    for (final item in addition) {
+      additionCounts.update(
+        item.plan.skeleton.operators.length,
+        (count) => count + 1,
+        ifAbsent: () => 1,
+      );
+    }
+    expect(additionCounts, {1: 7, 2: 7, 3: 6});
+
+    final mixed = await generation.generate(
+      config: config,
+      grade: 3,
+      semester: '上',
+      topics: const [WordProblemTopic.mixed],
+      count: 20,
+      isActive: () => true,
+    );
+    expect(mixed.map((item) => item.plan.skeleton.operators.length).toSet(), {
+      2,
+      3,
+    });
+    expect(
+      mixed
+          .map((item) => item.plan.skeleton.operators.length)
+          .where((n) => n == 2),
+      hasLength(10),
+    );
+    expect(
+      mixed
+          .map((item) => item.plan.skeleton.operators.length)
+          .where((n) => n == 3),
+      hasLength(10),
+    );
+    for (final item in mixed) {
+      final operators = item.plan.skeleton.operators;
+      expect(
+        operators.any(
+          (operator) =>
+              operator == Operator.add || operator == Operator.subtract,
+        ),
+        isTrue,
+      );
+      expect(
+        operators.any(
+          (operator) =>
+              operator == Operator.multiply || operator == Operator.divide,
+        ),
+        isTrue,
+      );
+    }
+  });
+
   test('自定义应用题提示词进入真实素材请求及格式修复，保留候选和本地数学校验', () async {
     final systemPrompts = <String>[];
     final generation = service(
@@ -114,6 +306,7 @@ void main() {
       semester: '上',
       topics: [WordProblemTopic.addition],
       count: 2,
+      operationCounts: OperationCounts([1]),
       isActive: () => true,
       promptOverride: '  优先选择公园里的花草情境  ',
     );
@@ -163,6 +356,8 @@ void main() {
             required topic,
             required count,
             DifficultyLevel difficulty = DifficultyLevel.medium,
+            int? operationCount,
+            Operator? requiredMixedOperator,
           }) => WordProblemSkeletonGenerator.generate(
             grade: grade,
             semester: semester,
@@ -170,6 +365,8 @@ void main() {
             count: count,
             difficulty: difficulty,
             random: random,
+            operationCount: operationCount,
+            requiredMixedOperator: requiredMixedOperator,
           ),
     );
     final items = await generation.generate(
@@ -382,6 +579,8 @@ void main() {
             required topic,
             required count,
             DifficultyLevel difficulty = DifficultyLevel.medium,
+            int? operationCount,
+            Operator? requiredMixedOperator,
           }) => WordProblemSkeletonGenerator.generate(
             grade: grade,
             semester: semester,
@@ -389,6 +588,8 @@ void main() {
             count: count,
             difficulty: difficulty,
             random: random,
+            operationCount: operationCount,
+            requiredMixedOperator: requiredMixedOperator,
           ),
     );
     for (final semester in ['上', '下']) {
@@ -399,6 +600,7 @@ void main() {
         topics: const [WordProblemTopic.mixed],
         count: 5,
         difficulty: DifficultyLevel.hard,
+        operationCounts: OperationCounts([2]),
         isActive: () => true,
       );
       expect(items, hasLength(5));
@@ -434,7 +636,9 @@ void main() {
         expect(
           item.text,
           contains(
-            skeleton.operators.last == Operator.multiply ? '每盒有' : '平均分成',
+            skeleton.operators.last == Operator.multiply
+                ? '每${WordProblemCatalog.find(item.plan.sceneId)!.group}有'
+                : '平均分成',
           ),
         );
       }

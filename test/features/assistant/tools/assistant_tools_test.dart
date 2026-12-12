@@ -67,19 +67,16 @@ final class _MemoryCredentialStore extends SecureCredentialStore {
 /// 命名构造器是生成式构造器，包一层 ValueNotifier 即可。
 class _RecordingRouter extends GoRouter {
   _RecordingRouter()
-      : super.routingConfig(
-          routingConfig: ValueNotifier<RoutingConfig>(
-            RoutingConfig(
-              routes: <RouteBase>[
-                GoRoute(
-                  path: '/',
-                  builder: (c, s) => const SizedBox.shrink(),
-                ),
-              ],
-            ),
+    : super.routingConfig(
+        routingConfig: ValueNotifier<RoutingConfig>(
+          RoutingConfig(
+            routes: <RouteBase>[
+              GoRoute(path: '/', builder: (c, s) => const SizedBox.shrink()),
+            ],
           ),
-          initialLocation: '/',
-        );
+        ),
+        initialLocation: '/',
+      );
 
   final List<(String, Object?)> pushes = <(String, Object?)>[];
 
@@ -92,48 +89,82 @@ class _RecordingRouter extends GoRouter {
 
 /// 一批合法草稿响应：content 为单个 JSON 数组（index 1..count）。
 http.Response _draftsResponse(int count) => http.Response.bytes(
-      utf8.encode(
-        jsonEncode(<String, Object?>{
-          'choices': <Object?>[
-            <String, Object?>{
-              'message': <String, Object?>{
-                'role': 'assistant',
-                'content': jsonEncode(
-                  List<Map<String, Object?>>.generate(
-                    count,
-                    (i) => <String, Object?>{
-                      'index': i + 1,
-                      'sceneId': 'apples',
-                      'variantId': 'standard',
-                    },
-                  ),
-                ),
-              },
-            },
-          ],
-        }),
-      ),
-      200,
-      headers: const {'content-type': 'application/json; charset=utf-8'},
-    );
+  utf8.encode(
+    jsonEncode(<String, Object?>{
+      'choices': <Object?>[
+        <String, Object?>{
+          'message': <String, Object?>{
+            'role': 'assistant',
+            'content': jsonEncode(
+              List<Map<String, Object?>>.generate(
+                count,
+                (i) => <String, Object?>{
+                  'index': i + 1,
+                  'sceneId': 'apples',
+                  'variantId': 'standard',
+                },
+              ),
+            ),
+          },
+        },
+      ],
+    }),
+  ),
+  200,
+  headers: const {'content-type': 'application/json; charset=utf-8'},
+);
+
+http.Response _candidateChoicesResponse(http.Request request) {
+  final body = jsonDecode(request.body) as Map;
+  final prompt = body['messages'].last['content'] as String;
+  final candidates = jsonDecode(prompt.substring(prompt.indexOf('['))) as List;
+  final usedPairs = <String>{};
+  final choices = <Map<String, Object?>>[];
+  for (final item in candidates) {
+    final options = item['choiceCandidates'] as List;
+    final option = options.cast<Map<String, Object?>>().firstWhere((candidate) {
+      final key = '${candidate['sceneId']}\u0000${candidate['variantId']}';
+      return !usedPairs.contains(key);
+    });
+    final key = '${option['sceneId']}\u0000${option['variantId']}';
+    usedPairs.add(key);
+    choices.add({
+      'index': item['index'],
+      'sceneId': option['sceneId'],
+      'variantId': option['variantId'],
+    });
+  }
+  return http.Response.bytes(
+    utf8.encode(
+      jsonEncode({
+        'choices': [
+          {
+            'message': {'content': jsonEncode(choices)},
+          },
+        ],
+      }),
+    ),
+    200,
+    headers: const {'content-type': 'application/json; charset=utf-8'},
+  );
+}
 
 MathMistake _mistake({
   required String id,
   bool resolved = false,
   String? errorType,
-}) =>
-    MathMistake(
-      id: id,
-      profileId: 'default',
-      problemText: '25 + 38 = ?',
-      correctAnswer: '63',
-      userAnswer: '53',
-      problemType: 'arithmetic',
-      grade: 2,
-      errorType: errorType,
-      createdAt: DateTime(2026, 10, 1),
-      isResolved: resolved,
-    );
+}) => MathMistake(
+  id: id,
+  profileId: 'default',
+  problemText: '25 + 38 = ?',
+  correctAnswer: '63',
+  userAnswer: '53',
+  problemType: 'arithmetic',
+  grade: 2,
+  errorType: errorType,
+  createdAt: DateTime(2026, 10, 1),
+  isResolved: resolved,
+);
 
 /// 把容器的 [Ref] 暴露给工具 execute（工具签名吃 Ref，不经 widget 层）。
 /// 用一个自引用 Provider 读取自身 Ref：Provider 元素的 ref 即容器 ref。
@@ -141,9 +172,7 @@ final _containerRefProvider = Provider<Ref>((ref) => ref);
 
 Future<void> _seedWordProblemProvider(SecureCredentialStore store) async {
   await unlockParentForTesting();
-  await SettingsRepository(
-    credentialStore: store,
-  ).saveLlmProviderConfig(
+  await SettingsRepository(credentialStore: store).saveLlmProviderConfig(
     id: 'p1',
     name: 'DeepSeek',
     baseUrl: 'https://api.deepseek.com',
@@ -189,8 +218,10 @@ void main() {
       final tools = container.read(assistantToolsProvider);
       final open = tools.whereType<OpenPracticeTool>().single;
 
-      final result =
-          await open.execute(container.read(_containerRefProvider), {});
+      final result = await open.execute(
+        container.read(_containerRefProvider),
+        {},
+      );
 
       expect(result.isError, isFalse);
       expect(result.content, contains('口算练习'));
@@ -225,8 +256,10 @@ void main() {
           .whereType<ExplainMistakeTool>()
           .single;
 
-      final result =
-          await explain.execute(container.read(_containerRefProvider), {});
+      final result = await explain.execute(
+        container.read(_containerRefProvider),
+        {},
+      );
 
       expect(result.isError, isFalse);
       expect(result.content, contains('没有找到可讲解的错题'));
@@ -247,8 +280,10 @@ void main() {
           .whereType<ExplainMistakeTool>()
           .single;
 
-      final result =
-          await explain.execute(container.read(_containerRefProvider), {});
+      final result = await explain.execute(
+        container.read(_containerRefProvider),
+        {},
+      );
 
       expect(result.isError, isFalse);
       expect(result.content, contains('25 + 38 = ?'));
@@ -286,8 +321,10 @@ void main() {
           .whereType<ExplainMistakeTool>()
           .single;
 
-      final result =
-          await explain.execute(container.read(_containerRefProvider), {});
+      final result = await explain.execute(
+        container.read(_containerRefProvider),
+        {},
+      );
 
       expect(result.content, isNot(contains('错误类型')));
     });
@@ -312,7 +349,9 @@ void main() {
         httpClient: MockClient((request) async {
           final model = (jsonDecode(request.body) as Map)['model'] as String;
           models.add(model);
-          return model == 'A' ? http.Response('', 500) : _draftsResponse(3);
+          return model == 'A'
+              ? http.Response('', 500)
+              : _candidateChoicesResponse(request);
         }),
       );
       final tool = container
@@ -367,8 +406,7 @@ void main() {
       expect(repo.llmProviders.single.model, 'A');
     });
 
-    test(
-        '非法参数（grade 越界 / topic 非法 / count 越界 / semester 非法）'
+    test('非法参数（grade 越界 / topic 非法 / count 越界 / semester 非法）'
         ' → ToolResult.error 且不发请求、不 push', () async {
       var requests = 0;
       final router = _RecordingRouter();
@@ -451,8 +489,72 @@ void main() {
       expect(router.pushes, isEmpty);
     });
 
-    test(
-        '合法参数 → push 家长预览页（extra 含年级/学期/知识点/题项），'
+    test('混合运算只选一步时返回明确错误且不发 LLM 请求', () async {
+      final router = _RecordingRouter();
+      var requests = 0;
+      final container = containerWith(
+        router: router,
+        httpClient: MockClient((_) async {
+          requests++;
+          return _draftsResponse(1);
+        }),
+      );
+      await _seedWordProblemProvider(store);
+      await container
+          .read(settingsRepositoryProvider)
+          .setMathOperationCounts(OperationCounts([1]));
+      final tool = container
+          .read(assistantToolsProvider)
+          .whereType<GenerateWordProblemsTool>()
+          .single;
+
+      final result = await tool.execute(container.read(_containerRefProvider), {
+        'grade': 3,
+        'semester': '上',
+        'topic': 'mixed',
+        'count': 3,
+      });
+
+      expect(result.isError, isTrue);
+      expect(result.content, contains('混合运算题至少需要 2 步'));
+      expect(requests, 0);
+      expect(router.pushes, isEmpty);
+    });
+
+    test('混合题跳过一步配额，并在工具结果与预览数据提示', () async {
+      final router = _RecordingRouter();
+      final container = containerWith(
+        router: router,
+        httpClient: MockClient((_) async => _draftsResponse(3)),
+      );
+      await _seedWordProblemProvider(store);
+      await container
+          .read(settingsRepositoryProvider)
+          .setMathOperationCounts(OperationCounts([1, 2]));
+      final tool = container
+          .read(assistantToolsProvider)
+          .whereType<GenerateWordProblemsTool>()
+          .single;
+
+      final result = await tool.execute(container.read(_containerRefProvider), {
+        'grade': 3,
+        'semester': '上',
+        'topic': 'mixed',
+        'count': 3,
+      });
+
+      expect(result.isError, isFalse);
+      expect(result.content, contains('忽略不适用的 1 步选项'));
+      final data = router.pushes.single.$2 as WordProblemPreviewData;
+      expect(data.generationNotice, contains('忽略不适用的 1 步选项'));
+      expect(
+        data.items.map((item) => item.skeleton.operators.length),
+        everyElement(2),
+      );
+      expect(data.items.every((item) => item.accepted), isTrue);
+    });
+
+    test('合法参数 → push 家长预览页（extra 含年级/学期/知识点/题项），'
         '结果摘要不含 API Key', () async {
       late http.Request captured;
       final router = _RecordingRouter();
@@ -467,6 +569,9 @@ void main() {
       await container
           .read(settingsRepositoryProvider)
           .setMathDifficulty('hard');
+      await container
+          .read(settingsRepositoryProvider)
+          .setMathOperationCounts(OperationCounts([1]));
       await container
           .read(settingsRepositoryProvider)
           .setWordProblemGenerationPrompt('助手出题优先选择自然观察情境');
@@ -492,7 +597,8 @@ void main() {
       expect(captured.body, isNot(contains(_apiKey)));
       final systemPrompt =
           ((jsonDecode(captured.body) as Map)['messages'] as List)
-              .first['content'] as String;
+                  .first['content']
+              as String;
       expect(systemPrompt, startsWith('助手出题优先选择自然观察情境\n\n'));
 
       expect(router.pushes, hasLength(1));
@@ -504,8 +610,8 @@ void main() {
       expect(data.topics, [WordProblemTopic.addition]);
       expect(data.items, hasLength(3));
       for (final item in data.items) {
-        final plan =
-            WordProblemMetadata.decode(item.generationMetadataJson)!.plan;
+        final plan = WordProblemMetadata.decode(item.generationMetadataJson)!
+            .plan;
         expect(WordProblemPlanRules.isInverse(plan.relation), isTrue);
         expect(plan.version, 2);
       }
@@ -552,9 +658,7 @@ void main() {
       final router = _RecordingRouter();
       final container = containerWith(
         router: router,
-        httpClient: MockClient(
-          (_) async => http.Response.bytes(const [], 500),
-        ),
+        httpClient: MockClient((_) async => http.Response.bytes(const [], 500)),
       );
       await _seedWordProblemProvider(store);
       final tool = container

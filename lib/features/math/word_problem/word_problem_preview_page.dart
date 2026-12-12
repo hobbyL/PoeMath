@@ -21,6 +21,7 @@ import 'package:poemath/core/services/llm/llm_models.dart';
 import 'package:poemath/data/models/llm_problem.dart';
 import 'package:poemath/features/math/word_problem/word_problem_providers.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
+
 import 'word_problem_generation_service.dart';
 
 /// 单题预览项：本地骨架、最终题面、题意快照与校验结论。
@@ -36,21 +37,20 @@ class WordProblemPreviewItem {
   factory WordProblemPreviewItem.fromGenerated(
     GeneratedWordProblem generated, {
     required int index,
-  }) =>
-      WordProblemPreviewItem(
-        skeleton: generated.plan.skeleton,
-        topic: generated.topic,
-        draft: LlmWordProblemDraft(
-          index: index,
-          text: generated.text,
-          unit: generated.plan.skeleton.unitHint,
-          explanation: generated.explanation,
-        ),
-        rejectReason: generated.validation.canSave
-            ? null
-            : generated.validation.issues.first.message,
-        generationMetadataJson: generated.metadataJson,
-      );
+  }) => WordProblemPreviewItem(
+    skeleton: generated.plan.skeleton,
+    topic: generated.topic,
+    draft: LlmWordProblemDraft(
+      index: index,
+      text: generated.text,
+      unit: generated.plan.skeleton.unitHint,
+      explanation: generated.explanation,
+    ),
+    rejectReason: generated.validation.canSave
+        ? null
+        : generated.validation.issues.first.message,
+    generationMetadataJson: generated.metadataJson,
+  );
 
   final ProblemSkeleton skeleton;
   final WordProblemTopic topic;
@@ -64,10 +64,9 @@ class WordProblemPreviewItem {
 
   WordProblemValidationResult get validation {
     if (rejectReason != null || draft == null) {
-      return WordProblemValidationResult(
-        WordProblemValidationStatus.rejected,
-        [WordProblemIssue('draft', rejectReason ?? '未返回题目')],
-      );
+      return WordProblemValidationResult(WordProblemValidationStatus.rejected, [
+        WordProblemIssue('draft', rejectReason ?? '未返回题目'),
+      ]);
     }
     try {
       final metadata = WordProblemMetadata.decode(generationMetadataJson);
@@ -94,10 +93,9 @@ class WordProblemPreviewItem {
       }
       return WordProblemValidationResult(WordProblemValidationStatus.verified);
     } on FormatException {
-      return WordProblemValidationResult(
-        WordProblemValidationStatus.rejected,
-        [const WordProblemIssue('metadata', '题目数量关系信息无效')],
-      );
+      return WordProblemValidationResult(WordProblemValidationStatus.rejected, [
+        const WordProblemIssue('metadata', '题目数量关系信息无效'),
+      ]);
     }
   }
 
@@ -111,21 +109,22 @@ class WordProblemPreviewData {
     required this.semester,
     required this.topics,
     required this.items,
+    this.generationNotice,
   });
 
   final int grade;
   final String semester;
   final List<WordProblemTopic> topics;
   final List<WordProblemPreviewItem> items;
+  final String? generationNotice;
 
   WordProblemValidationResult validationFor(WordProblemPreviewItem item) {
     final result = item.validation;
     if (!result.canSave) return result;
     if (!topics.contains(item.topic)) {
-      return WordProblemValidationResult(
-        WordProblemValidationStatus.rejected,
-        [const WordProblemIssue('topic', '题目知识点不在所选范围内')],
-      );
+      return WordProblemValidationResult(WordProblemValidationStatus.rejected, [
+        const WordProblemIssue('topic', '题目知识点不在所选范围内'),
+      ]);
     }
     final metadata = WordProblemMetadata.decode(item.generationMetadataJson)!;
     return WordProblemPlanRules.validateContext(
@@ -215,9 +214,7 @@ class _WordProblemPreviewPageState
           questionText: item.draft!.text,
           unit: item.skeleton.unitHint,
           operands: item.skeleton.operands,
-          operators: [
-            for (final op in item.skeleton.operators) op.symbol,
-          ],
+          operators: [for (final op in item.skeleton.operators) op.symbol],
           answer: item.skeleton.answer,
           explanation: item.draft!.explanation,
           generationMetadataJson: item.generationMetadataJson,
@@ -238,18 +235,16 @@ class _WordProblemPreviewPageState
       // 不加防护时 _saving 永久为 true，确认按钮永久禁用。
       // Hive 无事务：部分写入不回滚，重试会以新 id 重新入库（接受该取舍）。
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('入库失败，请重试')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('入库失败，请重试')));
         setState(() => _saving = false);
       }
       return;
     }
     if (!mounted) return;
     ref.read(llmLibraryVersionProvider.notifier).state++;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('已入库 $_selectedCount 题')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('已入库 $_selectedCount 题')));
     // 入库后跳题库页，替换预览页避免返回时重复入库。
     context.pushReplacement(AppRoutes.wordProblemLibrary);
   }
@@ -276,10 +271,7 @@ class _WordProblemPreviewPageState
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(
-                      Icons.library_add_check_outlined,
-                      size: 18,
-                    ),
+                  : const Icon(Icons.library_add_check_outlined, size: 18),
               label: Text(confirmLabel),
             )
           else
@@ -291,10 +283,7 @@ class _WordProblemPreviewPageState
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(
-                      Icons.library_add_check_outlined,
-                      size: 18,
-                    ),
+                  : const Icon(Icons.library_add_check_outlined, size: 18),
               tooltip: confirmLabel,
             ),
         ],
@@ -304,11 +293,38 @@ class _WordProblemPreviewPageState
         itemCount: items.length + 1,
         itemBuilder: (context, index) {
           if (index == 0) {
+            final theme = Theme.of(context);
             return Padding(
               padding: const EdgeInsets.only(bottom: SpacingTokens.md),
-              child: Text(
-                '${items.isNotEmpty && items.every((item) => item.accepted && WordProblemMetadata.decode(item.generationMetadataJson)!.source == WordProblemSource.localTemplate) ? 'AI 未返回可用素材，本批使用本地生成。' : ''}'
-                '请核对题意、算式和讲解一致后再确认入库。',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (widget.data.generationNotice != null) ...[
+                    ColoredCard(
+                      color: theme.colorScheme.primary,
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.info_outline_rounded,
+                            color: theme.colorScheme.primary,
+                          ),
+                          const SizedBox(width: SpacingTokens.sm),
+                          Expanded(
+                            child: Text(
+                              widget.data.generationNotice!,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: SpacingTokens.sm),
+                  ],
+                  Text(
+                    '${items.isNotEmpty && items.every((item) => item.accepted && WordProblemMetadata.decode(item.generationMetadataJson)!.source == WordProblemSource.localTemplate) ? 'AI 未返回可用素材，本批使用本地生成。' : ''}'
+                    '请核对题意、算式和讲解一致后再确认入库。',
+                  ),
+                ],
               ),
             );
           }
@@ -396,18 +412,16 @@ class _WordProblemPreviewPageState
                     WordProblemSource.localTemplate
                 ? '本地生成 · 数量关系与计算已校验'
                 : 'AI 情境 · 数量关系与计算已校验',
-            style: theme.textTheme.labelSmall
-                ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: SpacingTokens.xs),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Text(
-                  draft.text,
-                  style: theme.textTheme.bodyMedium,
-                ),
+                child: Text(draft.text, style: theme.textTheme.bodyMedium),
               ),
               // 勾选框靠右：整卡可点切换，勾选框本体也响应。
               Checkbox(
@@ -434,18 +448,14 @@ class _WordProblemPreviewPageState
                 _InlineIconButton(
                   icon: expanded ? Icons.expand_less : Icons.expand_more,
                   label: expanded ? '收起讲解' : '解题讲解',
-                  onPressed: () => setState(
-                    () => _explanationExpanded[index] = !expanded,
-                  ),
+                  onPressed: () =>
+                      setState(() => _explanationExpanded[index] = !expanded),
                 ),
             ],
           ),
           if (draft.explanation.trim().isNotEmpty && expanded) ...[
             const SizedBox(height: SpacingTokens.xs),
-            Text(
-              draft.explanation,
-              style: theme.textTheme.bodySmall,
-            ),
+            Text(draft.explanation, style: theme.textTheme.bodySmall),
           ],
         ],
       ),

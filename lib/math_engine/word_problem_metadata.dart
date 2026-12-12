@@ -11,30 +11,31 @@ class WordProblemMetadata {
   WordProblemMetadata({required this.plan, required this.source});
 
   static const schemaVersion = 1;
+  static int templateVersionFor(WordProblemPlan plan) =>
+      plan.version >= 3 ? 2 : 1;
   final WordProblemPlan plan;
   final WordProblemSource source;
 
   Map<String, Object?> toJson() => {
-        'schemaVersion': schemaVersion,
-        'planVersion': plan.version,
-        'templateVersion': 1,
-        'templateId': plan.templateId,
-        'relation': plan.relation.name,
-        'sceneId': plan.sceneId,
-        'variantId': plan.variantId,
-        'source': source.name,
-        'operands': plan.skeleton.operands,
-        'operators': plan.skeleton.operators.map((op) => op.symbol).toList(),
-        'answer': plan.skeleton.answer,
-        'unit': plan.skeleton.unitHint,
-        'difficulty': plan.skeleton.difficulty,
-        'targetQuantityId': plan.targetQuantityId,
-        'quantities': WordProblemPlanRules.quantities(plan)
-            .map((q) => q.toJson())
-            .toList(),
-        'steps':
-            WordProblemPlanRules.steps(plan).map((s) => s.toJson()).toList(),
-      };
+    'schemaVersion': schemaVersion,
+    'planVersion': plan.version,
+    'templateVersion': templateVersionFor(plan),
+    'templateId': plan.templateId,
+    'relation': plan.relation.name,
+    'sceneId': plan.sceneId,
+    'variantId': plan.variantId,
+    'source': source.name,
+    'operands': plan.skeleton.operands,
+    'operators': plan.skeleton.operators.map((op) => op.symbol).toList(),
+    'answer': plan.skeleton.answer,
+    'unit': plan.skeleton.unitHint,
+    'difficulty': plan.skeleton.difficulty,
+    'targetQuantityId': plan.targetQuantityId,
+    'quantities': WordProblemPlanRules.quantities(plan)
+        .map((q) => q.toJson())
+        .toList(),
+    'steps': WordProblemPlanRules.steps(plan).map((s) => s.toJson()).toList(),
+  };
 
   String encode() => jsonEncode(toJson());
 
@@ -49,9 +50,9 @@ class WordProblemMetadata {
       }
       if ((decoded['schemaVersion'] as int) > schemaVersion ||
           decoded['planVersion'] is int &&
-              (decoded['planVersion'] as int) > 2 ||
+              (decoded['planVersion'] as int) > 3 ||
           decoded['templateVersion'] is int &&
-              (decoded['templateVersion'] as int) > 1) {
+              (decoded['templateVersion'] as int) > 2) {
         return null;
       }
       final numbers = decoded['operands'];
@@ -78,8 +79,9 @@ class WordProblemMetadata {
           unitHint: decoded['unit'] as String,
           difficulty: decoded['difficulty'] as int,
         ),
-        relation: WordProblemRelation.values
-            .firstWhere((v) => v.name == decoded['relation']),
+        relation: WordProblemRelation.values.firstWhere(
+          (v) => v.name == decoded['relation'],
+        ),
         sceneId: decoded['sceneId'] as String,
         variantId: decoded['variantId'] as String,
         version: decoded['planVersion'] as int,
@@ -89,8 +91,9 @@ class WordProblemMetadata {
       }
       final metadata = WordProblemMetadata(
         plan: plan,
-        source: WordProblemSource.values
-            .firstWhere((v) => v.name == decoded['source']),
+        source: WordProblemSource.values.firstWhere(
+          (v) => v.name == decoded['source'],
+        ),
       );
       if (jsonEncode(_canonical(decoded)) !=
           jsonEncode(_canonical(metadata.toJson()))) {
@@ -141,11 +144,10 @@ class WordProblemMetadata {
     required int grade,
     required String semester,
     required String topic,
-  }) =>
-      WordProblemPlanRules.validateContext(
-        plan,
-        grade: grade,
-        semester: semester,
-        topic: topic,
-      ).canSave;
+  }) => WordProblemPlanRules.validateContext(
+    plan,
+    grade: grade,
+    semester: semester,
+    topic: topic,
+  ).canSave;
 }

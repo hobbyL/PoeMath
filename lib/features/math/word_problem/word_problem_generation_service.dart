@@ -13,6 +13,7 @@ class GeneratedWordProblem {
     required this.text,
     required this.explanation,
     required this.validation,
+    this.generationNotice,
   });
 
   final WordProblemPlan plan;
@@ -21,6 +22,7 @@ class GeneratedWordProblem {
   final String text;
   final String explanation;
   final WordProblemValidationResult validation;
+  final String? generationNotice;
   String get metadataJson =>
       WordProblemMetadata(plan: plan, source: source).encode();
 }
@@ -45,6 +47,7 @@ class WordProblemGenerationService {
     DifficultyLevel difficulty = DifficultyLevel.medium,
     required bool Function() isActive,
     String? promptOverride,
+    OperationCounts? operationCounts,
   }) async {
     if (!isActive()) throw const LlmGenerationCancelled();
     final selectedTopics = topics.toSet().toList(growable: false);
@@ -52,6 +55,15 @@ class WordProblemGenerationService {
     if (count < selectedTopics.length || count > 20) {
       throw ArgumentError('生成数量不能少于知识点数量，且不能超过 20 题');
     }
+    final incompatibility = WordProblemOperationPolicy.incompatibilityMessage(
+      topics: selectedTopics,
+      operationCounts: operationCounts,
+    );
+    if (incompatibility != null) throw ArgumentError(incompatibility);
+    final generationNotice = WordProblemOperationPolicy.adjustmentNotice(
+      topics: selectedTopics,
+      operationCounts: operationCounts,
+    );
     final plansByTopic = <WordProblemTopic, List<WordProblemPlan>>{
       for (var i = 0; i < selectedTopics.length; i++)
         selectedTopics[i]: WordProblemPlanGenerator.generate(
@@ -63,6 +75,7 @@ class WordProblemGenerationService {
               (i < count % selectedTopics.length ? 1 : 0),
           difficulty: difficulty,
           skeletonFactory: skeletonFactory,
+          operationCounts: operationCounts,
         ),
     };
     final plans = [
@@ -114,6 +127,7 @@ class WordProblemGenerationService {
           sceneId: choice?.sceneId ?? fallback.sceneId,
           variantId: choice?.variantId ?? fallback.variantId,
           fromAi: choice != null,
+          generationNotice: generationNotice,
         ),
       );
     }
@@ -170,6 +184,7 @@ class WordProblemGenerationService {
     required String sceneId,
     required String variantId,
     required bool fromAi,
+    required String? generationNotice,
   }) {
     final plan = WordProblemPlanGenerator.withScene(
       initial.skeleton,
@@ -189,6 +204,7 @@ class WordProblemGenerationService {
       text: rendered.text,
       explanation: rendered.explanation,
       validation: validation,
+      generationNotice: generationNotice,
     );
   }
 }
