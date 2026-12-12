@@ -379,6 +379,8 @@ class _TextbookDetailPageState extends ConsumerState<TextbookDetailPage>
                       ],
                     ),
                   ),
+                if (_englishTapFeedback != null)
+                  _englishTapFeedbackOverlay(layout),
               ],
             ),
           ),
@@ -587,6 +589,53 @@ class _TextbookDetailPageState extends ConsumerState<TextbookDetailPage>
     });
   }
 
+  Widget _englishTapFeedbackOverlay(TextbookPageLayout layout) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return PositionedDirectional(
+      top: layout.doublePage
+          ? kToolbarHeight + SpacingTokens.sm
+          : SpacingTokens.sm,
+      start: 0,
+      end: 0,
+      child: IgnorePointer(
+        child: Center(
+          child: Semantics(
+            liveRegion: true,
+            child: ColoredCard(
+              key: const ValueKey('english-tap-feedback'),
+              color: scheme.surface,
+              backgroundOpacity: 1,
+              paperSurface: false,
+              border: Border.all(
+                color: scheme.outlineVariant.withValues(alpha: .7),
+              ),
+              borderRadius: BorderRadius.circular(SpacingTokens.radiusPill),
+              padding: const EdgeInsets.symmetric(
+                horizontal: SpacingTokens.md,
+                vertical: SpacingTokens.xs,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_englishTapPreparing) ...[
+                    const SizedBox(
+                      width: SpacingTokens.md,
+                      height: SpacingTokens.md,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    const SizedBox(width: SpacingTokens.sm),
+                  ],
+                  Text(_englishTapFeedback!, style: theme.textTheme.bodySmall),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _pageControls(Textbook book, {required bool available}) => SafeArea(
     top: false,
     child: LayoutBuilder(
@@ -739,32 +788,6 @@ class _TextbookDetailPageState extends ConsumerState<TextbookDetailPage>
                       child: const Text('重试保存'),
                     ),
                   ],
-                ),
-              if (_englishTapFeedback != null)
-                Padding(
-                  key: const ValueKey('english-tap-feedback'),
-                  padding: const EdgeInsets.only(bottom: SpacingTokens.sm),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Row(
-                      children: [
-                        if (_englishTapPreparing) ...[
-                          const SizedBox(
-                            width: SpacingTokens.md,
-                            height: SpacingTokens.md,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                          const SizedBox(width: SpacingTokens.sm),
-                        ],
-                        Expanded(
-                          child: Text(
-                            _englishTapFeedback!,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ),
               controls,
               if (wrapRead) ...[

@@ -741,6 +741,14 @@ void main() {
       ),
       findsOneWidget,
     );
+    final feedbackBounds = tester.getRect(
+      find.byKey(const ValueKey('english-tap-feedback')),
+    );
+    final controlsBounds = tester.getRect(
+      find.byKey(const ValueKey('textbook-detail-controls')),
+    );
+    expect(feedbackBounds.center.dx, closeTo(195, 1));
+    expect(feedbackBounds.top, lessThan(controlsBounds.top));
     expect(find.byType(SnackBar), findsNothing);
     generatedAudio.complete(Uint8List(16));
     await tester.pumpAndSettle();
