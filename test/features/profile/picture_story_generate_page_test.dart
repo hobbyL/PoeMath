@@ -108,6 +108,21 @@ class _GenerationFlow extends PictureStoryGenerationService {
   }
 }
 
+List<Map<String, Object>> _plannedScenes(
+  String requestContent,
+  List<String> imagePrompts,
+) {
+  final userData = jsonDecode(requestContent) as Map<String, dynamic>;
+  final directions = userData['directionCandidates'] as List<dynamic>;
+  return [
+    for (var index = 0; index < imagePrompts.length; index++)
+      {
+        'directionId': directions[index]['directionId'] as String,
+        'imagePrompt': imagePrompts[index],
+      },
+  ];
+}
+
 Future<void> _until(
   WidgetTester tester,
   bool Function() condition, {
@@ -253,6 +268,7 @@ void main() {
     final models = <String>[];
     var imageRequests = 0;
     var promotions = 0;
+    String? fallbackContent;
     final png = (await tester.runAsync(() => pictureStoryPng()))!;
     await tester.runAsync(() async {
       await settings.saveImageGenerationConfig(
@@ -293,6 +309,7 @@ void main() {
           firstEntered.complete();
           return firstReply.future;
         }
+        fallbackContent = (body['messages'] as List).last['content'] as String;
         fallbackEntered.complete();
         return fallbackReply.future;
       }
@@ -343,8 +360,7 @@ void main() {
       await tester.runAsync(() async {
         fallbackReply.complete(
           completion([
-            {'imagePrompt': '两个孩子在雨中分享雨伞。'},
-            {'imagePrompt': '两个孩子一起搬书。'},
+            ..._plannedScenes(fallbackContent!, ['两个孩子在雨中分享雨伞。', '两个孩子一起搬书。']),
           ]),
         );
       });
@@ -417,10 +433,7 @@ void main() {
             planningMessages.add(content);
             result = !planningAvailable
                 ? <Object>[]
-                : [
-                    {'imagePrompt': '两只小动物在雨天共撑一把伞'},
-                    {'imagePrompt': '两只小动物一起收拾积木'},
-                  ];
+                : _plannedScenes(content, ['两只小动物在雨天共撑一把伞', '两只小动物一起收拾积木']);
           } else {
             captionRequests++;
             result = {
@@ -511,7 +524,14 @@ void main() {
     expect(ready.options.toJson(), failed.options.toJson());
     expect(ready.candidates.first.edit.toPrompt().title, '雨天共撑一把伞');
     expect(planningRequests, 3);
-    expect(planningMessages[2], planningMessages[0]);
+    final firstAttempt = jsonDecode(planningMessages[0]) as Map;
+    final retried = jsonDecode(planningMessages[2]) as Map;
+    expect(firstAttempt['requirements'], retried['requirements']);
+    expect(firstAttempt['themes'], retried['themes']);
+    expect(
+      firstAttempt['directionCandidates'],
+      isNot(retried['directionCandidates']),
+    );
     expect(captionRequests, 2);
     expect(imageRequests, 2);
     expect(repository.catalogState().versions, isEmpty);

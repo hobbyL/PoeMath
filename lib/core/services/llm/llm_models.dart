@@ -34,6 +34,17 @@ class LlmBatchResult {
 }
 
 /// 模型仅选择本地候选素材，不提供数学内容。
+class LlmWordProblemSceneOption {
+  const LlmWordProblemSceneOption({
+    required this.sceneId,
+    required this.variantId,
+  });
+
+  final String sceneId;
+  final String variantId;
+}
+
+/// 模型仅选择本地候选素材，不提供数学内容。
 class LlmWordProblemSceneChoice {
   const LlmWordProblemSceneChoice({
     required this.index,

@@ -37,11 +37,11 @@ class PictureStoryGenerationOptions {
   }
 
   Map<String, Object> toJson() => {
-        'level': level.name,
-        'count': count,
-        'themes': themes,
-        'requirements': requirements,
-      };
+    'level': level.name,
+    'count': count,
+    'themes': themes,
+    'requirements': requirements,
+  };
   factory PictureStoryGenerationOptions.fromJson(Object? value) {
     if (value is! Map ||
         value['count'] is! int ||
@@ -85,6 +85,7 @@ class PictureStoryGenerationCandidate {
     required this.edit,
     required this.imagePrompt,
     required this.requestId,
+    this.sceneDirectionId,
     this.stage = PictureStoryGenerationStage.planned,
     this.selected = true,
     this.error,
@@ -92,6 +93,7 @@ class PictureStoryGenerationCandidate {
   final PictureStoryEditorDraft edit;
   final String imagePrompt;
   final String requestId;
+  final String? sceneDirectionId;
   final PictureStoryGenerationStage stage;
   final bool selected;
   final String? error;
@@ -101,28 +103,30 @@ class PictureStoryGenerationCandidate {
   PictureStoryGenerationCandidate copyWith({
     PictureStoryEditorDraft? edit,
     String? requestId,
+    String? sceneDirectionId,
     PictureStoryGenerationStage? stage,
     bool? selected,
     String? error,
     bool clearError = false,
-  }) =>
-      PictureStoryGenerationCandidate(
-        edit: edit ?? this.edit,
-        imagePrompt: imagePrompt,
-        requestId: requestId ?? this.requestId,
-        stage: stage ?? this.stage,
-        selected: selected ?? this.selected,
-        error: clearError ? null : error ?? this.error,
-      );
+  }) => PictureStoryGenerationCandidate(
+    edit: edit ?? this.edit,
+    imagePrompt: imagePrompt,
+    requestId: requestId ?? this.requestId,
+    sceneDirectionId: sceneDirectionId ?? this.sceneDirectionId,
+    stage: stage ?? this.stage,
+    selected: selected ?? this.selected,
+    error: clearError ? null : error ?? this.error,
+  );
 
   Map<String, Object?> toJson() => {
-        'edit': edit.toJson(),
-        'imagePrompt': imagePrompt,
-        'requestId': requestId,
-        'stage': stage.name,
-        'selected': selected,
-        'error': error,
-      };
+    'edit': edit.toJson(),
+    'imagePrompt': imagePrompt,
+    'requestId': requestId,
+    if (sceneDirectionId != null) 'sceneDirectionId': sceneDirectionId,
+    'stage': stage.name,
+    'selected': selected,
+    'error': error,
+  };
   factory PictureStoryGenerationCandidate.fromJson(Object? value) {
     if (value is! Map<String, dynamic>) throw const FormatException('生成草稿无效');
     final edit = PictureStoryEditorDraft.fromJson(value['edit']);
@@ -134,6 +138,7 @@ class PictureStoryGenerationCandidate {
         .firstOrNull;
     final imagePrompt = value['imagePrompt'];
     final requestId = value['requestId'];
+    final sceneDirectionId = value['sceneDirectionId'];
     final error = value['error'];
     if (stage == null ||
         edit.original != null ||
@@ -143,6 +148,10 @@ class PictureStoryGenerationCandidate {
         imagePrompt.runes.length > 3000 ||
         requestId is! String ||
         !PictureStoryPrompt.isValidId(requestId) ||
+        (sceneDirectionId != null &&
+            (sceneDirectionId is! String ||
+                !RegExp(r'^[a-z][a-z0-9_]{1,63}$')
+                    .hasMatch(sceneDirectionId))) ||
         value['selected'] is! bool ||
         (error != null && (error is! String || error.length > 512))) {
       throw const FormatException('生成草稿字段无效');
@@ -161,6 +170,7 @@ class PictureStoryGenerationCandidate {
       edit: edit,
       imagePrompt: imagePrompt,
       requestId: requestId,
+      sceneDirectionId: sceneDirectionId as String?,
       stage: stage,
       selected: value['selected'] as bool,
       error: error as String?,
@@ -183,27 +193,26 @@ class PictureStoryGenerationDraft {
   final List<PictureStoryGenerationCandidate> candidates;
   int get readyCount => candidates.where((c) => c.isReady).length;
   List<PictureStoryPrompt> get selectedPrompts => [
-        for (final c in candidates)
-          if (c.isReady && c.selected) c.edit.toPrompt(),
-      ];
+    for (final c in candidates)
+      if (c.isReady && c.selected) c.edit.toPrompt(),
+  ];
 
   PictureStoryGenerationDraft copyWith(
     List<PictureStoryGenerationCandidate> items,
-  ) =>
-      PictureStoryGenerationDraft(
-        id: id,
-        profileId: profileId,
-        options: options,
-        candidates: items,
-      );
+  ) => PictureStoryGenerationDraft(
+    id: id,
+    profileId: profileId,
+    options: options,
+    candidates: items,
+  );
 
   Map<String, Object> toJson() => {
-        'schemaVersion': 1,
-        'id': id,
-        'profileId': profileId,
-        'options': options.toJson(),
-        'candidates': candidates.map((c) => c.toJson()).toList(),
-      };
+    'schemaVersion': 1,
+    'id': id,
+    'profileId': profileId,
+    'options': options.toJson(),
+    'candidates': candidates.map((c) => c.toJson()).toList(),
+  };
   String encode() {
     final data = toJson();
     PictureStoryGenerationDraft.fromJson(data);

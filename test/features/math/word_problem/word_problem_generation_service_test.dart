@@ -7,43 +7,73 @@ import 'package:http/testing.dart';
 import 'package:poemath/core/services/llm/llm_client.dart';
 import 'package:poemath/core/services/llm/llm_config.dart';
 import 'package:poemath/core/services/llm/llm_models.dart';
+import 'package:poemath/data/repositories/ai_generation_rotation_repository.dart';
 import 'package:poemath/features/math/word_problem/word_problem_generation_service.dart';
+import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 
-const config =
-    LlmConfig(baseUrl: 'https://example.com', apiKey: 'secret', model: 'test');
+const config = LlmConfig(
+  baseUrl: 'https://example.com',
+  apiKey: 'secret',
+  model: 'test',
+);
+
+class _MemoryRotationStore implements AiGenerationRotationStore {
+  final _wordProblemCursors = <String, int>{};
+  final _pictureStoryCursors = <String, int>{};
+
+  @override
+  Future<int> reserveWordProblemPositions({
+    required String profileId,
+    required int count,
+  }) async {
+    final start = _wordProblemCursors[profileId] ?? 0;
+    _wordProblemCursors[profileId] = start + count;
+    return start;
+  }
+
+  @override
+  Future<int> reservePictureStoryPositions({
+    required String profileId,
+    required int count,
+  }) async {
+    final start = _pictureStoryCursors[profileId] ?? 0;
+    _pictureStoryCursors[profileId] = start + count;
+    return start;
+  }
+}
 
 http.Response response(Object content) => http.Response.bytes(
-      utf8.encode(
-        jsonEncode({
-          'choices': [
-            {
-              'message': {
-                'content': content is String ? content : jsonEncode(content),
-              },
-            }
-          ],
-        }),
-      ),
-      200,
-      headers: {'content-type': 'application/json; charset=utf-8'},
-    );
+  utf8.encode(
+    jsonEncode({
+      'choices': [
+        {
+          'message': {
+            'content': content is String ? content : jsonEncode(content),
+          },
+        },
+      ],
+    }),
+  ),
+  200,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+);
 
 WordProblemGenerationService service(
   http.Client httpClient, {
   Future<void> Function(LlmConfig, String)? onModelSucceeded,
-}) =>
-    WordProblemGenerationService(
-      client:
-          LlmClient(httpClient: httpClient, onModelSucceeded: onModelSucceeded),
-      skeletonFactory: ({
+  AiGenerationRotationStore? rotationStore,
+}) => WordProblemGenerationService(
+  client: LlmClient(httpClient: httpClient, onModelSucceeded: onModelSucceeded),
+  rotationStore: rotationStore ?? _MemoryRotationStore(),
+  skeletonFactory:
+      ({
         required grade,
         required semester,
         required topic,
         required count,
         DifficultyLevel difficulty = DifficultyLevel.medium,
-      }) =>
-          List.filled(
+      }) => List.filled(
         count,
         const ProblemSkeleton(
           operands: [12, 4],
@@ -53,7 +83,7 @@ WordProblemGenerationService service(
           difficulty: 1,
         ),
       ),
-    );
+);
 
 void main() {
   test('自定义应用题提示词进入真实素材请求及格式修复，保留候选和本地数学校验', () async {
@@ -71,8 +101,8 @@ void main() {
           for (final item in candidates)
             {
               'index': item['index'],
-              'sceneId': item['sceneCandidates'].first['sceneId'],
-              'variantId': 'standard',
+              'sceneId': item['choiceCandidates'].first['sceneId'],
+              'variantId': item['choiceCandidates'].first['variantId'],
             },
         ]);
       }),
@@ -115,8 +145,8 @@ void main() {
           for (final item in candidates)
             {
               'index': item['index'],
-              'sceneId': item['sceneCandidates'].first['sceneId'],
-              'variantId': 'standard',
+              'sceneId': item['choiceCandidates'].first['sceneId'],
+              'variantId': item['choiceCandidates'].first['variantId'],
             },
         ]);
       }),
@@ -125,21 +155,22 @@ void main() {
     final random = Random(2026);
     final generation = WordProblemGenerationService(
       client: client,
-      skeletonFactory: ({
-        required grade,
-        required semester,
-        required topic,
-        required count,
-        DifficultyLevel difficulty = DifficultyLevel.medium,
-      }) =>
-          WordProblemSkeletonGenerator.generate(
-        grade: grade,
-        semester: semester,
-        topic: topic,
-        count: count,
-        difficulty: difficulty,
-        random: random,
-      ),
+      rotationStore: _MemoryRotationStore(),
+      skeletonFactory:
+          ({
+            required grade,
+            required semester,
+            required topic,
+            required count,
+            DifficultyLevel difficulty = DifficultyLevel.medium,
+          }) => WordProblemSkeletonGenerator.generate(
+            grade: grade,
+            semester: semester,
+            topic: topic,
+            count: count,
+            difficulty: difficulty,
+            random: random,
+          ),
     );
     final items = await generation.generate(
       config: config,
@@ -166,11 +197,8 @@ void main() {
       expect(item.source, WordProblemSource.aiScene);
       expect(item.validation.canSave, isTrue);
       expect(
-        WordProblemMetadata.decode(item.metadataJson)!.matchesContext(
-          grade: 3,
-          semester: '上',
-          topic: item.topic.name,
-        ),
+        WordProblemMetadata.decode(item.metadataJson)!
+            .matchesContext(grade: 3, semester: '上', topic: item.topic.name),
         isTrue,
       );
     }
@@ -179,12 +207,10 @@ void main() {
   test('空知识点、无法覆盖全部知识点的数量及未学知识点不发送AI请求', () async {
     var requests = 0;
     final generation = service(
-      MockClient(
-        (request) async {
-          requests++;
-          return response([]);
-        },
-      ),
+      MockClient((request) async {
+        requests++;
+        return response([]);
+      }),
     );
     addTearDown(generation.client.close);
     for (final (grade, topics, count) in [
@@ -208,6 +234,125 @@ void main() {
     expect(requests, 0);
   });
 
+  test('连续生成按游标轮换候选，同一批次首选组合不重复', () async {
+    final rotation = _MemoryRotationStore();
+    final selected = <String>[];
+    final generation = service(
+      MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        final prompt = (body['messages'] as List).last['content'] as String;
+        final candidates =
+            jsonDecode(prompt.substring(prompt.indexOf('['))) as List;
+        final choices = [
+          for (final item in candidates)
+            {
+              'index': item['index'],
+              'sceneId': item['choiceCandidates'].first['sceneId'],
+              'variantId': item['choiceCandidates'].first['variantId'],
+            },
+        ];
+        selected.addAll([
+          for (final choice in choices)
+            '${choice['sceneId']}/${choice['variantId']}',
+        ]);
+        return response(choices);
+      }),
+      rotationStore: rotation,
+    );
+    addTearDown(generation.client.close);
+
+    final batches = <List<GeneratedWordProblem>>[];
+    for (var i = 0; i < 2; i++) {
+      batches.add(
+        await generation.generate(
+          config: config,
+          grade: 2,
+          semester: '上',
+          topics: const [WordProblemTopic.addition],
+          count: 3,
+          isActive: () => true,
+        ),
+      );
+    }
+
+    expect(batches.map((batch) => batch.length), [3, 3]);
+    expect(selected.take(3).toSet(), hasLength(3));
+    expect(selected.skip(3).toSet(), hasLength(3));
+    expect(
+      selected.take(3).toSet().intersection(selected.skip(3).toSet()),
+      isEmpty,
+    );
+    expect(
+      batches.expand((batch) => batch).map((item) => item.source),
+      everyElement(WordProblemSource.aiScene),
+    );
+  });
+
+  test('修复请求排除已接受的场景变体组合，模型重复回复不会重复入选', () async {
+    final requestItems = <List<Map<String, dynamic>>>[];
+    var calls = 0;
+    final generation = service(
+      MockClient((request) async {
+        calls++;
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        final content = (body['messages'] as List).last['content'] as String;
+        final items = (jsonDecode(
+          content.substring(content.indexOf('[')),
+        ) as List).cast<Map<String, dynamic>>();
+        requestItems.add(items);
+        if (calls == 1) {
+          final first = items.first['choiceCandidates'].first;
+          return response([
+            for (final item in items)
+              {
+                'index': item['index'],
+                'sceneId': first['sceneId'],
+                'variantId': first['variantId'],
+              },
+          ]);
+        }
+        return response([
+          for (final item in items)
+            {
+              'index': item['index'],
+              'sceneId': item['choiceCandidates'].first['sceneId'],
+              'variantId': item['choiceCandidates'].first['variantId'],
+            },
+        ]);
+      }),
+    );
+    addTearDown(generation.client.close);
+
+    final generated = await generation.generate(
+      config: config,
+      grade: 2,
+      semester: '上',
+      topics: const [WordProblemTopic.addition],
+      count: 3,
+      isActive: () => true,
+    );
+
+    expect(calls, 2);
+    final acceptedPair = requestItems.first.first['choiceCandidates'].first;
+    expect(
+      requestItems.last
+          .expand((item) => item['choiceCandidates'] as List)
+          .any(
+            (candidate) =>
+                candidate['sceneId'] == acceptedPair['sceneId'] &&
+                candidate['variantId'] == acceptedPair['variantId'],
+          ),
+      isFalse,
+    );
+    expect(
+      generated
+          .map((item) => '${item.plan.sceneId}/${item.plan.variantId}')
+          .toSet(),
+      hasLength(3),
+    );
+    expect(generated.every((item) => item.validation.canSave), isTrue);
+  });
+
   test('二年级混合题经AI更换情境后保留乘除配比、版本和课程校验', () async {
     final client = LlmClient(
       httpClient: MockClient((request) async {
@@ -219,8 +364,8 @@ void main() {
           for (final item in choices)
             {
               'index': item['index'],
-              'sceneId': 'water',
-              'variantId': 'standard',
+              'sceneId': item['choiceCandidates'].first['sceneId'],
+              'variantId': item['choiceCandidates'].first['variantId'],
             },
         ]);
       }),
@@ -229,21 +374,22 @@ void main() {
     final random = Random(2026);
     final generation = WordProblemGenerationService(
       client: client,
-      skeletonFactory: ({
-        required grade,
-        required semester,
-        required topic,
-        required count,
-        DifficultyLevel difficulty = DifficultyLevel.medium,
-      }) =>
-          WordProblemSkeletonGenerator.generate(
-        grade: grade,
-        semester: semester,
-        topic: topic,
-        count: count,
-        difficulty: difficulty,
-        random: random,
-      ),
+      rotationStore: _MemoryRotationStore(),
+      skeletonFactory:
+          ({
+            required grade,
+            required semester,
+            required topic,
+            required count,
+            DifficultyLevel difficulty = DifficultyLevel.medium,
+          }) => WordProblemSkeletonGenerator.generate(
+            grade: grade,
+            semester: semester,
+            topic: topic,
+            count: count,
+            difficulty: difficulty,
+            random: random,
+          ),
     );
     for (final semester in ['上', '下']) {
       final items = await generation.generate(
@@ -265,7 +411,7 @@ void main() {
       for (final item in items) {
         expect(item.source, WordProblemSource.aiScene);
         expect(item.plan.version, 2);
-        expect(item.plan.sceneId, 'water');
+        expect(item.plan.sceneId, isNotEmpty);
         final metadata = WordProblemMetadata.decode(item.metadataJson)!;
         expect(
           metadata.matchesContext(grade: 2, semester: semester, topic: 'mixed'),
@@ -278,13 +424,12 @@ void main() {
           anyOf(Operator.multiply, Operator.divide),
         );
         final b = skeleton.operands[1], c = skeleton.operands[2];
-        final intermediate =
-            skeleton.operators.last == Operator.multiply ? b * c : b ~/ c;
+        final intermediate = skeleton.operators.last == Operator.multiply
+            ? b * c
+            : b ~/ c;
         expect(
           item.explanation,
-          contains(
-            '$b ${skeleton.operators.last.symbol} $c = $intermediate',
-          ),
+          contains('$b ${skeleton.operators.last.symbol} $c = $intermediate'),
         );
         expect(
           item.text,
@@ -369,12 +514,18 @@ void main() {
           if (request.url.host == 'second.example' && lastFails) {
             return http.Response('', 503);
           }
+          final requested = (jsonDecode(
+            prompt.substring(prompt.indexOf('[')),
+          ) as List).cast<Map<String, dynamic>>();
+          final index = request.url.host == 'first.example' ? 1 : 2;
+          final item = requested.singleWhere((item) => item['index'] == index);
+          final option = (item['choiceCandidates'] as List).first as Map;
           return response([
             {
-              'index': request.url.host == 'first.example' ? 1 : 2,
-              'sceneId': 'books',
-              'variantId': 'standard',
-            }
+              'index': index,
+              'sceneId': option['sceneId'],
+              'variantId': option['variantId'],
+            },
           ]);
         }),
         onModelSucceeded: (provider, model) async =>
@@ -473,12 +624,18 @@ void main() {
               .toList(),
         );
         if (model == 'A') return http.Response('', 503);
+        final requested = (jsonDecode(
+          prompt.substring(prompt.indexOf('[')),
+        ) as List).cast<Map<String, dynamic>>();
+        final index = model == 'B' ? 1 : 2;
+        final item = requested.singleWhere((item) => item['index'] == index);
+        final option = (item['choiceCandidates'] as List).first as Map;
         return response([
           {
-            'index': model == 'B' ? 1 : 2,
-            'sceneId': model == 'B' ? 'books' : 'pencils',
-            'variantId': 'standard',
-          }
+            'index': index,
+            'sceneId': option['sceneId'],
+            'variantId': option['variantId'],
+          },
         ]);
       }),
       onModelSucceeded: (_, model) async => promoted.add(model),
@@ -498,7 +655,7 @@ void main() {
       [1, 2],
       [2],
     ]);
-    expect(items.map((item) => item.plan.sceneId), ['books', 'pencils']);
+    expect(items.map((item) => item.plan.sceneId).toSet(), hasLength(2));
     expect(
       items.map((item) => item.source),
       everyElement(WordProblemSource.aiScene),
@@ -529,6 +686,33 @@ void main() {
       throwsA(isA<LlmGenerationCancelled>()),
     );
     expect(calls, 1);
+  });
+
+  test('模型响应期间切换档案后不返回原档案生成结果', () async {
+    final generation = service(
+      MockClient((_) async {
+        ProfileScope.switchTo('child-b');
+        return response([
+          {'index': 1, 'sceneId': 'pencils', 'variantId': 'standard'},
+        ]);
+      }),
+    );
+    addTearDown(() {
+      ProfileScope.reset();
+      generation.client.close();
+    });
+
+    await expectLater(
+      generation.generate(
+        config: config,
+        grade: 2,
+        semester: '上',
+        topics: const [WordProblemTopic.addition],
+        count: 1,
+        isActive: () => true,
+      ),
+      throwsA(isA<LlmGenerationCancelled>()),
+    );
   });
 
   test('模型只选素材，题面数字和完整讲解由本地生成', () async {
@@ -642,8 +826,7 @@ void main() {
       topics: const [WordProblemTopic.addition],
       count: 1,
       isActive: () => true,
-    ))
-        .single;
+    )).single;
     expect(calls, 3);
     expect(item.source, WordProblemSource.localTemplate);
     expect(item.text, isNot(contains('送给同学')));

@@ -12,6 +12,7 @@ import 'package:poemath/core/services/llm/llm_config.dart';
 import 'package:poemath/core/services/llm/llm_models.dart';
 import 'package:poemath/core/services/parent_access_service.dart';
 import 'package:poemath/core/services/picture_story_image_service.dart';
+import 'package:poemath/core/services/picture_story_scene_directions.dart';
 import 'package:poemath/core/utils/logger.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
@@ -19,6 +20,7 @@ import 'package:poemath/data/models/image_generation_config.dart';
 import 'package:poemath/data/models/picture_story_editor_draft.dart';
 import 'package:poemath/data/models/picture_story_generation_draft.dart';
 import 'package:poemath/data/repositories/picture_story_repository.dart';
+import 'package:poemath/data/repositories/ai_generation_rotation_repository.dart';
 
 class PictureStoryPublicationCleanupException implements Exception {
   const PictureStoryPublicationCleanupException(this.count);
@@ -82,6 +84,8 @@ class PictureStoryGenerationService {
   final ImageGenerationClient Function(bool Function()) _imageFactory;
   final void Function() _authorize;
   Box<dynamic> get _settings => _settingsOverride ?? HiveBoxes.settings;
+  late final AiGenerationRotationRepository _rotation =
+      AiGenerationRotationRepository(settings: _settings);
   PictureStoryRepository get _repository =>
       _repositoryOverride ?? PictureStoryRepository(images: _images);
   static String keyFor(String profileId) => '$profileId$draftSuffix';
@@ -266,14 +270,34 @@ class PictureStoryGenerationService {
         }
       }
       if (saved.candidates.isEmpty) {
+        check();
+        final rotationStart = await _rotation.reservePictureStoryPositions(
+          profileId: profile,
+          count: saved.options.count,
+        );
+        check();
+        final sceneDirections = PictureStorySceneDirections.reserve(
+          themes: saved.options.themes,
+          cursor: rotationStart,
+          count: saved.options.count,
+        );
         final items = await _plan(
           saved,
           config,
           run.llm,
           planningPrompt,
+          sceneDirections: sceneDirections,
           onAttempt: onPlanningAttempt,
           onSelectionSaved: onLlmSelectionSaved,
         );
+        final directedItems = [
+          for (var index = 0; index < items.length; index++)
+            if (saved.options.count == 1 &&
+                items[index].sceneDirectionId == null)
+              items[index].copyWith(sceneDirectionId: sceneDirections[index].id)
+            else
+              items[index],
+        ];
         check();
         await _serial(() async {
           final current = readDraft(profile);
@@ -281,7 +305,7 @@ class PictureStoryGenerationService {
           if (current?.id == saved.id && current!.candidates.isEmpty) {
             await _settings.put(
               keyFor(profile),
-              current.copyWith(items).encode(),
+              current.copyWith(directedItems).encode(),
             );
           }
         });
@@ -333,9 +357,10 @@ class PictureStoryGenerationService {
                 attempt,
               ),
               onSuccess: onImageSuccess,
-              prompt: buildPictureStoryImagePrompt(
-                item.imagePrompt,
-                promptOverride: imagePromptOverride,
+              prompt: _buildImagePrompt(
+                item,
+                imagePromptOverride,
+                themes: saved.options.themes,
               ),
             );
             await CacheActivity.use(
@@ -433,11 +458,30 @@ class PictureStoryGenerationService {
     return jsonDecode(text);
   }
 
+  static String _buildImagePrompt(
+    PictureStoryGenerationCandidate candidate,
+    String? promptOverride, {
+    required List<String> themes,
+  }) {
+    final base = buildPictureStoryImagePrompt(
+      candidate.imagePrompt,
+      promptOverride: promptOverride,
+    );
+    final id = candidate.sceneDirectionId;
+    if (id == null) return base;
+    final direction = PictureStorySceneDirections.find(id);
+    if (direction == null || !themes.contains(direction.theme)) {
+      throw const FormatException('生成草稿中的场景方向无效，请重新规划');
+    }
+    return appendPictureStorySceneDirection(base, direction.imageInstruction);
+  }
+
   Future<List<PictureStoryGenerationCandidate>> _plan(
     PictureStoryGenerationDraft draft,
     LlmConfig config,
     LlmClient client,
     String systemPrompt, {
+    required List<PictureStorySceneDirection> sceneDirections,
     void Function(int attempt)? onAttempt,
     void Function(String signature)? onSelectionSaved,
   }) async {
@@ -447,9 +491,8 @@ class PictureStoryGenerationService {
       return [
         _candidateFor(
           draft,
-          '请构思并绘制一个符合以下要求的儿童单图场景。\n'
-          '难度：${draft.options.level.label}\n'
           '主题：${draft.options.themes.join('、')}\n'
+          '难度：${draft.options.level.label}\n'
           '补充要求：${draft.options.requirements}',
         ),
       ];
@@ -460,6 +503,7 @@ class PictureStoryGenerationService {
         config,
         client,
         systemPrompt,
+        sceneDirections: sceneDirections,
         onAttempt: onAttempt,
         onSelectionSaved: onSelectionSaved,
       ),
@@ -471,6 +515,7 @@ class PictureStoryGenerationService {
     LlmConfig config,
     LlmClient client,
     String systemPrompt, {
+    required List<PictureStorySceneDirection> sceneDirections,
     void Function(int attempt)? onAttempt,
     void Function(String signature)? onSelectionSaved,
   }) async {
@@ -486,6 +531,14 @@ class PictureStoryGenerationService {
       }
 
       final remaining = draft.options.count - items.length;
+      final usedDirectionIds = {
+        for (final item in items)
+          if (item.sceneDirectionId != null) item.sceneDirectionId!,
+      };
+      final remainingDirections = [
+        for (final direction in sceneDirections)
+          if (!usedDirectionIds.contains(direction.id)) direction,
+      ];
       late List<PictureStoryGenerationCandidate> planned;
       try {
         final response = await client.chatComplete(
@@ -496,14 +549,27 @@ class PictureStoryGenerationService {
           messages: [
             ChatMessage(
               role: ChatRole.user,
-              content:
-                  '难度：${draft.options.level.label}\n'
-                  '主题：${draft.options.themes.join('、')}\n'
-                  '补充要求：${draft.options.requirements}\n'
-                  '严格生成 $remaining 个不同的单图场景。\n'
-                  '${items.isEmpty ? '' : '已规划的场景（请勿重复）：${jsonEncode(items.map((item) => item.imagePrompt).toList())}\n'}'
-                  '${round == 0 ? '' : '请补全上一次规划，确保数量、JSON 格式与字段符合要求。\n'}'
-                  '示例格式：[{"imagePrompt":"具体场景描述"}]，不要添加解释。',
+              content: jsonEncode({
+                'instruction': '严格生成 $remaining 个不同的单图场景，每个方向各使用一次。',
+                'difficulty': draft.options.level.label,
+                'themes': draft.options.themes,
+                'requirements': draft.options.requirements,
+                'directionCandidates': [
+                  for (final direction in remainingDirections)
+                    {
+                      'directionId': direction.id,
+                      'setting': direction.setting,
+                      'event': direction.event,
+                      'action': direction.action,
+                      'composition': direction.composition,
+                    },
+                ],
+                'alreadyPlannedSceneDescriptions': [
+                  for (final item in items) item.imagePrompt,
+                ],
+                if (round > 0)
+                  'repairInstruction': '请补全上一次规划，确保数量、JSON 格式与字段符合要求。',
+              }),
             ),
           ],
           maxTokens: min(8192, 512 + remaining * 2200),
@@ -521,19 +587,34 @@ class PictureStoryGenerationService {
             }
             try {
               planned = [
-                for (final value in data) _plannedCandidate(value, draft),
+                for (final value in data)
+                  _plannedCandidate(value, draft, remainingDirections),
               ];
             } on FormatException {
               invalidPlan('场景描述缺失或过长');
             }
             final descriptions = <String>{
-              for (final item in items) item.imagePrompt.trim(),
+              for (final item in items)
+                _normalizedSceneDescription(item.imagePrompt),
             };
+            final sceneIds = {...usedDirectionIds};
             for (final item in planned) {
-              if (!descriptions.add(item.imagePrompt.trim())) {
+              if (!sceneIds.add(item.sceneDirectionId!) ||
+                  !descriptions.add(
+                    _normalizedSceneDescription(item.imagePrompt),
+                  )) {
                 invalidPlan('场景规划存在重复，请生成不同场景');
               }
             }
+            planned.sort(
+              (a, b) => remainingDirections
+                  .indexWhere((direction) => direction.id == a.sceneDirectionId)
+                  .compareTo(
+                    remainingDirections.indexWhere(
+                      (direction) => direction.id == b.sceneDirectionId,
+                    ),
+                  ),
+            );
           },
         );
         items.addAll(planned);
@@ -566,27 +647,40 @@ class PictureStoryGenerationService {
   static PictureStoryGenerationCandidate _plannedCandidate(
     Object? value,
     PictureStoryGenerationDraft draft,
+    List<PictureStorySceneDirection> directions,
   ) {
     if (value is! Map ||
+        value.length != 2 ||
+        value['directionId'] is! String ||
+        !directions.any((direction) => direction.id == value['directionId']) ||
         value['imagePrompt'] is! String ||
         (value['imagePrompt'] as String).trim().isEmpty ||
         (value['imagePrompt'] as String).runes.length >
             kPictureStorySceneDescriptionMaxLength) {
       throw const FormatException('场景规划内容无效，请重新生成');
     }
-    return _candidateFor(draft, (value['imagePrompt'] as String).trim());
+    return _candidateFor(
+      draft,
+      (value['imagePrompt'] as String).trim(),
+      sceneDirectionId: value['directionId'] as String,
+    );
   }
+
+  static String _normalizedSceneDescription(String value) =>
+      value.toLowerCase().replaceAll(RegExp(r'[\s，。！？、；：,.!?;:]'), '');
 
   static PictureStoryGenerationCandidate _candidateFor(
     PictureStoryGenerationDraft draft,
-    String imagePrompt,
-  ) => PictureStoryGenerationCandidate(
+    String imagePrompt, {
+    String? sceneDirectionId,
+  }) => PictureStoryGenerationCandidate(
     edit: PictureStoryEditorDraft.create(
       id: _id('local'),
       profileId: draft.profileId,
     ).copyWith(level: draft.options.level),
     imagePrompt: imagePrompt,
     requestId: _id('request'),
+    sceneDirectionId: sceneDirectionId,
   );
 
   Future<PictureStoryEditorDraft> _describe(

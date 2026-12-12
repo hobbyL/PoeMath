@@ -50,7 +50,8 @@ String _resolve(String? override, String defaultText) {
 String buildWordProblemGenerationPrompt(String? override) =>
     '${_resolve(override, kWordProblemGenerationSystemPrompt)}\n\n'
     '只返回JSON数组，每项严格包含index、sceneId、variantId。'
-    '必须从每题候选中选择，不输出题面、数量、单位、算式、答案或讲解。';
+    '必须从每题候选中选择（choiceCandidates）；优先选择列表靠前且未被其他题选过的组合。'
+    '不输出题面、数量、单位、算式、答案或讲解。';
 
 String buildEnglishPhraseGenerationPrompt(String? override) =>
     '${_resolve(override, kEnglishPhraseGenerationSystemPrompt)}\n\n'
@@ -64,9 +65,18 @@ String buildPictureStoryPlanningPrompt(String? override) =>
     '${_resolve(override, kPictureStoryImageGenerationSystemPrompt)}\n\n'
     '当前任务仅规划适合儿童的单图场景，每题一幅图，场景要有差异。'
     '只描述一个可见时刻，不拼图、不分镜，不含暴力、成人、危险动作或可识别的真实孩子信息。\n'
-    '只输出严格 JSON 数组，每项包含 imagePrompt（中文画面描述，'
+    '请求会提供本批次预分配的方向候选。每个方向只使用一次，所有方向均须覆盖。'
+    '只输出严格 JSON 数组，每项严格包含 directionId 和 imagePrompt（中文画面描述，'
     '建议 150–300 字，最多 $kPictureStorySceneDescriptionMaxLength 字）。'
-    '描述具体可见的人物、环境、动作和物体关系。不要先编题目或答案。';
+    'directionId 必须来自本次请求给出的候选。描述具体可见的人物、环境、动作和物体关系。'
+    '不要先编题目或答案，不得把一个场景换颜色或装饰后冒充不同场景。';
+
+String appendPictureStorySceneDirection(
+  String imagePrompt,
+  String sceneDirectionInstruction,
+) =>
+    '${imagePrompt.trim()}\n\n必须遵守的场景方向：\n'
+    '${sceneDirectionInstruction.trim()}';
 
 /// 将具体场景转为题图请求，保留单图叙事和教材插图的画面要求。
 String buildPictureStoryImagePrompt(
@@ -74,9 +84,8 @@ String buildPictureStoryImagePrompt(
   String? promptOverride,
 }) =>
     '${_resolve(promptOverride, kPictureStoryImageGenerationSystemPrompt)}\n\n'
-    '当前任务是绘制下面的具体场景，人物动作和物体关系清楚。'
-    '单张完整场景，不拼图、不分镜，不同时表现多个时刻或无关事件；'
-    '不加文字、题目、答案、水印或标志。避免暴力、危险模仿及成人内容。\n'
+    '画一幅单图，只表现这一时刻；不拼图、不分镜，不加文字/答案/水印，'
+    '避免暴力、危险模仿及成人内容。\n'
     '具体场景：\n${sceneDescription.trim()}';
 
 String buildPictureStoryQuestionPrompt(String? override) =>

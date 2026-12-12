@@ -7,6 +7,7 @@ import 'package:poemath/core/services/backup_service.dart';
 import 'package:poemath/core/services/secure_credential_store.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/image_generation_config.dart';
+import 'package:poemath/data/repositories/ai_generation_rotation_repository.dart';
 
 import '../../helpers/hive_test_helper.dart';
 import '../../helpers/parent_access_test_helper.dart';
@@ -67,6 +68,35 @@ void main() {
     expect(accepted['tts_speed'], isA<double>());
     expect(accepted['assistant_bubble_dx'], isA<double>());
     expect(jsonEncode(incoming), original);
+  });
+
+  test('轮转状态仅接受严格版本化 JSON，坏值按 key 跳过', () {
+    final key = AiGenerationRotationRepository.settingsKey;
+    const valid =
+        '{"schemaVersion":1,"profiles":{"default":{"wordProblemCursor":4,"pictureStoryCursor":7}}}';
+    expect(
+      BackupSettingsPolicy.acceptedSettings({
+        key: valid,
+        'theme_mode': 'dark',
+      }, readLocalMathBatchSize: _unexpectedLocalRead),
+      {key: valid, 'theme_mode': 'dark'},
+    );
+
+    for (final invalid in [
+      '{',
+      '{"schemaVersion":2,"profiles":{}}',
+      '{"schemaVersion":1,"profiles":{"default":{"wordProblemCursor":-1,"pictureStoryCursor":0}}}',
+      '{"schemaVersion":1,"profiles":{"default":{"wordProblemCursor":0,"pictureStoryCursor":0,"history":[]}}}',
+    ]) {
+      expect(
+        BackupSettingsPolicy.acceptedSettings({
+          key: invalid,
+          'theme_mode': 'dark',
+        }, readLocalMathBatchSize: _unexpectedLocalRead),
+        {'theme_mode': 'dark'},
+        reason: invalid,
+      );
+    }
   });
 
   test('应用题和看图表达目标可随备份恢复且校验 1 到 10', () {

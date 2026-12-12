@@ -213,12 +213,20 @@ void main() {
       }
       if (planning) {
         await beforeGoodPlan?.call();
+        final userData = jsonDecode(content) as Map<String, dynamic>;
+        final directions = userData['directionCandidates'] as List<dynamic>;
         return _completion(
           invalidPlan
               ? []
               : [
-                  {'imagePrompt': '小朋友在雨中分享雨伞。'},
-                  {'imagePrompt': '小朋友在教室帮同学捡起书本。'},
+                  {
+                    'directionId': directions[0]['directionId'],
+                    'imagePrompt': '小朋友在雨中分享雨伞。',
+                  },
+                  {
+                    'directionId': directions[1]['directionId'],
+                    'imagePrompt': '小朋友在教室帮同学捡起书本。',
+                  },
                 ],
           streaming: streaming,
         );

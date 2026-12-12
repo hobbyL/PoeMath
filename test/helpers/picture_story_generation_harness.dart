@@ -132,9 +132,14 @@ class PictureStoryGenerationHarness {
       await settings.gates['plan']?.wait();
       if (fallbackTwice && model == 'gpt-4o') return http.Response('', 503);
       if (invalidPlan) return completion(<Object>[]);
+      final userData = jsonDecode(content) as Map<String, dynamic>;
+      final directions = userData['directionCandidates'] as List<dynamic>;
       return completion([
         for (var i = 0; i < service.readDraft('default')!.options.count; i++)
-          {'imagePrompt': '第 $i 个场景：孩子在公园观察花朵。'},
+          {
+            'directionId': directions[i]['directionId'],
+            'imagePrompt': '第 $i 个场景：孩子在公园观察花朵。',
+          },
       ]);
     }
     captionCalls++;

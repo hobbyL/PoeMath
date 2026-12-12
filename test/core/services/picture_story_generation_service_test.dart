@@ -20,6 +20,7 @@ import 'package:poemath/core/services/llm/llm_scenario.dart';
 import 'package:poemath/core/services/parent_access_service.dart';
 import 'package:poemath/core/services/picture_story_generation_service.dart';
 import 'package:poemath/core/services/picture_story_image_service.dart';
+import 'package:poemath/core/services/picture_story_scene_directions.dart';
 import 'package:poemath/core/services/secure_credential_store.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
@@ -49,6 +50,13 @@ const _imageConfig = ImageGenerationConfig(
   apiKey: 'test-image-key',
 );
 
+List<PictureStorySceneDirection> _testDirections(int count) =>
+    PictureStorySceneDirections.reserve(
+      themes: const ['自然观察', '友爱互助'],
+      cursor: 0,
+      count: count,
+    );
+
 http.Response _completion(
   Object content, {
   bool sse = false,
@@ -63,12 +71,12 @@ http.Response _completion(
         text.substring(midpoint),
       ])
         'data: ${jsonEncode({
-              'choices': [
-                {
-                  'delta': {'content': part},
-                },
-              ],
-            })}\n\n',
+          'choices': [
+            {
+              'delta': {'content': part},
+            },
+          ],
+        })}\n\n',
       if (complete) 'data: [DONE]\n\n',
     ];
     return http.Response.bytes(
@@ -192,89 +200,96 @@ void main() {
   PictureStoryGenerationService createService({
     PictureStoryImageService? imageService,
     bool sse = false,
-  }) =>
-      PictureStoryGenerationService(
-        images: imageService ?? images,
-        repository: repository,
-        llmFactory: (active) => LlmClient(
-          isActive: active,
-          httpClient: MockClient((request) async {
-            final body = jsonDecode(request.body) as Map<String, dynamic>;
-            final useSse = sse && body['stream'] == true;
-            final messages = body['messages'] as List<dynamic>;
-            final content = (messages.last as Map<String, dynamic>)['content'];
-            if (content is String) {
-              planRequests.add(body);
-              planCalls++;
-              requestOrder.add('规划');
-              if (streamingUnavailable && useSse) {
-                return http.Response(
-                  'data: {"error":{"type":"server_error"}}\n\n',
-                  200,
-                );
-              }
-              if (incompleteSsePlans && !useSse) {
-                return http.Response('', 503);
-              }
-              final saved = service.readDraft('default')!;
-              if (planningResponses.isNotEmpty) {
-                return _completion(planningResponses.removeAt(0), sse: useSse);
-              }
-              return _completion([
-                for (var i = 0; i < saved.options.count; i++)
-                  {'imagePrompt': plannedImagePrompt ?? '场景 $i：公园里的孩子观察花朵。'},
-              ], sse: useSse, complete: !incompleteSsePlans);
-            }
-            captionCalls++;
-            requestOrder.add('看图 $captionCalls');
-            captionRequests.add(body);
-            if (incompleteSseCaptions && !useSse) {
-              return _completion({'title': '不完整内容'});
-            }
-            if (captionStatus != null) {
-              return http.Response('private provider response', captionStatus!);
-            }
-            if (captionLimitNotice != null) {
-              return _completion(captionLimitNotice!, sse: useSse);
-            }
-            if (captionCalls == failCaption) {
-              return _completion({'title': '不完整内容'}, sse: useSse);
-            }
-            return _completion(
-              {
-                'title': '观察花朵 $captionCalls',
-                'theme': '',
-                'sceneFacts': ['孩子在看花朵'],
-                'questions': ['你看到了什么？', '想象孩子接下来会做什么？'],
-                'goals': <String>[],
-                'reference': '',
-              },
-              sse: useSse,
-              complete: !incompleteSseCaptions,
+  }) => PictureStoryGenerationService(
+    images: imageService ?? images,
+    repository: repository,
+    llmFactory: (active) => LlmClient(
+      isActive: active,
+      httpClient: MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        final useSse = sse && body['stream'] == true;
+        final messages = body['messages'] as List<dynamic>;
+        final content = (messages.last as Map<String, dynamic>)['content'];
+        if (content is String) {
+          planRequests.add(body);
+          planCalls++;
+          requestOrder.add('规划');
+          if (streamingUnavailable && useSse) {
+            return http.Response(
+              'data: {"error":{"type":"server_error"}}\n\n',
+              200,
             );
-          }),
-        ),
-        imageFactory: (active) {
-          imageClients++;
-          return ImageGenerationClient(
-            isActive: active,
-            httpClient: MockClient((request) async {
-              imageRequests
-                  .add(jsonDecode(request.body) as Map<String, dynamic>);
-              imageCalls++;
-              requestOrder.add('生图 $imageCalls');
-              return http.Response(
-                jsonEncode({
-                  'data': [
-                    {'b64_json': base64Encode(png)},
-                  ],
-                }),
-                200,
-              );
-            }),
+          }
+          if (incompleteSsePlans && !useSse) {
+            return http.Response('', 503);
+          }
+          final saved = service.readDraft('default')!;
+          if (planningResponses.isNotEmpty) {
+            return _completion(planningResponses.removeAt(0), sse: useSse);
+          }
+          final userData = jsonDecode(content) as Map<String, dynamic>;
+          final directions = userData['directionCandidates'] as List<dynamic>;
+          return _completion(
+            [
+              for (var i = 0; i < saved.options.count; i++)
+                {
+                  'directionId': directions[i]['directionId'],
+                  'imagePrompt': plannedImagePrompt ?? '场景 $i：公园里的孩子观察花朵。',
+                },
+            ],
+            sse: useSse,
+            complete: !incompleteSsePlans,
           );
-        },
+        }
+        captionCalls++;
+        requestOrder.add('看图 $captionCalls');
+        captionRequests.add(body);
+        if (incompleteSseCaptions && !useSse) {
+          return _completion({'title': '不完整内容'});
+        }
+        if (captionStatus != null) {
+          return http.Response('private provider response', captionStatus!);
+        }
+        if (captionLimitNotice != null) {
+          return _completion(captionLimitNotice!, sse: useSse);
+        }
+        if (captionCalls == failCaption) {
+          return _completion({'title': '不完整内容'}, sse: useSse);
+        }
+        return _completion(
+          {
+            'title': '观察花朵 $captionCalls',
+            'theme': '',
+            'sceneFacts': ['孩子在看花朵'],
+            'questions': ['你看到了什么？', '想象孩子接下来会做什么？'],
+            'goals': <String>[],
+            'reference': '',
+          },
+          sse: useSse,
+          complete: !incompleteSseCaptions,
+        );
+      }),
+    ),
+    imageFactory: (active) {
+      imageClients++;
+      return ImageGenerationClient(
+        isActive: active,
+        httpClient: MockClient((request) async {
+          imageRequests.add(jsonDecode(request.body) as Map<String, dynamic>);
+          imageCalls++;
+          requestOrder.add('生图 $imageCalls');
+          return http.Response(
+            jsonEncode({
+              'data': [
+                {'b64_json': base64Encode(png)},
+              ],
+            }),
+            200,
+          );
+        }),
       );
+    },
+  );
 
   Future<PictureStoryGenerationDraft> start({
     int count = 3,
@@ -391,10 +406,33 @@ void main() {
     expect(prompt, startsWith('图' * kPictureStoryImagePromptMaxLength));
     expect(prompt, contains('主题：${options.themes.join('、')}'));
     expect(prompt, contains('难度：${options.level.label}'));
-    expect(prompt, endsWith(options.requirements));
+    expect(prompt, contains(options.requirements));
     expect(prompt.runes.length, lessThanOrEqualTo(4000));
     final candidate = saved.candidates.single;
-    expect(prompt, endsWith(candidate.imagePrompt));
+    expect(prompt, contains(candidate.imagePrompt));
+    expect(candidate.sceneDirectionId, isNotNull);
+    final direction = PictureStorySceneDirections.find(
+      candidate.sceneDirectionId!,
+    )!;
+    expect(prompt, contains(direction.imageInstruction));
+    expect(prompt, contains('必须遵守的场景方向'));
+    expect(
+      candidate
+          .copyWith(stage: PictureStoryGenerationStage.failed)
+          .sceneDirectionId,
+      candidate.sceneDirectionId,
+    );
+    final oldDraftJson = jsonDecode(saved.encode()) as Map<String, dynamic>;
+    final oldCandidate =
+        (oldDraftJson['candidates'] as List).single as Map<String, dynamic>;
+    oldCandidate.remove('sceneDirectionId');
+    expect(
+      PictureStoryGenerationDraft.fromJson(oldDraftJson)
+          .candidates
+          .single
+          .sceneDirectionId,
+      isNull,
+    );
     final messages = captionRequests.single['messages'] as List;
     expect(messages.first['content'], startsWith('从画面中的动作提问'));
     final parts = messages.last['content'] as List;
@@ -419,6 +457,21 @@ void main() {
       '观察花朵 1',
       '观察花朵 2',
     ]);
+    expect(
+      draft.candidates.map((item) => item.sceneDirectionId).toSet(),
+      hasLength(2),
+    );
+    expect(imageRequests.map((item) => item['prompt']).toSet(), hasLength(2));
+    for (final candidate in draft.candidates) {
+      final direction = PictureStorySceneDirections.find(
+        candidate.sceneDirectionId!,
+      )!;
+      final imageRequest = imageRequests.singleWhere(
+        (request) =>
+            (request['prompt'] as String).contains(direction.imageInstruction),
+      );
+      expect(imageRequest['prompt'], contains(candidate.imagePrompt));
+    }
     expect(planRequests.single['stream'], isTrue);
     for (final (index, request) in captionRequests.indexed) {
       expect(request['stream'], isTrue);
@@ -448,14 +501,20 @@ void main() {
       hasLength(3),
     );
     expect(requestOrder, [
-      '规划', '规划',
-      '生图 1', '看图 1',
-      '生图 2', '看图 2',
-      '生图 3', '看图 3',
+      '规划',
+      '规划',
+      '生图 1',
+      '看图 1',
+      '生图 2',
+      '看图 2',
+      '生图 3',
+      '看图 3',
     ]);
     expect(planRequests.map((request) => request['stream']), [true, null]);
     expect(captionRequests.map((request) => request['stream']), [
-      null, null, null,
+      null,
+      null,
+      null,
     ]);
     expect(draft.candidates.every((item) => item.edit.image != null), isTrue);
     expect(repository.catalogState().versions, isEmpty);
@@ -517,6 +576,7 @@ void main() {
     expect(planning, startsWith('用水彩描绘孩子互助的小事\n\n'));
     expect(planning, isNot(contains('先观察画面，再用短句表达')));
     expect(planning, contains('只输出严格 JSON 数组'));
+    expect(planning, contains('directionId'));
     expect(planning, contains('imagePrompt'));
     expect(planning, contains('不要先编题目或答案'));
     expect(planning, contains('不拼图、不分镜'));
@@ -543,8 +603,14 @@ void main() {
   test('生图提示词和规划场景均达长度上限时仍可实际请求，出题提示独立生效', () async {
     plannedImagePrompt = '场' * kPictureStorySceneDescriptionMaxLength;
     planningResponses.add([
-      {'imagePrompt': plannedImagePrompt},
-      {'imagePrompt': '景' * kPictureStorySceneDescriptionMaxLength},
+      {
+        'directionId': _testDirections(2)[0].id,
+        'imagePrompt': plannedImagePrompt,
+      },
+      {
+        'directionId': _testDirections(2)[1].id,
+        'imagePrompt': '景' * kPictureStorySceneDescriptionMaxLength,
+      },
     ]);
     final draft = await start(
       count: 2,
@@ -555,7 +621,8 @@ void main() {
     expect(requestOrder, ['规划', '生图 1', '看图 1', '生图 2', '看图 2']);
     final prompt = imageRequests.first['prompt'] as String;
     expect(prompt.runes.length, lessThanOrEqualTo(4000));
-    expect(prompt, endsWith(plannedImagePrompt!));
+    expect(prompt, contains(plannedImagePrompt!));
+    expect(prompt, contains('方向：'));
     expect(CloudUsageService.instance.used(CloudUsageKind.imageGeneration), 2);
     expect(CloudUsageService.instance.used(CloudUsageKind.llm), 3);
   });
@@ -597,12 +664,35 @@ void main() {
     expect(CloudUsageService.instance.used(CloudUsageKind.imageGeneration), 0);
   });
 
+  test('多题规划拒绝重复方向或重复描述，不启动图片生成', () async {
+    final directions = _testDirections(2);
+    planningResponses.addAll([
+      [
+        {'directionId': directions[0].id, 'imagePrompt': '孩子在公园观察蝴蝶。'},
+        {'directionId': directions[0].id, 'imagePrompt': '孩子在教室帮助同学。'},
+      ],
+      [
+        {'directionId': directions[0].id, 'imagePrompt': '孩子在公园观察蝴蝶。'},
+        {'directionId': directions[1].id, 'imagePrompt': '孩子在公园观察蝴蝶！'},
+      ],
+    ]);
+
+    await expectLater(start(count: 2), throwsA(isA<LlmResponseFormatError>()));
+    expect(requestOrder, ['规划', '规划']);
+    expect(imageCalls, 0);
+    expect(service.readDraft('default')!.candidates, isEmpty);
+  });
+
   for (final count in [2, 3, 4, 5]) {
     test('多题规划接受 scenes 对象，$count 题均完整生成并保留顺序', () async {
       service = createService(sse: true);
       planningResponses.add({
         'scenes': [
-          for (var i = 0; i < count; i++) {'imagePrompt': '场景 $i：孩子在不同地点帮助伙伴。'},
+          for (var i = 0; i < count; i++)
+            {
+              'directionId': _testDirections(count)[i].id,
+              'imagePrompt': '场景 $i：孩子在不同地点帮助伙伴。',
+            },
         ],
       });
       final draft = await start(count: count);
@@ -620,11 +710,11 @@ void main() {
   test('规划数量不足只补缺项，完整规划之前不发起生图', () async {
     planningResponses.addAll([
       [
-        {'imagePrompt': '孩子在公园观察蝴蝶。'},
+        {'directionId': _testDirections(3)[0].id, 'imagePrompt': '孩子在公园观察蝴蝶。'},
       ],
       [
-        {'imagePrompt': '孩子在教室帮助同学。'},
-        {'imagePrompt': '孩子在家整理玩具。'},
+        {'directionId': _testDirections(3)[1].id, 'imagePrompt': '孩子在教室帮助同学。'},
+        {'directionId': _testDirections(3)[2].id, 'imagePrompt': '孩子在家整理玩具。'},
       ],
     ]);
     final draft = await start(count: 3);
@@ -645,11 +735,13 @@ void main() {
     service = createService(sse: true);
     await expectLater(
       start(count: 2),
-      throwsA(isA<LlmServerError>().having(
-        (error) => error.message,
-        'message',
-        contains('HTTP 503'),
-      )),
+      throwsA(
+        isA<LlmServerError>().having(
+          (error) => error.message,
+          'message',
+          contains('HTTP 503'),
+        ),
+      ),
     );
     expect(planCalls, 2);
     expect(imageCalls, 0);
@@ -759,7 +851,8 @@ void main() {
       expect(prompt, contains('平面手绘儿童教材插图'));
       expect(prompt, contains('正在做什么、与谁或什么物体互动'));
       expect(prompt, contains('不拼图、不分镜'));
-      expect(prompt, endsWith('具体场景：\n场景 $i：公园里的孩子观察花朵。'));
+      expect(prompt, contains('具体场景：\n场景 $i：公园里的孩子观察花朵。'));
+      expect(prompt, contains('必须遵守的场景方向'));
     }
     expect(draft.candidates.map((c) => c.id).toSet().length, 3);
     expect(repository.catalogState().versions, isEmpty);
@@ -776,10 +869,14 @@ void main() {
       isTrue,
     );
     for (final request in captionRequests) {
-      final parts = ((request['messages'] as List<dynamic>).last
-          as Map<String, dynamic>)['content'] as List<dynamic>;
-      final url = ((parts.last as Map<String, dynamic>)['image_url']
-          as Map<String, dynamic>)['url'] as String;
+      final parts =
+          ((request['messages'] as List<dynamic>).last
+                  as Map<String, dynamic>)['content']
+              as List<dynamic>;
+      final url =
+          ((parts.last as Map<String, dynamic>)['image_url']
+                  as Map<String, dynamic>)['url']
+              as String;
       final uploaded = base64Decode(url.split(',').last);
       expect(
         uploaded.length,
@@ -790,8 +887,8 @@ void main() {
       expect(utf8.encode(jsonEncode(request)).length, lessThan(1024 * 1024));
       expect(jsonEncode(parts), isNot(contains('场景 0')));
     }
-    final reopened =
-        PictureStoryGenerationService(images: images).readDraft('default')!;
+    final reopened = PictureStoryGenerationService(images: images)
+        .readDraft('default')!;
     expect(reopened.encode(), draft.encode());
     expect(CloudUsageService.instance.used(CloudUsageKind.llm), 4);
     expect(CloudUsageService.instance.used(CloudUsageKind.imageGeneration), 3);
@@ -869,6 +966,8 @@ void main() {
     captionStatus = 400;
     var draft = await start(count: 1);
     final failed = draft.candidates.single;
+    final originalDirectionId = failed.sceneDirectionId;
+    expect(originalDirectionId, isNotNull);
     expect(failed.stage, PictureStoryGenerationStage.failed);
     expect(failed.error, '看图模型服务请求失败，请检查服务或稍后重试');
     expect(draft.readyCount, 0);
@@ -884,6 +983,7 @@ void main() {
     draft = service.readDraft('default')!;
     expect(draft.readyCount, 1);
     expect(draft.candidates.single.edit.image, failed.edit.image);
+    expect(draft.candidates.single.sceneDirectionId, originalDirectionId);
     expect(planCalls, 0);
     expect(imageCalls, 1);
     expect(captionCalls, 2);
@@ -981,6 +1081,9 @@ void main() {
       paused.candidates.first.stage,
       PictureStoryGenerationStage.imageReady,
     );
+    final savedDirectionIds = paused.candidates
+        .map((candidate) => candidate.sceneDirectionId)
+        .toList();
     expect(paused.candidates.first.edit.image, isNotNull);
     expect(imageCalls, 1);
     expect(captionCalls, 0);
@@ -992,7 +1095,12 @@ void main() {
       imageConfig: _imageConfig,
       isActive: () => true,
     );
-    expect(service.readDraft('default')!.readyCount, 3);
+    final resumed = service.readDraft('default')!;
+    expect(resumed.readyCount, 3);
+    expect(
+      resumed.candidates.map((candidate) => candidate.sceneDirectionId),
+      savedDirectionIds,
+    );
     expect(imageCalls, 3);
     expect(planCalls, 1);
   });
@@ -1202,7 +1310,9 @@ void main() {
     );
     for (final item in draft.candidates) {
       expect(
-        trackedRepository.findPrompt(item.id)!.sameContent(item.edit.toPrompt()),
+        trackedRepository
+            .findPrompt(item.id)!
+            .sameContent(item.edit.toPrompt()),
         isTrue,
       );
     }
@@ -1309,8 +1419,7 @@ void main() {
     expect(reopened.catalogState().toJson(), catalog);
     expect(reopened.enabledByProfile(), enabled);
     expect(
-      SettingsRepository(credentialStore: secrets)
-          .imageGenerationProvider!
+      SettingsRepository(credentialStore: secrets).imageGenerationProvider!
           .encode(),
       _imageProvider.encode(),
     );

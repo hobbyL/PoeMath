@@ -1,6 +1,8 @@
 import 'package:poemath/core/services/llm/llm_client.dart';
 import 'package:poemath/core/services/llm/llm_config.dart';
 import 'package:poemath/core/services/llm/llm_models.dart';
+import 'package:poemath/core/utils/profile_scope.dart';
+import 'package:poemath/data/repositories/ai_generation_rotation_repository.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 
 class GeneratedWordProblem {
@@ -25,12 +27,14 @@ class GeneratedWordProblem {
 
 /// 共用生成流程，不导航、不入库。
 class WordProblemGenerationService {
-  const WordProblemGenerationService({
+  WordProblemGenerationService({
     required this.client,
     required this.skeletonFactory,
+    required this.rotationStore,
   });
   final LlmClient client;
   final WordProblemSkeletonFactory skeletonFactory;
+  final AiGenerationRotationStore rotationStore;
 
   Future<List<GeneratedWordProblem>> generate({
     required LlmConfig config,
@@ -54,7 +58,8 @@ class WordProblemGenerationService {
           grade: grade,
           semester: semester,
           topic: selectedTopics[i].name,
-          count: count ~/ selectedTopics.length +
+          count:
+              count ~/ selectedTopics.length +
               (i < count % selectedTopics.length ? 1 : 0),
           difficulty: difficulty,
           skeletonFactory: skeletonFactory,
@@ -62,55 +67,138 @@ class WordProblemGenerationService {
     };
     final plans = [
       for (var i = 0; i < count; i++)
-        plansByTopic[selectedTopics[i % selectedTopics.length]]![
-            i ~/ selectedTopics.length],
+        plansByTopic[selectedTopics[i % selectedTopics.length]]![i ~/
+            selectedTopics.length],
     ];
+    final profileId = ProfileScope.currentId;
+    final profileRevision = ProfileScope.revision;
+    if (!isActive() ||
+        profileId != ProfileScope.currentId ||
+        profileRevision != ProfileScope.revision) {
+      throw const LlmGenerationCancelled();
+    }
+    final rotationStart = await rotationStore.reserveWordProblemPositions(
+      profileId: profileId,
+      count: plans.length,
+    );
+    if (!isActive() ||
+        profileId != ProfileScope.currentId ||
+        profileRevision != ProfileScope.revision) {
+      throw const LlmGenerationCancelled();
+    }
+    final candidateSet = _rotatedCandidateOptions(plans, rotationStart);
     final result = await client.chooseWordProblemScenes(
       config: config,
       plans: plans,
+      candidateOptions: candidateSet.options,
       grade: grade,
       semester: semester,
       topic: selectedTopics.map((topic) => topic.label).join('、'),
       isActive: isActive,
       promptOverride: promptOverride,
     );
-    if (!isActive()) throw const LlmGenerationCancelled();
+    if (!isActive() ||
+        profileId != ProfileScope.currentId ||
+        profileRevision != ProfileScope.revision) {
+      throw const LlmGenerationCancelled();
+    }
     final choices = {for (final choice in result.choices) choice.index: choice};
-    return List.unmodifiable([
-      for (var i = 0; i < plans.length; i++)
+    final generated = <GeneratedWordProblem>[];
+    for (var i = 0; i < plans.length; i++) {
+      final choice = choices[i + 1];
+      final fallback = candidateSet.preferred[i];
+      generated.add(
         _render(
           plans[i],
-          choices[i + 1],
           selectedTopics[i % selectedTopics.length],
+          sceneId: choice?.sceneId ?? fallback.sceneId,
+          variantId: choice?.variantId ?? fallback.variantId,
+          fromAi: choice != null,
         ),
-    ]);
+      );
+    }
+    return List.unmodifiable(generated);
   }
+
+  static _WordProblemCandidateSet _rotatedCandidateOptions(
+    List<WordProblemPlan> plans,
+    int cursor,
+  ) {
+    final reserved = <String>{};
+    final allOptions = <List<LlmWordProblemSceneOption>>[];
+    final preferred = <LlmWordProblemSceneOption>[];
+    for (var index = 0; index < plans.length; index++) {
+      final pool = [
+        for (final variantId in WordProblemCatalog.variantIds)
+          for (final scene in WordProblemCatalog.forRelation(
+            plans[index].relation,
+          ))
+            LlmWordProblemSceneOption(sceneId: scene.id, variantId: variantId),
+      ];
+      final offset = ((cursor % pool.length) + index) % pool.length;
+      final ordered = [
+        for (var step = 0; step < pool.length; step++)
+          pool[(offset + step) % pool.length],
+      ];
+      final primary = ordered.firstWhere(
+        (option) => !reserved.contains(_optionKey(option)),
+        orElse: () => ordered.first,
+      );
+      final options = [
+        primary,
+        for (final option in ordered)
+          if (_optionKey(option) != _optionKey(primary) &&
+              !reserved.contains(_optionKey(option)))
+            option,
+      ];
+      reserved.add(_optionKey(primary));
+      preferred.add(primary);
+      allOptions.add(List.unmodifiable(options));
+    }
+    return _WordProblemCandidateSet(
+      options: List.unmodifiable(allOptions),
+      preferred: List.unmodifiable(preferred),
+    );
+  }
+
+  static String _optionKey(LlmWordProblemSceneOption option) =>
+      '${option.sceneId}\u0000${option.variantId}';
 
   GeneratedWordProblem _render(
     WordProblemPlan initial,
-    LlmWordProblemSceneChoice? choice,
-    WordProblemTopic topic,
-  ) {
-    final plan = choice == null
-        ? initial
-        : WordProblemPlanGenerator.withScene(
-            initial.skeleton,
-            initial.relation,
-            choice.sceneId,
-            variantId: choice.variantId,
-            version: initial.version,
-          );
+    WordProblemTopic topic, {
+    required String sceneId,
+    required String variantId,
+    required bool fromAi,
+  }) {
+    final plan = WordProblemPlanGenerator.withScene(
+      initial.skeleton,
+      initial.relation,
+      sceneId,
+      variantId: variantId,
+      version: initial.version,
+    );
     final validation = WordProblemPlanRules.validate(plan);
     final rendered = WordProblemRenderer.render(plan);
     return GeneratedWordProblem(
       plan: plan,
       topic: topic,
-      source: choice == null
-          ? WordProblemSource.localTemplate
-          : WordProblemSource.aiScene,
+      source: fromAi
+          ? WordProblemSource.aiScene
+          : WordProblemSource.localTemplate,
       text: rendered.text,
       explanation: rendered.explanation,
       validation: validation,
     );
   }
+}
+
+class _WordProblemCandidateSet {
+  const _WordProblemCandidateSet({
+    required this.options,
+    required this.preferred,
+  });
+
+  final List<List<LlmWordProblemSceneOption>> options;
+  final List<LlmWordProblemSceneOption> preferred;
 }

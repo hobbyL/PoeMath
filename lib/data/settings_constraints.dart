@@ -5,6 +5,7 @@ import 'package:poemath/domain/answer_feedback_sound.dart';
 import 'package:poemath/domain/daily_goal_activity.dart';
 import 'package:poemath/data/models/profile_avatar.dart';
 import 'package:poemath/data/models/profile_nickname.dart';
+import 'package:poemath/data/repositories/ai_generation_rotation_repository.dart';
 import 'package:poemath/domain/math_check_in_eligibility.dart';
 import 'package:poemath/domain/math_practice_goal.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
@@ -36,6 +37,8 @@ class SettingsConstraints {
     return switch (key) {
       ProfileAvatar.settingsKey => ProfileAvatar.accepts(value),
       ProfileNickname.settingsKey => ProfileNickname.accepts(value),
+      AiGenerationRotationRepository.settingsKey =>
+        AiGenerationRotationRepository.accepts(value),
       CompletionSound.settingsKey => CompletionSound.fromId(value) != null,
       AnswerFeedbackSound.settingsKey =>
         AnswerFeedbackSound.fromId(value) != null,

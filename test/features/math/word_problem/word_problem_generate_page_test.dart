@@ -41,8 +41,11 @@ final class _MemoryCredentialStore extends SecureCredentialStore {
       Future.value(_keysByConfigId[configId]);
 }
 
-const _config =
-    LlmConfig(baseUrl: 'https://llm.example.com', apiKey: '', model: 'test');
+const _config = LlmConfig(
+  baseUrl: 'https://llm.example.com',
+  apiKey: '',
+  model: 'test',
+);
 
 class _DelayedSettingsRepository extends SettingsRepository {
   final pending = Completer<LlmConfig?>();
@@ -115,27 +118,28 @@ void main() {
     await _pumpDelayedGenerator(
       tester,
       settings,
-      skeletons: ({
-        required int grade,
-        required String semester,
-        required String topic,
-        required int count,
-        DifficultyLevel difficulty = DifficultyLevel.medium,
-      }) {
-        skeletonCounts.putIfAbsent(topic, () => count);
-        return List.generate(
-          count,
-          (index) => ProblemSkeleton(
-            operands: [12 + index, 4],
-            operators: [
-              topic == 'addition' ? Operator.add : Operator.subtract,
-            ],
-            answer: topic == 'addition' ? 16 + index : 8 + index,
-            unitHint: '个',
-            difficulty: 1,
-          ),
-        );
-      },
+      skeletons:
+          ({
+            required int grade,
+            required String semester,
+            required String topic,
+            required int count,
+            DifficultyLevel difficulty = DifficultyLevel.medium,
+          }) {
+            skeletonCounts.putIfAbsent(topic, () => count);
+            return List.generate(
+              count,
+              (index) => ProblemSkeleton(
+                operands: [12 + index, 4],
+                operators: [
+                  topic == 'addition' ? Operator.add : Operator.subtract,
+                ],
+                answer: topic == 'addition' ? 16 + index : 8 + index,
+                unitHint: '个',
+                difficulty: 1,
+              ),
+            );
+          },
       client: MockClient((request) async {
         final body = jsonDecode(request.body) as Map;
         final prompt = body['messages'].last['content'] as String;
@@ -143,24 +147,23 @@ void main() {
             jsonDecode(prompt.substring(prompt.indexOf('['))) as List;
         return http.Response.bytes(
           utf8.encode(
-            jsonEncode(
-              {
-                'choices': [
-                  {
-                    'message': {
-                      'content': jsonEncode([
-                        for (final item in candidates)
-                          {
-                            'index': item['index'],
-                            'sceneId': item['sceneCandidates'].first['sceneId'],
-                            'variantId': 'standard',
-                          },
-                      ]),
-                    },
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {
+                    'content': jsonEncode([
+                      for (final item in candidates)
+                        {
+                          'index': item['index'],
+                          'sceneId': item['choiceCandidates'].first['sceneId'],
+                          'variantId':
+                              item['choiceCandidates'].first['variantId'],
+                        },
+                    ]),
                   },
-                ],
-              },
-            ),
+                },
+              ],
+            }),
           ),
           200,
           headers: {'content-type': 'application/json; charset=utf-8'},
@@ -196,10 +199,10 @@ void main() {
 
     expect(skeletonCounts, {'addition': 4, 'subtraction': 3});
     expect(preview, isNotNull);
-    expect(
-      preview!.topics,
-      [WordProblemTopic.addition, WordProblemTopic.subtraction],
-    );
+    expect(preview!.topics, [
+      WordProblemTopic.addition,
+      WordProblemTopic.subtraction,
+    ]);
     expect(preview!.items, hasLength(7));
     expect(preview!.items.map((item) => item.topic), [
       WordProblemTopic.addition,
@@ -220,8 +223,9 @@ void main() {
 
   testWidgets('生成页失败后切换同服务商候选，保存默认且只进入一次预览', (tester) async {
     final settings = (await tester.runAsync(() async {
-      final repo =
-          SettingsRepository(credentialStore: _MemoryCredentialStore());
+      final repo = SettingsRepository(
+        credentialStore: _MemoryCredentialStore(),
+      );
       await repo.saveLlmProviderConfig(
         id: 'p1',
         name: '',
@@ -237,23 +241,23 @@ void main() {
     await _pumpDelayedGenerator(
       tester,
       settings,
-      skeletons: ({
-        required int grade,
-        required String semester,
-        required String topic,
-        required int count,
-        DifficultyLevel difficulty = DifficultyLevel.medium,
-      }) =>
-          List.filled(
-        count,
-        const ProblemSkeleton(
-          operands: [12, 4],
-          operators: [Operator.add],
-          answer: 16,
-          unitHint: '支',
-          difficulty: 1,
-        ),
-      ),
+      skeletons:
+          ({
+            required int grade,
+            required String semester,
+            required String topic,
+            required int count,
+            DifficultyLevel difficulty = DifficultyLevel.medium,
+          }) => List.filled(
+            count,
+            const ProblemSkeleton(
+              operands: [12, 4],
+              operators: [Operator.add],
+              answer: 16,
+              unitHint: '支',
+              difficulty: 1,
+            ),
+          ),
       client: MockClient((request) async {
         final model = (jsonDecode(request.body) as Map)['model'] as String;
         models.add(model);
@@ -275,7 +279,7 @@ void main() {
                       ),
                     ),
                   },
-                }
+                },
               ],
             }),
           ),
@@ -330,16 +334,17 @@ void main() {
     await _pumpDelayedGenerator(
       tester,
       settings,
-      skeletons: ({
-        required int grade,
-        required String semester,
-        required String topic,
-        required int count,
-        DifficultyLevel difficulty = DifficultyLevel.medium,
-      }) {
-        skeletonCalls++;
-        return [];
-      },
+      skeletons:
+          ({
+            required int grade,
+            required String semester,
+            required String topic,
+            required int count,
+            DifficultyLevel difficulty = DifficultyLevel.medium,
+          }) {
+            skeletonCalls++;
+            return [];
+          },
       onPreview: (_) => previewCalls++,
     );
     await tester.tap(find.text('生成 10 题'));
@@ -365,23 +370,23 @@ void main() {
     await _pumpDelayedGenerator(
       tester,
       settings,
-      skeletons: ({
-        required int grade,
-        required String semester,
-        required String topic,
-        required int count,
-        DifficultyLevel difficulty = DifficultyLevel.medium,
-      }) =>
-          List.filled(
-        count,
-        const ProblemSkeleton(
-          operands: [12, 4],
-          operators: [Operator.add],
-          answer: 16,
-          unitHint: '支',
-          difficulty: 1,
-        ),
-      ),
+      skeletons:
+          ({
+            required int grade,
+            required String semester,
+            required String topic,
+            required int count,
+            DifficultyLevel difficulty = DifficultyLevel.medium,
+          }) => List.filled(
+            count,
+            const ProblemSkeleton(
+              operands: [12, 4],
+              operators: [Operator.add],
+              answer: 16,
+              unitHint: '支',
+              difficulty: 1,
+            ),
+          ),
       client: MockClient(
         (_) async => http.Response.bytes(
           utf8.encode(
@@ -571,9 +576,7 @@ void main() {
   testWidgets('未配置 LLM 时显示引导态而非生成表单', (tester) async {
     // Hive settings 中无 llmBaseUrl/llmModel → readLlmConfig 返回 null。
     await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(home: WordProblemGeneratePage()),
-      ),
+      const ProviderScope(child: MaterialApp(home: WordProblemGeneratePage())),
     );
     await tester.pumpAndSettle();
 
@@ -621,8 +624,7 @@ void main() {
               required String topic,
               required int count,
               DifficultyLevel difficulty = DifficultyLevel.medium,
-            }) =>
-                throw StateError('无法生成目标运算符的加减法骨架'),
+            }) => throw StateError('无法生成目标运算符的加减法骨架'),
           ),
         ],
         child: const MaterialApp(home: WordProblemGeneratePage()),

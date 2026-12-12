@@ -10,8 +10,10 @@ import 'package:poemath/data/models/llm_problem.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/providers/llm_runtime_providers.dart';
 import 'package:poemath/data/repositories/llm_problem_repository.dart';
+import 'package:poemath/data/repositories/ai_generation_rotation_repository.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 import 'package:poemath/core/services/llm/llm_client.dart';
+
 import 'word_problem_generation_service.dart';
 
 /// 骨架生成函数签名（与 [WordProblemSkeletonGenerator.generate] 一致，
@@ -19,19 +21,22 @@ import 'word_problem_generation_service.dart';
 typedef WordProblemSkeletonGeneratorFn = WordProblemSkeletonFactory;
 
 /// 应用题骨架生成器（生成页经此调用；测试可注入失败场景）。
-final wordProblemSkeletonProvider =
-    Provider<WordProblemSkeletonGeneratorFn>((ref) {
+final wordProblemSkeletonProvider = Provider<WordProblemSkeletonGeneratorFn>((
+  ref,
+) {
   return WordProblemSkeletonGenerator.generate;
 });
 
 final wordProblemGenerationServiceProvider =
     Provider<WordProblemGenerationService Function(LlmClient)>((ref) {
-  final skeletonFactory = ref.watch(wordProblemSkeletonProvider);
-  return (client) => WordProblemGenerationService(
+      final skeletonFactory = ref.watch(wordProblemSkeletonProvider);
+      final rotationStore = AiGenerationRotationRepository();
+      return (client) => WordProblemGenerationService(
         client: client,
         skeletonFactory: skeletonFactory,
+        rotationStore: rotationStore,
       );
-});
+    });
 
 /// 应用题题库 repository。
 ///

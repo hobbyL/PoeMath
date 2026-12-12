@@ -80,6 +80,7 @@ Map<String, dynamic> _llmEndpointSettings() => <String, dynamic>{
 
 /// 全量白名单 key 的合法 settings 节（正常旧备份）。
 Map<String, dynamic> _fullWhitelistSettings() => <String, dynamic>{
+  'ai_generation_rotation_v1': '{"schemaVersion":1,"profiles":{}}',
   ProfileAvatar.settingsKey: '{}',
   ProfileNickname.settingsKey: '{}',
   'theme_mode': 'light',

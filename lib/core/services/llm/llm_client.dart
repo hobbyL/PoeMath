@@ -504,6 +504,7 @@ final class LlmClient {
   Future<LlmWordProblemSceneResult> chooseWordProblemScenes({
     required LlmConfig config,
     required List<WordProblemPlan> plans,
+    List<List<LlmWordProblemSceneOption>>? candidateOptions,
     required int grade,
     required String semester,
     required String topic,
@@ -513,6 +514,7 @@ final class LlmClient {
     () => _chooseWordProblemScenes(
       config: config,
       plans: plans,
+      candidateOptions: candidateOptions,
       grade: grade,
       semester: semester,
       topic: topic,
@@ -525,6 +527,7 @@ final class LlmClient {
   Future<LlmWordProblemSceneResult> _chooseWordProblemScenes({
     required LlmConfig config,
     required List<WordProblemPlan> plans,
+    List<List<LlmWordProblemSceneOption>>? candidateOptions,
     required int grade,
     required String semester,
     required String topic,
@@ -533,6 +536,46 @@ final class LlmClient {
   }) async {
     if (plans.isEmpty) {
       return LlmWordProblemSceneResult(choices: [], requestCount: 0);
+    }
+    if (candidateOptions != null && candidateOptions.length != plans.length) {
+      throw ArgumentError.value(
+        candidateOptions.length,
+        'candidateOptions.length',
+        'Must match plans.length',
+      );
+    }
+    final optionsByIndex =
+        candidateOptions ??
+        [
+          for (final plan in plans)
+            [
+              for (final scene in WordProblemCatalog.forRelation(plan.relation))
+                for (final variantId in WordProblemCatalog.variantIds)
+                  LlmWordProblemSceneOption(
+                    sceneId: scene.id,
+                    variantId: variantId,
+                  ),
+            ],
+        ];
+    for (var index = 0; index < plans.length; index++) {
+      final options = optionsByIndex[index];
+      final allowedScenes = WordProblemCatalog.forRelation(
+        plans[index].relation,
+      ).map((scene) => scene.id).toSet();
+      final seen = <String>{};
+      if (options.isEmpty ||
+          options.any(
+            (option) =>
+                !allowedScenes.contains(option.sceneId) ||
+                !WordProblemCatalog.variantIds.contains(option.variantId) ||
+                !seen.add('${option.sceneId}\u0000${option.variantId}'),
+          )) {
+        throw ArgumentError.value(
+          options,
+          'candidateOptions[$index]',
+          'Must contain unique, supported scene and variant pairs',
+        );
+      }
     }
     final accepted = <int, LlmWordProblemSceneChoice>{};
     final systemPrompt = buildWordProblemGenerationPrompt(promptOverride);
@@ -546,6 +589,20 @@ final class LlmClient {
       if (!isActive()) throw const LlmGenerationCancelled();
     }
 
+    Map<String, Object?> candidateJson(
+      WordProblemRelation relation,
+      LlmWordProblemSceneOption option,
+    ) {
+      final scene = WordProblemCatalog.forRelation(relation)
+          .firstWhere((candidate) => candidate.id == option.sceneId);
+      return {
+        'sceneId': option.sceneId,
+        'object': scene.object,
+        'unit': scene.unit,
+        'variantId': option.variantId,
+      };
+    }
+
     while (requestCount < attempts.length + _maxFormatRetries) {
       checkActive();
       final attempt = pending.isNotEmpty ? pending.removeAt(0) : repair;
@@ -553,25 +610,31 @@ final class LlmClient {
       final (:provider, :model) = attempt;
       if (_unavailableProviders.contains(provider)) continue;
       final base = normalizeBaseUrl(provider.baseUrl);
+      final acceptedPairs = {
+        for (final choice in accepted.values)
+          '${choice.sceneId}\u0000${choice.variantId}',
+      };
       final remaining = <Map<String, Object?>>[
         for (var i = 0; i < plans.length; i++)
           if (!accepted.containsKey(i + 1))
-            {
-              'index': i + 1,
-              'relation': plans[i].relation.name,
-              'sceneCandidates': [
-                for (final scene in WordProblemCatalog.forRelation(
-                  plans[i].relation,
-                ))
-                  {
-                    'sceneId': scene.id,
-                    'object': scene.object,
-                    'unit': scene.unit,
-                  },
-              ],
-              'variantCandidates': WordProblemCatalog.variantIds,
-            },
+            if (optionsByIndex[i].any(
+              (option) => !acceptedPairs.contains(
+                '${option.sceneId}\u0000${option.variantId}',
+              ),
+            ))
+              {
+                'index': i + 1,
+                'relation': plans[i].relation.name,
+                'choiceCandidates': [
+                  for (final option in optionsByIndex[i])
+                    if (!acceptedPairs.contains(
+                      '${option.sceneId}\u0000${option.variantId}',
+                    ))
+                      candidateJson(plans[i].relation, option),
+                ],
+              },
       ];
+      if (remaining.isEmpty) break;
       final body = jsonEncode({
         'model': model,
         'temperature': 0.8,
@@ -645,7 +708,11 @@ final class LlmClient {
               variantId is! String ||
               !WordProblemCatalog.forRelation(plans[index - 1].relation)
                   .any((s) => s.id == sceneId) ||
-              !WordProblemCatalog.variantIds.contains(variantId)) {
+              !WordProblemCatalog.variantIds.contains(variantId) ||
+              !optionsByIndex[index - 1].any(
+                (option) =>
+                    option.sceneId == sceneId && option.variantId == variantId,
+              )) {
             continue;
           }
           choices[index] = LlmWordProblemSceneChoice(
@@ -657,8 +724,22 @@ final class LlmClient {
         for (final index in duplicated) {
           choices.remove(index);
         }
-        accepted.addAll(choices);
-        if (choices.isNotEmpty) contributing = attempt;
+        final acceptedPairs = {
+          for (final choice in accepted.values)
+            '${choice.sceneId}\u0000${choice.variantId}',
+        };
+        var addedChoice = false;
+        for (final index in choices.keys.toList()..sort()) {
+          final choice = choices[index]!;
+          if (!acceptedPairs.add(
+            '${choice.sceneId}\u0000${choice.variantId}',
+          )) {
+            continue;
+          }
+          accepted[index] = choice;
+          addedChoice = true;
+        }
+        if (addedChoice) contributing = attempt;
       } on FormatException {
         // 只消耗本批格式预算，不再套服务层重试。
       } on LlmResponseFormatError {

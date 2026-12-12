@@ -8,6 +8,7 @@ import 'package:poemath/data/models/llm_provider_config.dart';
 import 'package:poemath/data/models/profile_avatar.dart';
 import 'package:poemath/data/models/profile_nickname.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
+import 'package:poemath/data/repositories/ai_generation_rotation_repository.dart';
 import 'package:poemath/data/settings_constraints.dart';
 import 'package:poemath/domain/answer_feedback_sound.dart';
 import 'package:poemath/domain/completion_sound.dart';
@@ -53,6 +54,7 @@ class BackupSettingsPolicy {
   ///
   /// 新增 settings key 时必须同步登记本白名单（并注明类型），否则不会随备份迁移。
   static const Map<String, String> valueTypes = <String, String>{
+    AiGenerationRotationRepository.settingsKey: 'string',
     ProfileAvatar.settingsKey: 'string', // 按档案保存的压缩 PNG 头像，包含图片内容
     ProfileNickname.settingsKey: 'string', // 按档案保存的昵称
     ImageGenerationProviderConfig.settingsKey: 'string', // 生图地址/模型，无密钥；恢复前确认
