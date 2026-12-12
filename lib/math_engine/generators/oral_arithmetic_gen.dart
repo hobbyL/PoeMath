@@ -38,6 +38,8 @@ class OralArithmeticGen extends BaseGenerator {
             value: a * b,
           ),
         if (config.allowedOperators.contains(Operator.divide) &&
+            a >= 2 &&
+            b >= 2 &&
             a * b <= config.maxDividend &&
             a * b <= config.maxOperand &&
             a <= config.maxResult)
@@ -223,6 +225,11 @@ class OralArithmeticGen extends BaseGenerator {
     if (answer == null) return null;
     final operands = [NumberValue.fromInt(known), NumberValue.fromInt(known)]
       ..[index] = NumberValue.fromInt(answer);
+    if (op == Operator.divide &&
+        (operands[1].asInteger == 1 ||
+            operands[0].asInteger == operands[1].asInteger)) {
+      return null;
+    }
     return MathProblem(
       operands: operands,
       operators: [op],

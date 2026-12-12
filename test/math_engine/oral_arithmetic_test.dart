@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 import 'package:poemath/math_engine/validators/integer_inequality.dart';
+import 'package:poemath/math_engine/validators/expression_evaluator.dart';
 
 const _modes = [
   ProblemMode.mixedArithmetic,
@@ -158,6 +159,37 @@ void _verify(MathProblem p, GradeConfig config) {
       closeTo((p.expressionResult ?? p.result).asDouble, 1e-9),
     );
   }
+}
+
+bool _hasOnlyNonUnitDivisionSteps(
+  List<NumberValue> operands,
+  List<Operator> operators, {
+  (int, int)? bracketRange,
+}) {
+  final trace = ExpressionEvaluator.evaluateWithSteps(
+    operands,
+    operators,
+    bracketRange: bracketRange,
+  );
+  return trace != null &&
+      trace.steps.where((step) => step.operator == _div).every(
+        (step) => step.right != const Fraction(1) && step.left != step.right,
+      );
+}
+
+bool _generatedProblemHasOnlyNonUnitDivisions(MathProblem problem) {
+  if (!_hasOnlyNonUnitDivisionSteps(
+    problem.operands,
+    problem.operators,
+    bracketRange: problem.bracketRange,
+  )) {
+    return false;
+  }
+  return problem.rightOperators.isEmpty ||
+      _hasOnlyNonUnitDivisionSteps(
+        problem.rightOperands,
+        problem.rightOperators,
+      );
 }
 
 void main() {
@@ -503,6 +535,11 @@ void main() {
                 difficulty: level,
                 mode: mode,
                 random: Random(seed),
+              );
+              expect(
+                _generatedProblemHasOnlyNonUnitDivisions(p),
+                isTrue,
+                reason: '$mode seed=$seed ${base.label}: ${p.problemText}',
               );
               _verify(p, base);
             }

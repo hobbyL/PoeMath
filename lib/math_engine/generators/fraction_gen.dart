@@ -122,31 +122,34 @@ class FractionGen extends BaseGenerator {
 
   MathProblem _generateDiv() {
     final maxDen = config.maxDenominator.clamp(2, 12);
-    final d1 = randomInt(2, maxDen);
-    final d2 = randomInt(2, maxDen);
-    final n1 = randomInt(1, d1);
-    final n2 = randomInt(1, d2);
+    for (var attempt = 0; attempt < 100; attempt++) {
+      final d1 = randomInt(2, maxDen);
+      final d2 = randomInt(2, maxDen);
+      final n1 = randomInt(1, d1);
+      final n2 = randomInt(1, d2);
 
-    if (n2 == 0) return _generateDiv();
+      final a = NumberValue.fromFraction(n1, d1);
+      final b = NumberValue.fromFraction(n2, d2);
+      if (b.asFraction == const Fraction(1) || a.asFraction == b.asFraction) {
+        continue;
+      }
+      final result = a / b;
 
-    final a = NumberValue.fromFraction(n1, d1);
-    final b = NumberValue.fromFraction(n2, d2);
-    final result = a / b;
+      final operands = [a, b];
+      final operators = [Operator.divide];
 
-    final operands = [a, b];
-    final operators = [Operator.divide];
-
-    return MathProblem(
-      operands: operands,
-      operators: operators,
-      result: result,
-      mode: ProblemMode.findResult,
-      grade: config.grade,
-      difficulty: (_fractionDifficulty(d1, d2) + 1).clamp(1, 5),
-      resultForm: ResultForm.fraction,
-      displayText:
-          '${a.toFractionString()} ÷ ${b.toFractionString()} = ?',
-    );
+      return MathProblem(
+        operands: operands,
+        operators: operators,
+        result: result,
+        mode: ProblemMode.findResult,
+        grade: config.grade,
+        difficulty: (_fractionDifficulty(d1, d2) + 1).clamp(1, 5),
+        resultForm: ResultForm.fraction,
+        displayText: '${a.toFractionString()} ÷ ${b.toFractionString()} = ?',
+      );
+    }
+    throw StateError('无法生成除数与商均不为 1 的分数除法题');
   }
 
   int _fractionDifficulty(int d1, int d2) {

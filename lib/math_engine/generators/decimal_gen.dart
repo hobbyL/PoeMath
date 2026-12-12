@@ -96,27 +96,32 @@ class DecimalGen extends BaseGenerator {
 
   MathProblem _generateDiv() {
     // 反向构造：先有商和除数，再算被除数
-    final placesQ = randomInt(1, 2);
-    final quotient = randomDecimal(0.1, 99.9, placesQ);
-    final divisor = randomInt(2, 9).toDouble();
-    final dividend = quotient * divisor;
+    for (var attempt = 0; attempt < 100; attempt++) {
+      final placesQ = randomInt(1, 2);
+      final quotient = randomDecimal(0.1, 99.9, placesQ);
+      final divisor = randomInt(2, 9).toDouble();
+      final dividend = quotient * divisor;
 
-    if (dividend > config.maxDividend || dividend < 0.1) return _generateDiv();
+      if (quotient == 1 || dividend > config.maxDividend || dividend < 0.1) {
+        continue;
+      }
 
-    final operands = [
-      NumberValue.fromDouble(dividend),
-      NumberValue.fromDouble(divisor),
-    ];
-    final operators = [Operator.divide];
+      final operands = [
+        NumberValue.fromDouble(dividend),
+        NumberValue.fromDouble(divisor),
+      ];
+      final operators = [Operator.divide];
 
-    return MathProblem(
-      operands: operands,
-      operators: operators,
-      result: NumberValue.fromDouble(quotient),
-      mode: ProblemMode.findResult,
-      grade: config.grade,
-      difficulty: (scoreDifficulty(operands, operators) + 1).clamp(1, 5),
-      resultForm: ResultForm.decimal,
-    );
+      return MathProblem(
+        operands: operands,
+        operators: operators,
+        result: NumberValue.fromDouble(quotient),
+        mode: ProblemMode.findResult,
+        grade: config.grade,
+        difficulty: (scoreDifficulty(operands, operators) + 1).clamp(1, 5),
+        resultForm: ResultForm.decimal,
+      );
+    }
+    throw StateError('无法生成商不为 1 的小数除法题');
   }
 }

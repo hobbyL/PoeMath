@@ -114,6 +114,7 @@ class MixedOperationGen extends BaseGenerator {
       operators,
       bracketRange: bracketRange,
     );
+    if (trace == null || _hasUnitDivision(trace)) return null;
     if (ConstraintChecker.checkIntegerSteps(
           trace,
           config,
@@ -125,7 +126,7 @@ class MixedOperationGen extends BaseGenerator {
     final problem = MathProblem(
       operands: operands,
       operators: operators,
-      result: NumberValue.fromInt(trace!.value.asInteger),
+      result: NumberValue.fromInt(trace.value.asInteger),
       mode: bracketRange == null ? ProblemMode.chain : ProblemMode.withBrackets,
       grade: config.grade,
       difficulty: scoreDifficulty(operands, operators),
@@ -151,10 +152,12 @@ class MixedOperationGen extends BaseGenerator {
       if (values == null) continue;
 
       final operands = values.map((v) => NumberValue.fromInt(v)).toList();
-      final result = ExpressionEvaluator.evaluate(operands, ops);
+      final trace = ExpressionEvaluator.evaluateWithSteps(operands, ops);
       // 整数题：求值必须可用且结果为整数
-      if (result == null || !result.isInteger) continue;
-      final resultInt = result.asInteger;
+      if (trace == null || _hasUnitDivision(trace) || !trace.value.isInteger) {
+        continue;
+      }
+      final resultInt = trace.value.asInteger;
       if (resultInt < 0 || resultInt > config.maxResult) continue;
 
       return MathProblem(
@@ -178,9 +181,13 @@ class MixedOperationGen extends BaseGenerator {
       final operands = values.map((v) => NumberValue.fromInt(v)).toList();
 
       // 无括号（chain）语义下的精确结果
-      final plainResult = ExpressionEvaluator.evaluate(operands, ops);
-      if (plainResult == null || !plainResult.isInteger) continue;
-      final plainInt = plainResult.asInteger;
+      final plainTrace = ExpressionEvaluator.evaluateWithSteps(operands, ops);
+      if (plainTrace == null ||
+          _hasUnitDivision(plainTrace) ||
+          !plainTrace.value.isInteger) {
+        continue;
+      }
+      final plainInt = plainTrace.value.asInteger;
       if (plainInt < 0 || plainInt > config.maxResult) continue;
 
       var mode = ProblemMode.chain;
@@ -220,7 +227,7 @@ class MixedOperationGen extends BaseGenerator {
   /// 括号语义结果合法性：可用、中间值全整数、最终整数、非负、不超上限。
   /// 不合法返回 null（调用方降级为 chain，用无括号结果）。
   int? _validBracketResult(EvaluationTrace? trace) {
-    if (trace == null) return null;
+    if (trace == null || _hasUnitDivision(trace)) return null;
     // 整数题要求括号内与括号外的中间值全部为整数
     if (!trace.steps.every((s) => s.value.isInteger)) return null;
     final value = trace.value;
@@ -229,6 +236,13 @@ class MixedOperationGen extends BaseGenerator {
     if (valueInt < 0 || valueInt > config.maxResult) return null;
     return valueInt;
   }
+
+  /// 常规新题排除除数为 1 或商为 1 的除法步骤。
+  bool _hasUnitDivision(EvaluationTrace trace) => trace.steps.any(
+    (step) =>
+        step.operator == Operator.divide &&
+        (step.right == const Fraction(1) || step.left == step.right),
+  );
 
   /// 保底题：小操作数加法 chain（必过约束校验）。
   MathProblem _fallbackProblem() {

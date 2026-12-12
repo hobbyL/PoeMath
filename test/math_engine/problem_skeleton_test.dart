@@ -145,8 +145,9 @@ void main() {
           expect(s.operators.first, Operator.divide);
           // 整除复算
           expect(s.operands[0] % s.operands[1], 0);
+          expect(s.operands[1], greaterThan(1), reason: '除数不能为 1');
           expect(s.answer, s.operands[0] ~/ s.operands[1]);
-          expect(s.answer, greaterThanOrEqualTo(1));
+          expect(s.answer, greaterThan(1), reason: '商不能为 1');
         }
       });
     }
@@ -215,9 +216,10 @@ void main() {
                 intermediate = b * c;
               } else {
                 expect(b, inInclusiveRange(1, 81));
+                expect(c, greaterThan(1), reason: '除数不能为 1');
                 expect(b % c, 0);
                 intermediate = b ~/ c;
-                expect(intermediate, inInclusiveRange(1, 9));
+                expect(intermediate, inInclusiveRange(2, 9));
               }
               expect(intermediate, lessThanOrEqualTo(config.maxResult));
               expect(

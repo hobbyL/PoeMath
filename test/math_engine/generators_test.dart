@@ -21,6 +21,7 @@ import 'package:poemath/math_engine/generators/ratio_proportion_gen.dart';
 import 'package:poemath/math_engine/generators/negative_number_gen.dart';
 import 'package:poemath/math_engine/math_engine.dart';
 import 'package:poemath/math_engine/models/number_value.dart';
+import 'package:poemath/math_engine/validators/expression_evaluator.dart';
 
 int _gcd(int a, int b) {
   while (b != 0) {
@@ -223,6 +224,26 @@ void main() {
         }
       }
     });
+
+    test('除法不生成除数或商为 1，乘法保留乘以 1', () {
+      final divGen = MultiplicationTableGen(
+        GradePresets.grade2a,
+        random: Random(404),
+      );
+      var sawMultiplicationByOne = false;
+      for (var i = 0; i < 500; i++) {
+        final p = divGen.generate();
+        if (p.operators.single == Operator.divide) {
+          final dividend = p.operands[0].asInteger;
+          final divisor = p.operands[1].asInteger;
+          expect(divisor, greaterThan(1));
+          expect(dividend ~/ divisor, greaterThan(1));
+        } else if (p.operands.any((operand) => operand.asInteger == 1)) {
+          sawMultiplicationByOne = true;
+        }
+      }
+      expect(sawMultiplicationByOne, isTrue);
+    });
   });
 
   group('RemainderDivisionGen', () {
@@ -256,6 +277,13 @@ void main() {
           dividend,
           reason: '$divisor × $quotient + ${p.remainder} 应 = $dividend',
         );
+      }
+    });
+
+    test('有余数除法不生成商为 1 的题目', () {
+      for (var i = 0; i < 500; i++) {
+        final p = gen.generate();
+        expect(p.result.asInteger, greaterThan(1));
       }
     });
 
@@ -376,6 +404,18 @@ void main() {
       for (var seed = 0; seed < 500; seed++) {
         final g = MixedOperationGen(GradePresets.grade3b, random: Random(seed));
         final p = g.generate();
+        final trace = ExpressionEvaluator.evaluateWithSteps(
+          p.operands,
+          p.operators,
+          bracketRange: p.bracketRange,
+        )!;
+        expect(
+          trace.steps.where((step) => step.operator == Operator.divide).every(
+            (step) => step.right != const Fraction(1) && step.left != step.right,
+          ),
+          isTrue,
+          reason: 'seed=$seed ${p.problemText}',
+        );
         if (p.mode == ProblemMode.withBrackets) bracketCount++;
         final expected = refEvaluate(p);
         expect(expected, isNotNull, reason: 'seed=$seed ${p.problemText}');
@@ -512,6 +552,18 @@ void main() {
       }
       expect(hasMulDiv, isTrue);
     });
+
+    test('小数除法不生成商为 1 的题目', () {
+      final divGen = DecimalGen(
+        GradePresets.grade4b.withAllowed(operators: {Operator.divide}),
+        random: Random(901),
+      );
+      for (var i = 0; i < 500; i++) {
+        final p = divGen.generate();
+        expect(p.operators.single, Operator.divide);
+        expect(p.result.asFraction, isNot(const Fraction(1)));
+      }
+    });
   });
 
   group('FractionGen', () {
@@ -563,6 +615,19 @@ void main() {
         final j = MathEngine.judge(p, p.answerText);
         expect(j.isCorrect, isTrue,
             reason: '${p.problemText} ans=${p.answerText}',);
+      }
+    });
+
+    test('分数除法不生成除数或商为 1 的题目', () {
+      final divGen = FractionGen(
+        GradePresets.grade5b.withAllowed(operators: {Operator.divide}),
+        random: Random(902),
+      );
+      for (var i = 0; i < 500; i++) {
+        final p = divGen.generate();
+        expect(p.operators.single, Operator.divide);
+        expect(p.operands[1].asFraction, isNot(const Fraction(1)));
+        expect(p.result.asFraction, isNot(const Fraction(1)));
       }
     });
   });

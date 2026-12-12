@@ -141,6 +141,8 @@ void main() {
                 p.skeleton.operands.first,
                 lessThanOrEqualTo(adjusted.maxDividend),
               );
+              expect(p.skeleton.operands[1], greaterThan(1));
+              expect(p.skeleton.answer, greaterThan(1));
             }
 
             expect(

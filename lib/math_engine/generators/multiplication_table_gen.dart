@@ -47,8 +47,8 @@ class MultiplicationTableGen extends BaseGenerator {
   }
 
   MathProblem _generateDivision() {
-    final b = randomInt(1, 9);
-    final quotient = randomInt(1, 9);
+    final b = randomInt(2, 9);
+    final quotient = randomInt(2, 9);
     final a = b * quotient; // 确保整除
 
     final operands = [NumberValue.fromInt(a), NumberValue.fromInt(b)];

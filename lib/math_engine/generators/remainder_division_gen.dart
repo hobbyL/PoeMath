@@ -13,7 +13,7 @@ class RemainderDivisionGen extends BaseGenerator {
   @override
   MathProblem generate() {
     final divisor = randomInt(2, 9);
-    final quotient = randomInt(1, 9);
+    final quotient = randomInt(2, 9);
     final remainder = randomInt(1, divisor - 1);
     final dividend = divisor * quotient + remainder;
 
