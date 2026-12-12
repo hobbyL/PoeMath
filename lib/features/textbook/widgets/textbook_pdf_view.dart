@@ -23,14 +23,8 @@ typedef TextbookPageTap = void Function(
   Future<TextbookPageText> pageText,
 );
 
-Offset textbookPageTapPosition(
-  Offset localPosition,
-  Size pageSize, {
-  double sourceStart = 0,
-  double sourceEnd = 1,
-}) => Offset(
-  (sourceStart + localPosition.dx / pageSize.width * (sourceEnd - sourceStart))
-      .clamp(0.0, 1.0),
+Offset textbookPageTapPosition(Offset localPosition, Size pageSize) => Offset(
+  (localPosition.dx / pageSize.width).clamp(0.0, 1.0),
   (localPosition.dy / pageSize.height).clamp(0.0, 1.0),
 );
 typedef TextbookViewerBuilder = Widget Function(

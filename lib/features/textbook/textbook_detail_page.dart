@@ -18,7 +18,6 @@ import 'package:poemath/data/models/textbook_page_text.dart';
 import 'package:poemath/domain/english_course_parser.dart';
 import 'package:poemath/features/english/english_audio.dart';
 import 'package:poemath/features/english/english_providers.dart';
-import 'package:poemath/features/english/english_widgets.dart';
 import 'package:poemath/features/textbook/widgets/textbook_subject_dialog.dart';
 import 'package:poemath/data/models/textbook_toc.dart';
 import 'package:poemath/data/models/textbook_course.dart';
@@ -63,6 +62,9 @@ class _TextbookDetailPageState extends ConsumerState<TextbookDetailPage>
   int _previewPage = 1;
   int _previewRevision = 0;
   int _englishTapRevision = 0;
+  String? _englishTapFeedback;
+  bool _englishTapPreparing = false;
+  Timer? _englishTapFeedbackTimer;
   TextbookGoToPage? _goToPage;
   TextbookSearch? _search;
   TextbookTocLoader? _toc;
@@ -87,6 +89,9 @@ class _TextbookDetailPageState extends ConsumerState<TextbookDetailPage>
     _previewPage = _repo.reading(_profileId, widget.bookId).page;
     _previewRevision++;
     _saveRevision++;
+    _englishTapFeedbackTimer?.cancel();
+    _englishTapFeedback = null;
+    _englishTapPreparing = false;
     _saveFailed = false;
     _recentSaved = false;
     _recentSaving = false;
@@ -103,6 +108,7 @@ class _TextbookDetailPageState extends ConsumerState<TextbookDetailPage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
       _englishTapRevision++;
+      _clearEnglishTapFeedback();
       unawaited(_englishAudio?.stop());
     }
   }
@@ -111,6 +117,7 @@ class _TextbookDetailPageState extends ConsumerState<TextbookDetailPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _englishTapRevision++;
+    _englishTapFeedbackTimer?.cancel();
     unawaited(_englishAudio?.stop());
     super.dispose();
   }
@@ -404,6 +411,7 @@ class _TextbookDetailPageState extends ConsumerState<TextbookDetailPage>
           final nextPage = page.clamp(1, book.pageCount);
           if (nextPage == _previewPage) return;
           _englishTapRevision++;
+          _clearEnglishTapFeedback();
           unawaited(audio?.stop());
           setState(() => _previewPage = nextPage);
           unawaited(_savePreviewPage(book, nextPage));
@@ -413,6 +421,7 @@ class _TextbookDetailPageState extends ConsumerState<TextbookDetailPage>
           ? null
           : (page, position, pageText) {
               final tapRevision = ++_englishTapRevision;
+              _clearEnglishTapFeedback();
               unawaited(
                 _speakEnglishAt(
                   context,
@@ -479,20 +488,103 @@ class _TextbookDetailPageState extends ConsumerState<TextbookDetailPage>
       if (!mounted || !context.mounted || tapRevision != _englishTapRevision) {
         return;
       }
-      final text =
-          _englishSentenceAt(course, page, position) ??
-          _englishLineAt(layout, position);
-      if (text == null) return;
-      final played = await audio.speak(text, voice);
-      if (!played &&
-          !audio.busy &&
-          context.mounted &&
-          audio.message.isNotEmpty) {
-        englishMessage(context, StateError(audio.message));
+      final text = _englishTapSentenceAt(course, page, position, layout);
+      if (text == null) {
+        _showEnglishTapFeedback(
+          '这里没有识别到可朗读的英文句子',
+          duration: const Duration(seconds: 3),
+        );
+        return;
+      }
+      var lastAudioMessage = '';
+      void showAudioStatus() {
+        if (!mounted ||
+            !context.mounted ||
+            tapRevision != _englishTapRevision ||
+            !audio.busy ||
+            audio.message == lastAudioMessage) {
+          return;
+        }
+        lastAudioMessage = audio.message;
+        if (audio.message == '准备英语示范') {
+          _showEnglishTapFeedback('正在准备朗读…', preparing: true);
+        } else if (['正在播放英语示范', '示范播放完成', '已停止'].contains(audio.message)) {
+          _dismissEnglishTapFeedback(tapRevision);
+        } else if (audio.message.isNotEmpty) {
+          _showEnglishTapFeedback(
+            audio.message,
+            duration: const Duration(seconds: 4),
+          );
+        }
+      }
+
+      audio.addListener(showAudioStatus);
+      late final bool played;
+      try {
+        played = await audio.speak(text, voice);
+      } finally {
+        audio.removeListener(showAudioStatus);
+      }
+      if (!mounted || !context.mounted || tapRevision != _englishTapRevision) {
+        return;
+      }
+      if (played) {
+        _dismissEnglishTapFeedback(tapRevision);
+      } else {
+        _showEnglishTapFeedback(
+          audio.message.isNotEmpty ? audio.message : '英语音频暂时无法播放，请重试',
+          duration: const Duration(seconds: 4),
+        );
       }
     } on Object catch (error) {
-      if (context.mounted) englishMessage(context, error);
+      if (mounted && context.mounted && tapRevision == _englishTapRevision) {
+        _showEnglishTapFeedback(
+          _englishTapErrorMessage(error),
+          duration: const Duration(seconds: 4),
+        );
+      }
     }
+  }
+
+  void _showEnglishTapFeedback(
+    String message, {
+    Duration? duration,
+    bool preparing = false,
+  }) {
+    if (!mounted) return;
+    _englishTapFeedbackTimer?.cancel();
+    setState(() {
+      _englishTapFeedback = message;
+      _englishTapPreparing = preparing;
+    });
+    if (duration != null) {
+      final tapRevision = _englishTapRevision;
+      _englishTapFeedbackTimer = Timer(
+        duration,
+        () => _dismissEnglishTapFeedback(tapRevision),
+      );
+    }
+  }
+
+  void _dismissEnglishTapFeedback(int tapRevision) {
+    if (!mounted || tapRevision != _englishTapRevision) return;
+    _englishTapFeedbackTimer?.cancel();
+    if (_englishTapFeedback == null && !_englishTapPreparing) return;
+    setState(() {
+      _englishTapFeedback = null;
+      _englishTapPreparing = false;
+    });
+  }
+
+  void _clearEnglishTapFeedback() {
+    _englishTapFeedbackTimer?.cancel();
+    if (!mounted || (_englishTapFeedback == null && !_englishTapPreparing)) {
+      return;
+    }
+    setState(() {
+      _englishTapFeedback = null;
+      _englishTapPreparing = false;
+    });
   }
 
   Widget _pageControls(Textbook book, {required bool available}) => SafeArea(
@@ -647,6 +739,32 @@ class _TextbookDetailPageState extends ConsumerState<TextbookDetailPage>
                       child: const Text('重试保存'),
                     ),
                   ],
+                ),
+              if (_englishTapFeedback != null)
+                Padding(
+                  key: const ValueKey('english-tap-feedback'),
+                  padding: const EdgeInsets.only(bottom: SpacingTokens.sm),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Row(
+                      children: [
+                        if (_englishTapPreparing) ...[
+                          const SizedBox(
+                            width: SpacingTokens.md,
+                            height: SpacingTokens.md,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                          const SizedBox(width: SpacingTokens.sm),
+                        ],
+                        Expanded(
+                          child: Text(
+                            _englishTapFeedback!,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               controls,
               if (wrapRead) ...[
@@ -1058,6 +1176,27 @@ class _TextbookDetailPageState extends ConsumerState<TextbookDetailPage>
 
 const _englishTapTolerance = .04;
 
+String? _englishTapSentenceAt(
+  EnglishCourse? course,
+  int page,
+  Offset position,
+  TextbookPageText layout,
+) {
+  final courseText = _englishSentenceAt(course, page, position);
+  final pageText = _englishLineAt(layout, position);
+  if (courseText == null) return pageText;
+  if (pageText == null || _hasEnglishSentenceEnding(courseText)) {
+    return courseText;
+  }
+  final normalizedCourseText = courseText.toLowerCase().trim();
+  final normalizedPageText = pageText.toLowerCase().trim();
+  if (normalizedPageText.length > normalizedCourseText.length &&
+      normalizedPageText.contains(normalizedCourseText)) {
+    return pageText;
+  }
+  return courseText;
+}
+
 String? _englishSentenceAt(EnglishCourse? course, int page, Offset position) {
   if (course == null) return null;
   final matches = <({String text, double area, double distance})>[];
@@ -1086,28 +1225,95 @@ String? _englishSentenceAt(EnglishCourse? course, int page, Offset position) {
 
 String? _englishLineAt(TextbookPageText page, Offset position) {
   if (page.glyphs.isEmpty) return null;
-  final matches =
-      englishPageLines(page)
-          .where((line) => RegExp('[A-Za-z]').hasMatch(line.text))
-          .where(
-            (line) => _englishSourceHitDistance(line.source, position) != null,
-          )
-          .toList()
-        ..sort((a, b) {
-          final firstDistance = _englishSourceHitDistance(a.source, position)!;
-          final secondDistance = _englishSourceHitDistance(b.source, position)!;
-          final distance = firstDistance.compareTo(secondDistance);
-          if (distance != 0) return distance;
-          final first =
-              (a.source.right - a.source.left) *
-              (a.source.bottom - a.source.top);
-          final second =
-              (b.source.right - b.source.left) *
-              (b.source.bottom - b.source.top);
-          return first.compareTo(second);
-        });
-  return matches.firstOrNull?.text;
+  final lines = englishPageLines(page)
+      .where((line) => RegExp('[A-Za-z]').hasMatch(line.text))
+      .toList();
+  final matches = <({int index, double area, double distance})>[];
+  for (final (index, line) in lines.indexed) {
+    final distance = _englishSourceHitDistance(line.source, position);
+    if (distance == null) continue;
+    final area =
+        (line.source.right - line.source.left) *
+        (line.source.bottom - line.source.top);
+    matches.add((index: index, area: area, distance: distance));
+  }
+  matches.sort((a, b) {
+    final distance = a.distance.compareTo(b.distance);
+    return distance == 0 ? a.area.compareTo(b.area) : distance;
+  });
+  if (matches.isEmpty) return null;
+
+  final used = <int>{matches.first.index};
+  var first = matches.first.index;
+  while (true) {
+    final current = lines[first];
+    final previous = [
+      for (final (index, line) in lines.indexed)
+        if (!used.contains(index) &&
+            line.source.top < current.source.top &&
+            _englishLinesContinue(line, current))
+          index,
+    ];
+    if (previous.isEmpty) break;
+    previous.sort((a, b) {
+      final aLine = lines[a], bLine = lines[b];
+      final left = (aLine.source.left - current.source.left).abs().compareTo(
+        (bLine.source.left - current.source.left).abs(),
+      );
+      if (left != 0) return left;
+      return (current.source.top - aLine.source.bottom).compareTo(
+        current.source.top - bLine.source.bottom,
+      );
+    });
+    first = previous.first;
+    used.add(first);
+  }
+
+  var currentIndex = first;
+  var text = lines[currentIndex].text;
+  while (!_hasEnglishSentenceEnding(text)) {
+    final next = [
+      for (final (index, line) in lines.indexed)
+        if (line.source.top > lines[currentIndex].source.top &&
+            _englishLinesContinue(lines[currentIndex], line))
+          index,
+    ];
+    if (next.isEmpty) break;
+    next.sort((a, b) {
+      final aLine = lines[a], bLine = lines[b];
+      final left = (aLine.source.left - lines[currentIndex].source.left)
+          .abs()
+          .compareTo(
+            (bLine.source.left - lines[currentIndex].source.left).abs(),
+          );
+      if (left != 0) return left;
+      return (aLine.source.top - lines[currentIndex].source.bottom).compareTo(
+        bLine.source.top - lines[currentIndex].source.bottom,
+      );
+    });
+    currentIndex = next.first;
+    text = '$text ${lines[currentIndex].text}';
+  }
+  return text;
 }
+
+bool _englishLinesContinue(EnglishTextLine previous, EnglishTextLine next) {
+  final verticalGap = next.source.top - previous.source.bottom;
+  return !_hasEnglishSentenceEnding(previous.text) &&
+      next.source.top >= previous.source.top &&
+      verticalGap >= -.005 &&
+      verticalGap < .025 &&
+      (next.source.left - previous.source.left).abs() < .09;
+}
+
+bool _hasEnglishSentenceEnding(String text) =>
+    RegExp(r'[.!?…][”’\x27]?$').hasMatch(text.trim());
+
+String _englishTapErrorMessage(Object error) => error is FormatException
+    ? error.message.toString()
+    : error is StateError
+    ? error.message.toString()
+    : '暂时没有完成，请重试';
 
 double? _englishSourceHitDistance(EnglishSource source, Offset position) {
   final dx = position.dx < source.left

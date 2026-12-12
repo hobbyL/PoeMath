@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
@@ -22,6 +23,7 @@ import 'package:poemath/data/models/textbook_toc.dart';
 import 'package:poemath/data/models/textbook_page_text.dart';
 import 'package:poemath/data/models/math_textbook_course.dart';
 import 'package:poemath/data/models/english_course.dart';
+import 'package:poemath/domain/english_course_parser.dart';
 import 'package:poemath/domain/math_textbook_course_plan.dart';
 import 'package:poemath/domain/math_textbook_progress.dart';
 import 'package:poemath/features/english/english_course_page.dart';
@@ -383,6 +385,14 @@ void main() {
           ],
         ).approve(),
         EnglishTarget(
+          id: 'card-two',
+          kind: EnglishTargetKind.sentence,
+          text: 'Where is it?',
+          sources: const [
+            EnglishSource(3, left: .55, top: .2, right: .72, bottom: .28),
+          ],
+        ).approve(),
+        EnglishTarget(
           id: 'unreviewed',
           kind: EnglishTargetKind.sentence,
           text: 'Draft sentence',
@@ -390,8 +400,16 @@ void main() {
             EnglishSource(2, left: .12, top: .5, right: .6, bottom: .58),
           ],
         ),
+        EnglishTarget(
+          id: 'mary-partial',
+          kind: EnglishTargetKind.sentence,
+          text: 'Mary, this is',
+          sources: const [
+            EnglishSource(2, left: .2, top: .3, right: .5, bottom: .33),
+          ],
+        ).approve(),
       ],
-    ).change({'endPage': 2});
+    ).change({'endPage': 3});
     final course = englishCourse(book: english, lessons: [lesson]);
     final narrationSynth = NarrationCloud();
     final narrationPlayers = <RecordingNarrationPlayer>[];
@@ -447,7 +465,12 @@ void main() {
               .overrideWith((ref) => createAudio()),
           englishVoiceProvider.overrideWithValue(englishTestVoice),
           englishTargetCardNumberProvider.overrideWith(
-            (ref, key) async => {'card-one': 1, 'unreviewed': 2},
+            (ref, key) async => {
+              'card-one': 1,
+              'unreviewed': 2,
+              'card-two': 3,
+              'mary-partial': 4,
+            },
           ),
           englishReviewPageImageBuilderProvider.overrideWithValue(
             (book, page) => SizedBox(
@@ -474,52 +497,82 @@ void main() {
     expect(find.text('全书课程'), findsNothing);
     expect(find.text('单词与短语'), findsNothing);
     expect(find.text('学一学'), findsOneWidget);
+    const pageImageSize = Size(100, 100);
     expect(
-      textbookPageTapPosition(
-        const Offset(50, 25),
-        const Size(100, 100),
-        sourceStart: .5,
-        sourceEnd: 1,
-      ),
+      textbookPageTapPosition(const Offset(25, 25), pageImageSize),
+      const Offset(.25, .25),
+    );
+    expect(
+      textbookPageTapPosition(const Offset(75, 25), pageImageSize),
       const Offset(.75, .25),
     );
-    viewerOptions!.onPageTap!(
-      2,
-      const Offset(.3, .24),
-      Future.value(
-        const TextbookPageText(
-          page: 2,
-          text: 'Who is he?',
-          width: 100,
-          height: 100,
+    Future<void> tapEnglishPage(int page, double x, String text) async {
+      viewerOptions!.onPageTap!(
+        page,
+        textbookPageTapPosition(
+          Offset(x * pageImageSize.width, 24),
+          pageImageSize,
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(narrationPlayers.expand((player) => player.audio), hasLength(1));
+        Future.value(
+          TextbookPageText(page: page, text: text, width: 100, height: 100),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    TextbookPageText pageWithEnglishLines(int page, String text) {
+      final glyphs = <TextbookPageGlyph>[];
+      final lines = text.split('\n');
+      var index = 0;
+      var top = .3;
+      for (var lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+        var left = .2;
+        for (final rune in lines[lineIndex].runes) {
+          final character = String.fromCharCode(rune);
+          if (character.trim().isNotEmpty) {
+            glyphs.add(
+              TextbookPageGlyph(
+                text: character,
+                index: index,
+                left: left,
+                top: top,
+                right: left + .015,
+                bottom: top + .03,
+              ),
+            );
+          }
+          left += character == ' ' ? .015 : .02;
+          index++;
+        }
+        if (lineIndex < lines.length - 1) index++;
+        top += .05;
+      }
+      return TextbookPageText(
+        page: page,
+        text: text,
+        width: 100,
+        height: 100,
+        glyphs: glyphs,
+      );
+    }
+
+    // Left, center and right taps in the left physical page's sentence box.
+    await tapEnglishPage(2, .14, 'Who is he?');
+    await tapEnglishPage(2, .3, 'Who is he?');
+    await tapEnglishPage(2, .47, 'Who is he?');
+    expect(narrationPlayers.expand((player) => player.audio), hasLength(3));
     expect(narrationSynth.texts, ['Who is he?']);
-    viewerOptions!.onPageTap!(
-      2,
-      const Offset(.53, .24),
-      Future.value(
-        const TextbookPageText(
-          page: 2,
-          text: 'Who is he?',
-          width: 100,
-          height: 100,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(narrationPlayers.expand((player) => player.audio), hasLength(2));
+    // Page 3 occupies the right half of a spread, but its local .65 x stays .65.
+    await tapEnglishPage(3, .65, 'Where is it?');
+    expect(narrationPlayers.expand((player) => player.audio), hasLength(4));
     expect(
       narrationPlayers.expand((player) => player.audio).last.format,
       'mp3',
     );
-    expect(narrationSynth.texts, ['Who is he?']);
+    expect(narrationSynth.texts, ['Who is he?', 'Where is it?']);
     viewerOptions!.onPageTap!(
       2,
-      const Offset(.75, .72),
+      textbookPageTapPosition(const Offset(75, 72), pageImageSize),
       Future.value(
         const TextbookPageText(
           page: 2,
@@ -580,8 +633,122 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(narrationPlayers.expand((player) => player.audio), hasLength(3));
-    expect(narrationSynth.texts, ['Who is he?', 'Hello.']);
+    expect(narrationPlayers.expand((player) => player.audio), hasLength(5));
+    expect(narrationSynth.texts, ['Who is he?', 'Where is it?', 'Hello.']);
+
+    // Either visual row, including the row below a partial reviewed source,
+    // resolves to the full sentence.
+    const wrappedSentence = 'Mary, this is\nmy grandmother.';
+    final wrappedPage = pageWithEnglishLines(2, wrappedSentence);
+    expect(englishPageLines(wrappedPage).map((line) => line.text), [
+      'Mary, this is',
+      'my grandmother.',
+    ]);
+    for (final y in [.315, .365]) {
+      viewerOptions!.onPageTap!(
+        2,
+        textbookPageTapPosition(
+          Offset(30, y * pageImageSize.height),
+          pageImageSize,
+        ),
+        Future.value(wrappedPage),
+      );
+      await tester.pumpAndSettle();
+    }
+    expect(narrationPlayers.expand((player) => player.audio), hasLength(7));
+    expect(narrationSynth.texts, [
+      'Who is he?',
+      'Where is it?',
+      'Hello.',
+      'Mary, this is my grandmother.',
+    ]);
+    expect(find.textContaining('已命中'), findsNothing);
+    expect(find.textContaining('已读完'), findsNothing);
+
+    // With no course source on page 4, the OCR fallback still joins both rows.
+    final fallbackPage = pageWithEnglishLines(4, wrappedSentence);
+    for (final y in [.315, .365]) {
+      viewerOptions!.onPageTap!(
+        4,
+        textbookPageTapPosition(
+          Offset(30, y * pageImageSize.height),
+          pageImageSize,
+        ),
+        Future.value(fallbackPage),
+      );
+      await tester.pumpAndSettle();
+    }
+    expect(narrationPlayers.expand((player) => player.audio), hasLength(9));
+
+    // A complete prior sentence must not absorb the next OCR row.
+    final separateSentences = pageWithEnglishLines(
+      5,
+      'This is Mary.\nMy grandmother.',
+    );
+    for (final y in [.315, .365]) {
+      viewerOptions!.onPageTap!(
+        5,
+        textbookPageTapPosition(
+          Offset(30, y * pageImageSize.height),
+          pageImageSize,
+        ),
+        Future.value(separateSentences),
+      );
+      await tester.pumpAndSettle();
+    }
+    expect(narrationPlayers.expand((player) => player.audio), hasLength(11));
+    expect(narrationSynth.texts, [
+      'Who is he?',
+      'Where is it?',
+      'Hello.',
+      'Mary, this is my grandmother.',
+      'This is Mary.',
+      'My grandmother.',
+    ]);
+
+    final stalePageText = Completer<TextbookPageText>();
+    viewerOptions!.onPageTap!(2, const Offset(.3, .315), stalePageText.future);
+    await tester.pump();
+    expect(find.text('正在识别点读内容…'), findsNothing);
+    viewerOptions!.onPageTap!(
+      2,
+      const Offset(.1, .1),
+      Future.value(
+        const TextbookPageText(page: 2, text: '', width: 100, height: 100),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('这里没有识别到可朗读的英文句子'), findsOneWidget);
+    stalePageText.complete(wrappedPage);
+    await tester.pumpAndSettle();
+    expect(find.text('这里没有识别到可朗读的英文句子'), findsOneWidget);
+    expect(narrationPlayers.expand((player) => player.audio), hasLength(11));
+
+    final generatedAudio = Completer<Uint8List>();
+    narrationSynth.generate = (_) => generatedAudio.future;
+    final delayedMatch = Completer<TextbookPageText>();
+    viewerOptions!.onPageTap!(6, const Offset(.3, .315), delayedMatch.future);
+    await tester.pump();
+    expect(find.text('正在识别点读内容…'), findsNothing);
+    expect(find.text('这里没有识别到可朗读的英文句子'), findsNothing);
+    delayedMatch.complete(pageWithEnglishLines(6, 'Good morning.'));
+    await tester.pump();
+    expect(find.text('正在准备朗读…'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('english-tap-feedback')),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(SnackBar), findsNothing);
+    generatedAudio.complete(Uint8List(16));
+    await tester.pumpAndSettle();
+    expect(find.text('正在准备朗读…'), findsNothing);
+    expect(find.textContaining('已命中'), findsNothing);
+    expect(find.textContaining('已读完'), findsNothing);
+    expect(narrationPlayers.expand((player) => player.audio), hasLength(12));
+
     await tester.tap(find.text('学一学'));
     await tester.pumpAndSettle();
 
@@ -596,8 +763,16 @@ void main() {
     expect(find.textContaining('待核对'), findsNothing);
     await tester.tap(find.text('1. Who is he?'));
     await tester.pumpAndSettle();
-    expect(narrationPlayers.expand((player) => player.audio), hasLength(4));
-    expect(narrationSynth.texts, ['Who is he?', 'Hello.']);
+    expect(narrationPlayers.expand((player) => player.audio), hasLength(13));
+    expect(narrationSynth.texts, [
+      'Who is he?',
+      'Where is it?',
+      'Hello.',
+      'Mary, this is my grandmother.',
+      'This is Mary.',
+      'My grandmother.',
+      'Good morning.',
+    ]);
     expect(
       course
           .lesson(lesson.id)!

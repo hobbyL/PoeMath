@@ -164,10 +164,8 @@ class _TextbookPdfPreviewState extends State<TextbookPdfPreview> {
     Offset point,
     Size size,
     int number,
-    int pageCount, {
-    double start = 0,
-    double end = 1,
-  }) {
+    int pageCount,
+  ) {
     if (_navigationTarget != null ||
         !_controller.hasClients ||
         _controller.position.isScrollingNotifier.value ||
@@ -179,12 +177,7 @@ class _TextbookPdfPreviewState extends State<TextbookPdfPreview> {
     if (corner == null) {
       widget.options.onPageTap?.call(
         number,
-        textbookPageTapPosition(
-          point,
-          size,
-          sourceStart: start,
-          sourceEnd: end,
-        ),
+        textbookPageTapPosition(point, size),
         loadTextbookPdfPage(
           document: document,
           number: number,
@@ -296,8 +289,6 @@ class _TextbookPdfPreviewState extends State<TextbookPdfPreview> {
                     Size(pageImage.width!, pageImage.height!),
                     number,
                     document.pages.length,
-                    start: start,
-                    end: end,
                   ),
                   child: TextbookCurlPageImage(
                     image: pageImage,

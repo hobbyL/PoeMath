@@ -128,7 +128,7 @@ Widget _buildTabSwipePreview(int index, {required bool forward}) =>
           section: forward ? MathSection.practice : MathSection.textbook,
           previewOnly: true,
         ),
-        3 => const EnglishTabPage(),
+        3 => const EnglishTabPage(previewOnly: true),
         4 => const ProfilePage(),
         _ => const SizedBox.shrink(),
       },
@@ -220,7 +220,11 @@ GoRouter createAppRouter({
             path: AppRoutes.englishTab,
             pageBuilder: (context, state) => NoTransitionPage<void>(
               key: state.pageKey,
-              child: const EnglishTabPage(),
+              child: EnglishTabPage(
+                section: EnglishSection.fromId(
+                  state.uri.queryParameters['section'],
+                ),
+              ),
             ),
           ),
           GoRoute(

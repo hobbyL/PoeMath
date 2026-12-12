@@ -100,6 +100,20 @@ class _RetryProgress extends EnglishProgressRepository {
   }
 }
 
+class _ReviewProgress extends _Progress {
+  _ReviewProgress(super.book, super.courses);
+
+  @override
+  Set<String> dueKeys(EnglishCourse course, DateTime now) => const {
+    'unit-1-p2/word-1/meaning',
+  };
+
+  @override
+  Set<String> retryKeys(EnglishCourse course) => const {
+    'unit-1-p2/word-2/meaning',
+  };
+}
+
 void main() {
   late _Courses courses;
   setUp(() async {
@@ -111,20 +125,27 @@ void main() {
     lockParentForTesting();
     await tearDownHiveForWidgetTesting();
   });
-  List<Override> overrides({Map<String, int> cardNumbers = const {}}) => [
-    textbookListProvider.overrideWith((ref) => [englishBook()]),
-    subjectTextbooksProvider(TextbookSubject.english)
-        .overrideWithValue([englishBook()]),
-    englishCourseRepositoryProvider.overrideWithValue(courses),
-    englishTargetCardNumberProvider.overrideWith(
-      (ref, key) async => cardNumbers,
-    ),
-    englishReviewPageImageBuilderProvider.overrideWithValue(
-      (book, page) =>
-          SizedBox(key: ValueKey('review-source-page-$page'), height: 120),
-    ),
-    englishVoicesProvider.overrideWith((ref) async => [englishTestVoice]),
-  ];
+  List<Override> overrides({
+    Map<String, int> cardNumbers = const {},
+    List<Textbook>? englishBooks,
+  }) {
+    final books = englishBooks ?? [englishBook()];
+    return [
+      textbookListProvider.overrideWith((ref) => books),
+      subjectTextbooksProvider(TextbookSubject.english)
+          .overrideWithValue(books),
+      englishCourseRepositoryProvider.overrideWithValue(courses),
+      englishTargetCardNumberProvider.overrideWith(
+        (ref, key) async => cardNumbers,
+      ),
+      englishReviewPageImageBuilderProvider.overrideWithValue(
+        (book, page) =>
+            SizedBox(key: ValueKey('review-source-page-$page'), height: 120),
+      ),
+      englishVoicesProvider.overrideWith((ref) async => [englishTestVoice]),
+    ];
+  }
+
   Future<void> show(
     WidgetTester tester,
     Widget child, {
@@ -133,12 +154,17 @@ void main() {
     Size size = const Size(390, 844),
     double textScale = 1,
     Map<String, int> cardNumbers = const {},
+    List<Textbook>? englishBooks,
+    List<Override> extraOverrides = const [],
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
     await tester.pumpWidget(
       ProviderScope(
-        overrides: overrides(cardNumbers: cardNumbers),
+        overrides: [
+          ...overrides(cardNumbers: cardNumbers, englishBooks: englishBooks),
+          ...extraOverrides,
+        ],
         child: MaterialApp(
           theme: AppTheme.resolve(subject: subject, brightness: brightness),
           builder: (context, child) => MediaQuery(
@@ -196,23 +222,154 @@ void main() {
     }
   }
 
-  testWidgets('英语 Tab 暂时仅保留课本入口', (tester) async {
+  testWidgets('英语 Tab 提供课本、练习和复习入口并沿用现有路由', (tester) async {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await show(tester, const EnglishTabPage());
-
-    final title = find.text('课本(1)');
-    expect(title, findsOneWidget);
-    expect(
-      tester.getCenter(title).dx,
-      closeTo(
-        tester.view.physicalSize.width / tester.view.devicePixelRatio / 2,
-        1,
+    final book = englishBook();
+    final router = GoRouter(
+      initialLocation: AppRoutes.englishTab,
+      routes: [
+        GoRoute(
+          path: AppRoutes.englishTab,
+          builder: (_, state) => EnglishTabPage(
+            section: EnglishSection.fromId(
+              state.uri.queryParameters['section'],
+            ),
+          ),
+        ),
+        GoRoute(
+          path: AppRoutes.englishPracticeHub,
+          builder: (_, state) => Scaffold(
+            body: Text(
+              'practice:${state.uri.queryParameters['due'] ?? '0'}:'
+              '${state.uri.queryParameters['retry'] ?? '0'}',
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...overrides(),
+          englishProgressRepositoryProvider(book.pdfSha256)
+              .overrideWithValue(_ReviewProgress(book, courses)),
+        ],
+        child: MaterialApp.router(
+          routerConfig: router,
+          theme: AppTheme.resolve(
+            subject: AppSubject.poem,
+            brightness: Brightness.light,
+          ),
+        ),
       ),
     );
-    expect(find.text('练习'), findsNothing);
-    expect(find.text('复习'), findsNothing);
-    expect(find.byType(EnglishPracticeHubPage), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text('课本(1)'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('练习'));
+    await tester.pumpAndSettle();
+    expect(find.text('开始练习'), findsOneWidget);
+    await tester.tap(find.text('开始练习'));
+    await tester.pumpAndSettle();
+    expect(find.text('practice:0:0'), findsOneWidget);
+    router.pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('复习'));
+    await tester.pumpAndSettle();
+    expect(find.text('到期复习 · 1 项'), findsOneWidget);
+    expect(find.text('再练一遍 · 1 项'), findsOneWidget);
+    await tester.tap(find.text('到期复习 · 1 项'));
+    await tester.pumpAndSettle();
+    expect(find.text('practice:1:0'), findsOneWidget);
+    router.pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('再练一遍 · 1 项'));
+    await tester.pumpAndSettle();
+    expect(find.text('practice:0:1'), findsOneWidget);
+    router.pop();
+    await tester.pumpAndSettle();
+    router.go(AppRoutes.englishTab);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<SegmentedButton<EnglishSection>>(
+            find.byType(SegmentedButton<EnglishSection>),
+          )
+          .selected,
+      {EnglishSection.textbook},
+    );
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('英语练习课程没有已核对题目时显示空态', (tester) async {
+    courses.course = englishCourse(lessons: []);
+    await show(tester, const EnglishTabPage(section: EnglishSection.practice));
+    expect(find.text('暂无可用练习'), findsOneWidget);
+    expect(find.text('开始练习'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('英语练习尚无课程时引导家长整理课程', (tester) async {
+    final book = englishBook();
+    await show(
+      tester,
+      const EnglishTabPage(section: EnglishSection.practice),
+      extraOverrides: [
+        englishCourseProvider(book.pdfSha256).overrideWith((ref) async => null),
+      ],
+    );
+    expect(find.text('课程尚未整理'), findsOneWidget);
+    expect(find.textContaining('请家长整理并核对课程'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('切换英语栏目后保留练习列表滚动位置', (tester) async {
+    final book = englishBook();
+    final router = GoRouter(
+      initialLocation: AppRoutes.englishSectionOf(EnglishSection.practice.name),
+      routes: [
+        GoRoute(
+          path: AppRoutes.englishTab,
+          builder: (_, state) => EnglishTabPage(
+            section: EnglishSection.fromId(
+              state.uri.queryParameters['section'],
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: overrides(englishBooks: List.filled(12, book)),
+        child: MaterialApp.router(
+          routerConfig: router,
+          theme: AppTheme.resolve(
+            subject: AppSubject.poem,
+            brightness: Brightness.light,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final list = find.byKey(const PageStorageKey('english-practice'));
+    final scrollable = find.descendant(
+      of: list,
+      matching: find.byType(Scrollable),
+    );
+    double listOffset() =>
+        tester.state<ScrollableState>(scrollable).position.pixels;
+    await tester.drag(list, const Offset(0, -600));
+    await tester.pumpAndSettle();
+    final offset = listOffset();
+    expect(offset, greaterThan(0));
+
+    await tester.tap(find.text('复习'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('练习'));
+    await tester.pumpAndSettle();
+    expect(listOffset(), closeTo(offset, 1));
     expect(tester.takeException(), isNull);
   });
   testWidgets('自动整理词汇直接进入词表和单词练习，不再显示翻卡及模式切换', (tester) async {
@@ -1999,6 +2156,14 @@ void main() {
         final book = englishBook(), lesson = courses.course.lessons.single;
         final pages = <({Widget page, String text})>[
           (page: const EnglishTabPage(), text: '课本(1)'),
+          (
+            page: const EnglishTabPage(section: EnglishSection.practice),
+            text: '开始练习',
+          ),
+          (
+            page: const EnglishTabPage(section: EnglishSection.review),
+            text: '暂无到期或需再练内容',
+          ),
           (page: EnglishCoursePage(bookId: book.pdfSha256), text: '全书课程'),
           (
             page: EnglishCoursePage(bookId: book.pdfSha256, review: true),
