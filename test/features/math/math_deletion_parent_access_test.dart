@@ -15,6 +15,7 @@ import 'package:poemath/features/math/providers/math_providers.dart';
 import 'package:poemath/features/math/word_problem/word_problem_library_page.dart';
 import 'package:poemath/features/math/word_problem/word_problem_providers.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/hive_test_helper.dart';
 import '../../helpers/parent_access_test_helper.dart';
 
@@ -199,7 +200,10 @@ void main() {
             llmProblemRepositoryProvider.overrideWithValue(problems),
             mathMistakeRepoProvider.overrideWithValue(mistakes),
           ],
-          child: MaterialApp.router(routerConfig: router),
+          child: MaterialApp.router(
+            builder: appFeedbackTestBuilder,
+            routerConfig: router,
+          ),
         ),
       ),
     );

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/app_feedback_test_host.dart';
+
 import 'package:go_router/go_router.dart';
 
 import 'package:poemath/core/routing/app_routes.dart';
@@ -143,11 +146,8 @@ void main() {
     await _pumpUi(tester);
 
     expect(find.text('测试失败'), findsNothing);
-    // SnackBar 队列：先「未达 80%」（2 秒 + 退出动画），随后才轮到批量汇总
-    // 提示。逐帧推进（一次大步 pump 不触发动画链），3 秒后汇总提示可见。
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump(const Duration(seconds: 1));
+    // 新反馈替换旧反馈：最终显示批量汇总，复习流程本身不被提示队列阻塞。
+    await tester.pump();
     expect(find.text('已完成 0/2 首，剩余复习未记录'), findsOneWidget);
     expect(reviewRepo.get('poem_1')!.currentRound, 0);
     expect(reviewRepo.get('poem_2')!.currentRound, 0);
@@ -196,7 +196,10 @@ Widget _buildApp(
   if (container != null) {
     return UncontrolledProviderScope(
       container: container,
-      child: MaterialApp.router(routerConfig: router),
+      child: MaterialApp.router(
+        routerConfig: router,
+        builder: appFeedbackTestBuilder,
+      ),
     );
   }
   return ProviderScope(
@@ -204,7 +207,10 @@ Widget _buildApp(
       if (reviewRepo != null)
         reviewRepoProvider.overrideWith((_) => reviewRepo),
     ],
-    child: MaterialApp.router(routerConfig: router),
+    child: MaterialApp.router(
+      routerConfig: router,
+      builder: appFeedbackTestBuilder,
+    ),
   );
 }
 
@@ -271,10 +277,7 @@ class _PracticeResultPage extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextButton(
-              onPressed: context.pop,
-              child: const Text('直接返回'),
-            ),
+            TextButton(onPressed: context.pop, child: const Text('直接返回')),
             TextButton(
               onPressed: () => context.pop(PoemPracticeResult.quizFailed),
               child: const Text('测试失败'),

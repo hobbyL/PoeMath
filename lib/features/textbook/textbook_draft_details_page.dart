@@ -73,12 +73,10 @@ class _TextbookDraftDetailsState
 
   void _error(Object error) {
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            error is FormatException ? error.message.toString() : '保存失败，请重试',
-          ),
-        ),
+      AppFeedback.show(
+        context,
+        error is FormatException ? error.message.toString() : '保存失败，请重试',
+        kind: AppFeedbackKind.error,
       );
     }
   }

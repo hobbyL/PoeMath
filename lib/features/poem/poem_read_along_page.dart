@@ -251,8 +251,6 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
     if (_phase != _ReadAlongPhase.idle && _phase != _ReadAlongPhase.scored) {
       return;
     }
-
-    final scaffold = ScaffoldMessenger.of(context);
     setState(() => _phase = _ReadAlongPhase.modelReading);
 
     try {
@@ -265,18 +263,13 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
         stackTrace: stackTrace,
       );
       if (mounted) {
-        scaffold.clearSnackBars();
         // TtsException.message 已是面向用户的中文文案，直接透传；
         // 其他异常保留通用兜底——云端播放失败不再被误导为系统引擎
         // 问题（缺陷 2）。
-        scaffold.showSnackBar(
-          SnackBar(
-            content: Text(
-              error is TtsException
-                  ? '范读失败：${error.message}'
-                  : '范读失败，请检查系统语音服务后重试',
-            ),
-          ),
+        AppFeedback.show(
+          context,
+          error is TtsException ? '范读失败：${error.message}' : '范读失败，请检查系统语音服务后重试',
+          kind: AppFeedbackKind.error,
         );
       }
     } finally {
@@ -287,7 +280,6 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
   }
 
   Future<void> _stopModelReading() async {
-    final scaffold = ScaffoldMessenger.of(context);
     try {
       await _tts.stop();
     } on Exception catch (error, stackTrace) {
@@ -298,8 +290,7 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
         stackTrace: stackTrace,
       );
       if (mounted) {
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(const SnackBar(content: Text('停止范读失败，请稍后重试')));
+        AppFeedback.show(context, '停止范读失败，请稍后重试', kind: AppFeedbackKind.error);
       }
     } finally {
       if (mounted) {
@@ -343,7 +334,6 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
     if (!mounted || _phase != _ReadAlongPhase.preparing) return;
 
     // 停止 TTS
-    final scaffold = ScaffoldMessenger.of(context);
     try {
       await _tts.stop();
     } on Exception catch (error, stackTrace) {
@@ -355,8 +345,7 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
       );
       if (mounted) {
         setState(() => _phase = _ReadAlongPhase.idle);
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(const SnackBar(content: Text('无法开始跟读，请稍后重试')));
+        AppFeedback.show(context, '无法开始跟读，请稍后重试', kind: AppFeedbackKind.error);
       }
       return;
     }
@@ -441,8 +430,7 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
       );
       if (mounted) {
         setState(() => _phase = _ReadAlongPhase.idle);
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(SnackBar(content: Text(error.message)));
+        AppFeedback.show(context, error.message, kind: AppFeedbackKind.info);
       }
     } on Object catch (error, stackTrace) {
       AppLogger.e(
@@ -453,8 +441,11 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
       );
       if (mounted) {
         setState(() => _phase = _ReadAlongPhase.idle);
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(const SnackBar(content: Text('无法开始跟读，请检查麦克风权限')));
+        AppFeedback.show(
+          context,
+          '无法开始跟读，请检查麦克风权限',
+          kind: AppFeedbackKind.error,
+        );
       }
     } finally {
       if (!mounted || _phase != _ReadAlongPhase.recording) {
@@ -603,7 +594,6 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
     _recordingTimer = null;
     _finalizedSpeechTimer?.cancel();
     _finalizedSpeechTimer = null;
-    final scaffold = ScaffoldMessenger.of(context);
     setState(() => _phase = _ReadAlongPhase.processing);
 
     try {
@@ -619,8 +609,7 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
       );
       if (mounted) {
         setState(() => _phase = _ReadAlongPhase.idle);
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(SnackBar(content: Text(error.message)));
+        AppFeedback.show(context, error.message, kind: AppFeedbackKind.info);
       }
     } on Object catch (error, stackTrace) {
       AppLogger.e(
@@ -631,8 +620,7 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
       );
       if (mounted) {
         setState(() => _phase = _ReadAlongPhase.idle);
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(const SnackBar(content: Text('语音识别失败，请重新朗读')));
+        AppFeedback.show(context, '语音识别失败，请重新朗读', kind: AppFeedbackKind.error);
       }
     } finally {
       _stopTranscriptUpdates();
@@ -801,7 +789,7 @@ class _PoemReadAlongPageState extends ConsumerState<PoemReadAlongPage> {
     // 磁盘满 / Box 损坏时下列写入会抛。`HiveError extends Error`，故必须捕
     // `Object` 而非 `Exception`（同文件其余 IO 链同一约定）。
     //
-    // 这里**不弹 SnackBar**：调用点已 `setState` 切到结果页，页面正在展示分数，
+    // 这里**不显示全局临时提示**：调用点已 `setState` 切到结果页，页面正在展示分数，
     // 中途弹条会比失败本身更打扰；且本方法由 `unawaited` 触发，抛出去就是
     // unhandled error。故只记日志 + 让 `_settlementStarted` 复位，
     // 用户下次进入仍可重新结算（activityId 未落库，重试幂等）。

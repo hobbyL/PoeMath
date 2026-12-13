@@ -30,6 +30,7 @@ import 'package:poemath/features/math/providers/math_providers.dart';
 import 'package:poemath/features/textbook/providers/textbook_learning_providers.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/hive_test_helper.dart';
 
 /// 记录被跳转的路由，用于断言"是否发生了导航"。
@@ -108,10 +109,12 @@ Future<_RouteProbe> _pumpTab(
       child: MaterialApp.router(
         theme: theme,
         routerConfig: router,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(textScale)),
-          child: child!,
+        builder: (context, child) => appFeedbackTestHost(
+          MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
         ),
       ),
     ),

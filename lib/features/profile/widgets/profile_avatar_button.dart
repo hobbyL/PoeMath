@@ -18,7 +18,6 @@ class ProfileAvatarButton extends ConsumerWidget {
     final supportsCamera = ref
         .read(profileAvatarImageServiceProvider)
         .supportsCamera;
-    final messenger = ScaffoldMessenger.of(context);
     try {
       await changer.change(
         selectSource: () => _selectSource(context, supportsCamera),
@@ -31,22 +30,17 @@ class ProfileAvatarButton extends ConsumerWidget {
         stackTrace: stackTrace,
       );
       if (!context.mounted) return;
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(switch (error) {
-            FormatException(:final message) => message,
-            PlatformException(
-              code: 'camera_access_denied' ||
-                  'camera_access_denied_without_prompt' ||
-                  'camera_access_restricted',
-            ) =>
-              '无法使用相机，请在系统设置中允许相机权限后重试',
-            PlatformException(code: 'no_available_camera') =>
-              '此设备没有可用相机，请从相册选择图片',
-            _ => '头像更换失败，原头像已保留，请重试',
-          }),
-        ),
-      );
+      AppFeedback.show(context, switch (error) {
+        FormatException(:final message) => message,
+        PlatformException(
+          code: 'camera_access_denied' ||
+              'camera_access_denied_without_prompt' ||
+              'camera_access_restricted',
+        ) =>
+          '无法使用相机，请在系统设置中允许相机权限后重试',
+        PlatformException(code: 'no_available_camera') => '此设备没有可用相机，请从相册选择图片',
+        _ => '头像更换失败，原头像已保留，请重试',
+      }, kind: AppFeedbackKind.error);
     }
   }
 

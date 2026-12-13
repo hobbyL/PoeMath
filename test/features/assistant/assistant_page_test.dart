@@ -27,6 +27,7 @@ import 'package:poemath/features/assistant/widgets/chat_input_bar.dart';
 import 'package:poemath/features/assistant/widgets/chat_message_bubble.dart';
 import 'package:poemath/features/assistant/widgets/tool_message_card.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/hive_test_helper.dart';
 
 class _MockTtsService extends Mock implements TtsService {}
@@ -146,7 +147,10 @@ Future<void> _pump(WidgetTester tester, ProviderContainer container) async {
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: const MaterialApp(home: AssistantPage()),
+      child: const MaterialApp(
+        builder: appFeedbackTestBuilder,
+        home: AssistantPage(),
+      ),
     ),
   );
 }

@@ -106,8 +106,10 @@ class _AssistantProviderSwitcherState
   Future<void> _pick(List<LlmProviderConfig> providers, String? boundId) async {
     if (!await ensureParentAccess(context) || !mounted) return;
     if (providers.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('尚未配置供应商，请到 AI 设置 → 供应商设置 添加')),
+      AppFeedback.show(
+        context,
+        '尚未配置供应商，请到 AI 设置 → 供应商设置 添加',
+        kind: AppFeedbackKind.info,
       );
       return;
     }
@@ -151,8 +153,11 @@ class _AssistantProviderSwitcherState
       );
     } on ArgumentError catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('配置不存在：${e.message ?? e}')));
+        AppFeedback.show(
+          context,
+          '配置不存在：${e.message ?? e}',
+          kind: AppFeedbackKind.info,
+        );
       }
     }
     if (mounted) setState(() {});

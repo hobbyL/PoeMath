@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/fish_tts_catalog_fixtures.dart';
 import '../../helpers/mimo_tts_catalog_fixtures.dart';
 
@@ -157,10 +158,12 @@ Future<void> _pumpPage(
       ],
       child: MaterialApp(
         theme: theme,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(textScale)),
-          child: child!,
+        builder: (context, child) => appFeedbackTestHost(
+          MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
         ),
         home: const TtsSettingsPage(),
       ),

@@ -18,6 +18,7 @@ import 'package:poemath/math_engine/models/vertical_attempt.dart';
 import 'package:poemath/core/services/sound_service.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/hive_test_helper.dart';
 import '../../helpers/math_practice_test_helper.dart';
 import '../../helpers/day_key_override.dart';
@@ -118,7 +119,10 @@ void main() {
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
-            child: const MaterialApp(home: MathPracticePage()),
+            child: const MaterialApp(
+              builder: appFeedbackTestBuilder,
+              home: MathPracticePage(),
+            ),
           ),
         );
         await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -224,7 +228,10 @@ void main() {
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
-            child: const MaterialApp(home: MathPracticePage()),
+            child: const MaterialApp(
+              builder: appFeedbackTestBuilder,
+              home: MathPracticePage(),
+            ),
           ),
         );
         await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -308,7 +315,10 @@ void main() {
             mathSessionRepositoryProvider.overrideWithValue(sessions),
             soundServiceProvider.overrideWithValue(sound),
           ],
-          child: const MaterialApp(home: MathPracticePage(resume: true)),
+          child: const MaterialApp(
+            builder: appFeedbackTestBuilder,
+            home: MathPracticePage(resume: true),
+          ),
         ),
       );
       await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -354,6 +364,7 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
           home: PageAnimationScope(enabled: false, child: MathPracticePage()),
         ),
       ),
@@ -370,7 +381,10 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: const MaterialApp(home: MathPracticePage(resume: true)),
+          child: const MaterialApp(
+            builder: appFeedbackTestBuilder,
+            home: MathPracticePage(resume: true),
+          ),
         ),
       );
       await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -438,7 +452,10 @@ void main() {
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
-            child: const MaterialApp(home: MathPracticePage(resume: true)),
+            child: const MaterialApp(
+              builder: appFeedbackTestBuilder,
+              home: MathPracticePage(resume: true),
+            ),
           ),
         );
         await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -506,7 +523,10 @@ void main() {
         });
         await tester.pumpWidget(
           const ProviderScope(
-            child: MaterialApp(home: MathPracticePage(resume: true)),
+            child: MaterialApp(
+              builder: appFeedbackTestBuilder,
+              home: MathPracticePage(resume: true),
+            ),
           ),
         );
         await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -604,7 +624,10 @@ void main() {
         });
         await tester.pumpWidget(
           const ProviderScope(
-            child: MaterialApp(home: MathPracticePage(resume: true)),
+            child: MaterialApp(
+              builder: appFeedbackTestBuilder,
+              home: MathPracticePage(resume: true),
+            ),
           ),
         );
         await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -699,7 +722,10 @@ void main() {
       await tester.runAsync(() async {
         await tester.pumpWidget(
           const ProviderScope(
-            child: MaterialApp(home: MathPracticePage(resume: true)),
+            child: MaterialApp(
+              builder: appFeedbackTestBuilder,
+              home: MathPracticePage(resume: true),
+            ),
           ),
         );
         await Future<void>.delayed(const Duration(milliseconds: 300));

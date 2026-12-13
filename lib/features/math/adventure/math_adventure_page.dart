@@ -223,8 +223,11 @@ class _MathAdventurePageState extends ConsumerState<MathAdventurePage> {
       if (mounted) ref.invalidate(mathAdventureReconcileProvider);
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('小路状态有变化，请重新选择当前关卡')));
+        AppFeedback.show(
+          context,
+          '小路状态有变化，请重新选择当前关卡',
+          kind: AppFeedbackKind.info,
+        );
       }
     } finally {
       if (mounted) setState(() => _opening = false);

@@ -78,8 +78,11 @@ class _LlmScenarioSettingsPageState
     } on ArgumentError catch (e) {
       // 竞态：列表在读取后被外部改写。刷新列表即可。
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('配置不存在：${e.message ?? e}')));
+        AppFeedback.show(
+          context,
+          '配置不存在：${e.message ?? e}',
+          kind: AppFeedbackKind.info,
+        );
       }
     }
     if (mounted) setState(() {});

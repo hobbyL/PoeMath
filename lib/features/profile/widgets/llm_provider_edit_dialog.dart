@@ -10,10 +10,8 @@
 // 家长核对；字段清空后保存 = 保留旧 Key（仓储语义），彻底移除走「清除已保存
 // 的 Key」。readLlmApiKeyFor 用于回显、「是否已存」标志与测试/拉取时的回退。
 //
-// 反馈分流：弹窗内提示（校验/拉取/测试/清除）走弹窗局部
-// ScaffoldMessenger（否则 SnackBar 落在被全屏弹窗遮挡的底层页）；
-// 保存/删除成功以 [LlmProviderEditResult] 回传，由列表页在应用级
-// Messenger 弹确认（弹窗已 pop，局部 Messenger 随之消失）。
+// 反馈分流：校验、拉取、测试与清除结果走应用级顶部反馈层，弹窗也可见；
+// 保存/删除结果以 [LlmProviderEditResult] 回传，由列表页在弹窗关闭后确认。
 
 import 'dart:async';
 import 'dart:typed_data';
@@ -48,7 +46,7 @@ final llmSettingsHttpClientProvider = Provider<http.Client>((ref) {
 /// 连接测试的行内反馈状态。
 enum _TestState { idle, loading, success, failure }
 
-/// 弹窗关闭回传：区分保存与删除，供列表页弹对应确认 SnackBar。
+/// 弹窗关闭回传：区分保存与删除，供列表页在关闭弹窗后显示确认反馈。
 enum LlmProviderEditResult { saved, deleted }
 
 /// 打开全屏「新增 / 编辑供应商配置」弹窗。
@@ -94,10 +92,6 @@ class _LlmProviderEditDialogState
 
   /// 候选模型清单（含默认模型）。配置时可拉取多选 / 手动增删；用时各场景从中选。
   final List<String> _models = <String>[];
-
-  /// 弹窗局部 Messenger：拉取/测试/清除/校验提示在此弹，避免落到被全屏
-  /// 弹窗遮挡的底层页；保存/删除成功的确认由列表页在应用级 Messenger 弹。
-  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
 
   /// 正在编辑的配置 id；null = 新增。弹窗生命周期内固定（不随保存变化），
   /// 故无需原页面的 _editSeq 竞态令牌。
@@ -215,9 +209,7 @@ class _LlmProviderEditDialogState
     if (_busy) return;
     final config = _buildConfigFromForm(modelEmpty: true);
     if (config == null) {
-      _messengerKey.currentState?.showSnackBar(
-        const SnackBar(content: Text('请先填写服务地址')),
-      );
+      AppFeedback.show(context, '请先填写服务地址', kind: AppFeedbackKind.info);
       return;
     }
     // 加载态先于任何 await：回退已存 Key 要读安全存储，读取期间按钮
@@ -252,28 +244,30 @@ class _LlmProviderEditDialogState
       models = await client.listModels(configToFetch);
     } on LlmException catch (e) {
       if (mounted) {
-        _messengerKey.currentState?.showSnackBar(
-          SnackBar(
-            content: Text(
-              widget.imageGeneration
-                  ? '拉取模型失败，请检查服务地址与 API Key，也可手动填写'
-                  : '拉取模型失败：${e.message}，可手动填写',
-            ),
-          ),
+        AppFeedback.show(
+          context,
+          widget.imageGeneration
+              ? '拉取模型失败，请检查服务地址与 API Key，也可手动填写'
+              : '拉取模型失败：${e.message}，可手动填写',
+          kind: AppFeedbackKind.error,
         );
       }
       return;
     } on FormatException catch (e) {
       if (mounted) {
-        _messengerKey.currentState?.showSnackBar(
-          SnackBar(content: Text('服务地址无效：${e.message}')),
+        AppFeedback.show(
+          context,
+          '服务地址无效：${e.message}',
+          kind: AppFeedbackKind.error,
         );
       }
       return;
     } on Object {
       if (mounted) {
-        _messengerKey.currentState?.showSnackBar(
-          const SnackBar(content: Text('拉取模型失败，请检查配置后重试，也可手动填写')),
+        AppFeedback.show(
+          context,
+          '拉取模型失败，请检查配置后重试，也可手动填写',
+          kind: AppFeedbackKind.error,
         );
       }
       return;
@@ -283,9 +277,7 @@ class _LlmProviderEditDialogState
     }
     if (!mounted) return;
     if (models.isEmpty) {
-      _messengerKey.currentState?.showSnackBar(
-        const SnackBar(content: Text('服务未返回模型，请手动填写')),
-      );
+      AppFeedback.show(context, '服务未返回模型，请手动填写', kind: AppFeedbackKind.info);
       return;
     }
     final selected = await _pickModelsSheet(models);
@@ -390,7 +382,7 @@ class _LlmProviderEditDialogState
   }
 
   /// 测试连接：用表单 url/model/key（Key 空回退已存 Key）发一次最小请求，
-  /// 结果以行内反馈（_testState/_testMessage）呈现，不弹 SnackBar。
+  /// 结果以行内反馈（_testState/_testMessage）呈现。
   Future<void> _testConnection() async {
     if (_busy) return;
     final config = _buildConfigFromForm();
@@ -519,8 +511,10 @@ class _LlmProviderEditDialogState
     } on FormatException catch (e) {
       if (mounted) {
         setState(() => _saving = false);
-        _messengerKey.currentState?.showSnackBar(
-          SnackBar(content: Text('服务地址无效：${e.message}')),
+        AppFeedback.show(
+          context,
+          '服务地址无效：${e.message}',
+          kind: AppFeedbackKind.error,
         );
       }
       return;
@@ -530,12 +524,10 @@ class _LlmProviderEditDialogState
       // 不兜底则 _saving 永久为 true，保存按钮卡 loading 无法重试。
       if (mounted) {
         setState(() => _saving = false);
-        _messengerKey.currentState?.showSnackBar(
-          SnackBar(
-            content: Text(
-              widget.imageGeneration ? '生图配置保存失败，请重试' : '保存失败：$error',
-            ),
-          ),
+        AppFeedback.show(
+          context,
+          widget.imageGeneration ? '生图配置保存失败，请重试' : '保存失败：$error',
+          kind: AppFeedbackKind.error,
         );
       }
       return;
@@ -584,12 +576,10 @@ class _LlmProviderEditDialogState
       // UI 边界兜底：清除走平台通道，失败必须给用户可见反馈，
       // 否则弹窗无任何变化、用户以为已清除。
       if (mounted) {
-        _messengerKey.currentState?.showSnackBar(
-          SnackBar(
-            content: Text(
-              widget.imageGeneration ? '生图密钥清除失败，请重试' : '清除失败：$error',
-            ),
-          ),
+        AppFeedback.show(
+          context,
+          widget.imageGeneration ? '生图密钥清除失败，请重试' : '清除失败：$error',
+          kind: AppFeedbackKind.error,
         );
       }
       return;
@@ -601,9 +591,7 @@ class _LlmProviderEditDialogState
       _apiKeyController.clear();
       _apiKeyVisible = false;
     });
-    _messengerKey.currentState?.showSnackBar(
-      const SnackBar(content: Text('已清除保存的 API Key')),
-    );
+    AppFeedback.show(context, '已清除保存的 API Key', kind: AppFeedbackKind.success);
   }
 
   /// 删除当前编辑的配置（确认弹窗）→ 成功回传
@@ -647,12 +635,10 @@ class _LlmProviderEditDialogState
     } on Object catch (error) {
       // UI 边界兜底：删除失败必须给反馈，否则弹窗既不关闭也无提示。
       if (mounted) {
-        _messengerKey.currentState?.showSnackBar(
-          SnackBar(
-            content: Text(
-              widget.imageGeneration ? '生图配置删除失败，请重试' : '删除失败：$error',
-            ),
-          ),
+        AppFeedback.show(
+          context,
+          widget.imageGeneration ? '生图配置删除失败，请重试' : '删除失败：$error',
+          kind: AppFeedbackKind.error,
         );
       }
       return;
@@ -670,262 +656,259 @@ class _LlmProviderEditDialogState
         ? '新增配置'
         : (config.name.trim().isEmpty ? '编辑配置' : '编辑：${config.name.trim()}');
 
-    return ScaffoldMessenger(
-      key: _messengerKey,
-      child: AppScaffold(
-        appBar: AppBar(
-          leading: IconButton(
-            icon: const Icon(Icons.close),
-            tooltip: '关闭',
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-          title: Text(title),
+    return AppScaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.close),
+          tooltip: '关闭',
+          onPressed: () => Navigator.of(context).pop(),
         ),
-        body: Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.all(SpacingTokens.md),
-            children: [
-              TextFormField(
-                controller: _providerNameController,
-                enabled: !_busy,
-                decoration: InputDecoration(
-                  labelText: '供应商名称（可选）',
-                  hintText: widget.imageGeneration
-                      ? '填写供应商或配置名称'
-                      : '例如 DeepSeek、通义千问',
-                  prefixIcon: const Icon(Icons.business_outlined),
-                  border: const OutlineInputBorder(),
+        title: Text(title),
+      ),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.all(SpacingTokens.md),
+          children: [
+            TextFormField(
+              controller: _providerNameController,
+              enabled: !_busy,
+              decoration: InputDecoration(
+                labelText: '供应商名称（可选）',
+                hintText: widget.imageGeneration
+                    ? '填写供应商或配置名称'
+                    : '例如 DeepSeek、通义千问',
+                prefixIcon: const Icon(Icons.business_outlined),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: SpacingTokens.md),
+
+            TextFormField(
+              controller: _baseUrlController,
+              enabled: !_busy,
+              keyboardType: TextInputType.url,
+              autocorrect: false,
+              decoration: const InputDecoration(
+                labelText: '服务地址（Base URL）',
+                hintText: '例如 https://api.example.com/v1',
+                prefixIcon: Icon(Icons.link_outlined),
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (_) => setState(() {}),
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) return '请填写服务地址';
+                return null;
+              },
+            ),
+            const SizedBox(height: SpacingTokens.md),
+
+            TextFormField(
+              controller: _apiKeyController,
+              enabled: !_busy,
+              autocorrect: false,
+              enableSuggestions: false,
+              obscureText: !_apiKeyVisible,
+              decoration: InputDecoration(
+                labelText: 'API Key（可选）',
+                hintText: '无鉴权服务可留空',
+                prefixIcon: const Icon(Icons.key_outlined),
+                border: const OutlineInputBorder(),
+                // 输入框右侧「眼睛」：切换明/密文查看（默认密文）。
+                suffixIcon: IconButton(
+                  icon: Icon(
+                    _apiKeyVisible
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                  ),
+                  tooltip: _apiKeyVisible ? '隐藏 API Key' : '显示 API Key',
+                  onPressed: () =>
+                      setState(() => _apiKeyVisible = !_apiKeyVisible),
                 ),
               ),
-              const SizedBox(height: SpacingTokens.md),
-
-              TextFormField(
-                controller: _baseUrlController,
-                enabled: !_busy,
-                keyboardType: TextInputType.url,
-                autocorrect: false,
-                decoration: const InputDecoration(
-                  labelText: '服务地址（Base URL）',
-                  hintText: '例如 https://api.example.com/v1',
-                  prefixIcon: Icon(Icons.link_outlined),
-                  border: OutlineInputBorder(),
+            ),
+            // 清除已存 Key 入口：仅编辑已存 Key 的配置时出现。
+            if (isEditing && _hasStoredKey)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _busy ? null : _clearStoredKey,
+                  icon: const Icon(Icons.key_off_outlined),
+                  label: const Text('清除已保存的 Key'),
                 ),
-                onChanged: (_) => setState(() {}),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) return '请填写服务地址';
-                  return null;
-                },
               ),
-              const SizedBox(height: SpacingTokens.md),
+            const SizedBox(height: SpacingTokens.md),
 
-              TextFormField(
-                controller: _apiKeyController,
-                enabled: !_busy,
-                autocorrect: false,
-                enableSuggestions: false,
-                obscureText: !_apiKeyVisible,
-                decoration: InputDecoration(
-                  labelText: 'API Key（可选）',
-                  hintText: '无鉴权服务可留空',
-                  prefixIcon: const Icon(Icons.key_outlined),
-                  border: const OutlineInputBorder(),
-                  // 输入框右侧「眼睛」：切换明/密文查看（默认密文）。
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      _apiKeyVisible
-                          ? Icons.visibility_off_outlined
-                          : Icons.visibility_outlined,
+            TextFormField(
+              controller: _modelController,
+              enabled: !_busy,
+              decoration: InputDecoration(
+                labelText: '默认模型',
+                hintText: '手动填写，或点击下方候选模型',
+                prefixIcon: const Icon(Icons.model_training_outlined),
+                border: const OutlineInputBorder(),
+                suffixIcon: _fetchingModels
+                    ? const Padding(
+                        padding: EdgeInsets.all(
+                          SpacingTokens.sm + SpacingTokens.xs,
+                        ),
+                        child: SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    : IconButton(
+                        icon: const Icon(Icons.download_outlined),
+                        tooltip: '从服务拉取模型列表（可多选）',
+                        onPressed: _busy ? null : _fetchModels,
+                      ),
+              ),
+              onChanged: (_) => setState(() {}),
+              // 默认模型会在保存时并入候选清单；手动输入也可直接作为默认。
+              onFieldSubmitted: _addModel,
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) return '请填写默认模型';
+                return null;
+              },
+            ),
+            // 点击候选模型设为默认；候选清单仍保留供各功能切换。
+            if (_models.isNotEmpty) ...[
+              const SizedBox(height: SpacingTokens.sm),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '候选模型（点击设为默认；点 × 移除）',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(height: SpacingTokens.xs),
+              Wrap(
+                spacing: SpacingTokens.sm,
+                runSpacing: SpacingTokens.xs,
+                children: <Widget>[
+                  for (final m in _models)
+                    InputChip(
+                      label: Text(m),
+                      selected: _modelController.text.trim() == m,
+                      onSelected: _busy
+                          ? null
+                          : (_) => setState(() => _modelController.text = m),
+                      onDeleted: _busy
+                          ? null
+                          : () => setState(() {
+                              _models.remove(m);
+                              if (_modelController.text.trim() == m) {
+                                _modelController.text = _models.isNotEmpty
+                                    ? _models.first
+                                    : '';
+                              }
+                            }),
                     ),
-                    tooltip: _apiKeyVisible ? '隐藏 API Key' : '显示 API Key',
-                    onPressed: () =>
-                        setState(() => _apiKeyVisible = !_apiKeyVisible),
-                  ),
-                ),
+                ],
               ),
-              // 清除已存 Key 入口：仅编辑已存 Key 的配置时出现。
-              if (isEditing && _hasStoredKey)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: _busy ? null : _clearStoredKey,
-                    icon: const Icon(Icons.key_off_outlined),
-                    label: const Text('清除已保存的 Key'),
-                  ),
-                ),
-              const SizedBox(height: SpacingTokens.md),
+            ],
+            const SizedBox(height: SpacingTokens.lg),
 
-              TextFormField(
-                controller: _modelController,
-                enabled: !_busy,
-                decoration: InputDecoration(
-                  labelText: '默认模型',
-                  hintText: '手动填写，或点击下方候选模型',
-                  prefixIcon: const Icon(Icons.model_training_outlined),
-                  border: const OutlineInputBorder(),
-                  suffixIcon: _fetchingModels
-                      ? const Padding(
-                          padding: EdgeInsets.all(
-                            SpacingTokens.sm + SpacingTokens.xs,
-                          ),
-                          child: SizedBox(
+            if (widget.imageGeneration) ...[
+              const Text('连接测试会生成一张预览图，计入图片生成额度。'),
+              const SizedBox(height: SpacingTokens.sm),
+            ],
+
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _busy ? null : _testConnection,
+                    icon: _testState == _TestState.loading
+                        ? const SizedBox(
                             width: 16,
                             height: 16,
                             child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        )
-                      : IconButton(
-                          icon: const Icon(Icons.download_outlined),
-                          tooltip: '从服务拉取模型列表（可多选）',
-                          onPressed: _busy ? null : _fetchModels,
-                        ),
-                ),
-                onChanged: (_) => setState(() {}),
-                // 默认模型会在保存时并入候选清单；手动输入也可直接作为默认。
-                onFieldSubmitted: _addModel,
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) return '请填写默认模型';
-                  return null;
-                },
-              ),
-              // 点击候选模型设为默认；候选清单仍保留供各功能切换。
-              if (_models.isNotEmpty) ...[
-                const SizedBox(height: SpacingTokens.sm),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    '候选模型（点击设为默认；点 × 移除）',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+                          )
+                        : const Icon(Icons.wifi_tethering_outlined),
+                    label: const Text('测试连接'),
                   ),
                 ),
-                const SizedBox(height: SpacingTokens.xs),
-                Wrap(
-                  spacing: SpacingTokens.sm,
-                  runSpacing: SpacingTokens.xs,
-                  children: <Widget>[
-                    for (final m in _models)
-                      InputChip(
-                        label: Text(m),
-                        selected: _modelController.text.trim() == m,
-                        onSelected: _busy
-                            ? null
-                            : (_) => setState(() => _modelController.text = m),
-                        onDeleted: _busy
-                            ? null
-                            : () => setState(() {
-                                _models.remove(m);
-                                if (_modelController.text.trim() == m) {
-                                  _modelController.text = _models.isNotEmpty
-                                      ? _models.first
-                                      : '';
-                                }
-                              }),
-                      ),
-                  ],
+                const SizedBox(width: SpacingTokens.sm),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _busy ? null : _save,
+                    icon: _saving
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.save_outlined),
+                    label: const Text('保存配置'),
+                  ),
                 ),
               ],
-              const SizedBox(height: SpacingTokens.lg),
+            ),
 
-              if (widget.imageGeneration) ...[
-                const Text('连接测试会生成一张预览图，计入图片生成额度。'),
-                const SizedBox(height: SpacingTokens.sm),
-              ],
-
+            // 连接测试行内反馈
+            if (_testState != _TestState.idle && _testMessage != null) ...[
+              const SizedBox(height: SpacingTokens.sm),
               Row(
                 children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _busy ? null : _testConnection,
-                      icon: _testState == _TestState.loading
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.wifi_tethering_outlined),
-                      label: const Text('测试连接'),
-                    ),
+                  Icon(
+                    _testState == _TestState.success
+                        ? Icons.check_circle_rounded
+                        : Icons.error_outline_rounded,
+                    size: 18,
+                    color: _testState == _TestState.success
+                        ? theme.semantic.success
+                        : theme.semantic.caution,
                   ),
-                  const SizedBox(width: SpacingTokens.sm),
+                  const SizedBox(width: SpacingTokens.xs),
                   Expanded(
-                    child: FilledButton.icon(
-                      onPressed: _busy ? null : _save,
-                      icon: _saving
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.save_outlined),
-                      label: const Text('保存配置'),
+                    child: Text(
+                      _testMessage!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: _testState == _TestState.success
+                            ? theme.semantic.success
+                            : theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ],
               ),
-
-              // 连接测试行内反馈
-              if (_testState != _TestState.idle && _testMessage != null) ...[
-                const SizedBox(height: SpacingTokens.sm),
-                Row(
-                  children: [
-                    Icon(
-                      _testState == _TestState.success
-                          ? Icons.check_circle_rounded
-                          : Icons.error_outline_rounded,
-                      size: 18,
-                      color: _testState == _TestState.success
-                          ? theme.semantic.success
-                          : theme.semantic.caution,
-                    ),
-                    const SizedBox(width: SpacingTokens.xs),
-                    Expanded(
-                      child: Text(
-                        _testMessage!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: _testState == _TestState.success
-                              ? theme.semantic.success
-                              : theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-
-              if (_testImage != null) ...[
-                const SizedBox(height: SpacingTokens.md),
-                ColoredCard(
-                  color: theme.colorScheme.primary,
-                  child: AspectRatio(
-                    aspectRatio: 1,
-                    child: Image.memory(
-                      _testImage!,
-                      key: const ValueKey('image-generation-test-preview'),
-                      fit: BoxFit.contain,
-                    ),
-                  ),
-                ),
-              ],
-
-              // 删除入口：仅编辑已有配置时出现（新增态无删除对象）。
-              if (isEditing) ...[
-                const SizedBox(height: SpacingTokens.xl),
-                TextButton.icon(
-                  onPressed: _busy ? null : _deleteEditing,
-                  icon: Icon(
-                    Icons.delete_outline_rounded,
-                    color: theme.colorScheme.error,
-                  ),
-                  label: Text(
-                    '删除此配置',
-                    style: TextStyle(color: theme.colorScheme.error),
-                  ),
-                ),
-              ],
             ],
-          ),
+
+            if (_testImage != null) ...[
+              const SizedBox(height: SpacingTokens.md),
+              ColoredCard(
+                color: theme.colorScheme.primary,
+                child: AspectRatio(
+                  aspectRatio: 1,
+                  child: Image.memory(
+                    _testImage!,
+                    key: const ValueKey('image-generation-test-preview'),
+                    fit: BoxFit.contain,
+                  ),
+                ),
+              ),
+            ],
+
+            // 删除入口：仅编辑已有配置时出现（新增态无删除对象）。
+            if (isEditing) ...[
+              const SizedBox(height: SpacingTokens.xl),
+              TextButton.icon(
+                onPressed: _busy ? null : _deleteEditing,
+                icon: Icon(
+                  Icons.delete_outline_rounded,
+                  color: theme.colorScheme.error,
+                ),
+                label: Text(
+                  '删除此配置',
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );

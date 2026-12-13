@@ -14,21 +14,23 @@ import 'package:poemath/features/profile/settings_page.dart';
 import 'package:poemath/features/profile/storage_management_page.dart';
 import 'package:poemath/features/profile/storage_management_provider.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/hive_test_helper.dart';
 import '../../helpers/narration_fakes.dart';
 import '../../helpers/parent_access_test_helper.dart';
 
 class _StorageService extends StorageManagementService {
   _StorageService()
-      : super(
-          textbooks: TextbookFileService(),
-          tts: TtsService(NarrationSettings(), flutterTts: NarrationEngine()),
-        );
+    : super(
+        textbooks: TextbookFileService(),
+        tts: TtsService(NarrationSettings(), flutterTts: NarrationEngine()),
+      );
 
   final usages = <StorageCacheKind, CacheUsage?>{
     for (final kind in StorageCacheKind.values)
       if (kind != StorageCacheKind.legacySpeechModels)
-        kind: kind == StorageCacheKind.textbookCovers ||
+        kind:
+            kind == StorageCacheKind.textbookCovers ||
                 kind == StorageCacheKind.textbookContent
             ? const CacheUsage(bytes: 1024, entries: 2)
             : const CacheUsage(),
@@ -65,17 +67,17 @@ class _StorageService extends StorageManagementService {
 }
 
 Finder _clearOf(String label) => find.descendant(
-      of: find.ancestor(
-        of: find.textContaining(label),
-        matching: find.byType(AppTile),
-      ),
-      matching: find.widgetWithText(TextButton, '清理'),
-    );
+  of: find.ancestor(
+    of: find.textContaining(label),
+    matching: find.byType(AppTile),
+  ),
+  matching: find.widgetWithText(TextButton, '清理'),
+);
 
 Finder get _refreshButton => find.ancestor(
-      of: find.byTooltip('刷新存储占用'),
-      matching: find.byType(IconButton),
-    );
+  of: find.byTooltip('刷新存储占用'),
+  matching: find.byType(IconButton),
+);
 
 void main() {
   late _StorageService service;
@@ -100,13 +102,15 @@ void main() {
           storageManagementServiceProvider.overrideWithValue(service),
         ],
         child: MaterialApp(
-          builder: (context, child) => largeText
-              ? MediaQuery(
-                  data: MediaQuery.of(context)
-                      .copyWith(textScaler: const TextScaler.linear(2)),
-                  child: child!,
-                )
-              : child!,
+          builder: (context, child) => appFeedbackTestHost(
+            largeText
+                ? MediaQuery(
+                    data: MediaQuery.of(context)
+                        .copyWith(textScaler: const TextScaler.linear(2)),
+                    child: child!,
+                  )
+                : child!,
+          ),
           home: home ?? const StorageManagementPage(),
         ),
       ),
@@ -164,10 +168,7 @@ void main() {
     expect(service.cleared, [StorageCacheKind.textbookCovers]);
     expect(find.text('清理中…'), findsOneWidget);
     expect(tester.widget<TextButton>(_clearOf('教材解析')).onPressed, isNull);
-    expect(
-      tester.widget<IconButton>(_refreshButton).onPressed,
-      isNull,
-    );
+    expect(tester.widget<IconButton>(_refreshButton).onPressed, isNull);
     service.clearGate!.complete();
     await tester.pumpAndSettle();
     expect(service.scans, 2);
@@ -201,10 +202,7 @@ void main() {
     service.scanError = StateError('目录无法读取');
     await show(tester);
     expect(find.text('暂时无法读取存储，请刷新重试。'), findsOneWidget);
-    expect(
-      tester.widget<IconButton>(_refreshButton).onPressed,
-      isNotNull,
-    );
+    expect(tester.widget<IconButton>(_refreshButton).onPressed, isNotNull);
     service.scanError = null;
     service.usages[StorageCacheKind.textbookCovers] = null;
     await tester.tap(find.byTooltip('刷新存储占用'));
@@ -237,8 +235,10 @@ void main() {
   });
 
   testWidgets('题图显示独立数量和占用，以禁用清理按钮替代箭头', (tester) async {
-    service.usages[StorageCacheKind.pictureStoryImages] =
-        const CacheUsage(bytes: 4096, entries: 3);
+    service.usages[StorageCacheKind.pictureStoryImages] = const CacheUsage(
+      bytes: 4096,
+      entries: 3,
+    );
     await show(tester);
     final tile = find.ancestor(
       of: find.textContaining('看图说话题图'),
@@ -277,10 +277,7 @@ void main() {
       final cards = [
         for (final label in ['教材封面', '教材解析', '教材朗读'])
           tester.getRect(
-            find.ancestor(
-              of: _clearOf(label),
-              matching: find.byType(AppTile),
-            ),
+            find.ancestor(of: _clearOf(label), matching: find.byType(AppTile)),
           ),
       ];
       for (var column = 1; column < columns; column++) {

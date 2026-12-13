@@ -14,6 +14,7 @@ import 'package:poemath/features/poem/poem_read_along_page.dart';
 import 'package:poemath/features/poem/providers/poem_providers.dart';
 
 import '../../helpers/hive_test_helper.dart';
+import '../../helpers/app_feedback_test_host.dart';
 
 class _MockTtsService extends Mock implements TtsService {}
 
@@ -75,7 +76,10 @@ void main() {
           isFavoriteProvider(_poemId).overrideWith((ref) => false),
           poemProgressProvider(_poemId).overrideWith((ref) => null),
         ],
-        child: const MaterialApp(home: PoemDetailPage(poemId: _poemId)),
+        child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: PoemDetailPage(poemId: _poemId),
+        ),
       ),
     );
     await tester.pump();
@@ -85,7 +89,7 @@ void main() {
     await tester.tap(find.text('床前明月光，'));
     await tester.pump();
 
-    // 失败路径：遮罩解除 + SnackBar 提示（R2：TtsException 文案透传）。
+    // 失败路径：遮罩解除 + 顶部错误反馈（R2：TtsException 文案透传）。
     expect(find.text('语音合成中…'), findsNothing);
     expect(find.text('朗读失败：引擎不可用'), findsOneWidget);
 
@@ -109,6 +113,7 @@ void main() {
           poemByIdProvider(_poemId).overrideWith((ref) => _poem),
         ],
         child: MaterialApp(
+          builder: appFeedbackTestBuilder,
           home: PoemReadAlongPage(
             poemId: _poemId,
             speechRecognitionService: speech,
@@ -130,7 +135,7 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('跟读范读云端全跳句失败：SnackBar 透传云端文案而非系统引擎误导（AC2）', (tester) async {
+  testWidgets('跟读范读云端全跳句失败：透传云端文案而非系统引擎误导（AC2）', (tester) async {
     // 云端全跳句（合成成功但播放均失败）时服务上抛的面向用户文案；
     // 页面必须透传——显示「请检查系统语音服务」会把云端播放失败
     // 误导为系统引擎问题（缺陷 2）。
@@ -150,6 +155,7 @@ void main() {
           poemByIdProvider(_poemId).overrideWith((ref) => _poem),
         ],
         child: MaterialApp(
+          builder: appFeedbackTestBuilder,
           home: PoemReadAlongPage(
             poemId: _poemId,
             speechRecognitionService: speech,
@@ -186,6 +192,7 @@ void main() {
           poemByIdProvider(_poemId).overrideWith((ref) => _poem),
         ],
         child: MaterialApp(
+          builder: appFeedbackTestBuilder,
           home: PoemReadAlongPage(
             poemId: _poemId,
             speechRecognitionService: speech,

@@ -23,6 +23,8 @@ import 'package:poemath/features/pet/pet_overlay_host.dart';
 import 'package:poemath/features/pet/pet_pages.dart';
 import 'package:poemath/features/pet/pet_providers.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
+
 class _Pets extends Notifier<PetCollectionState> {
   @override
   PetCollectionState build() => PetCollectionState.empty();
@@ -106,10 +108,12 @@ void main() {
         ],
         child: MaterialApp.router(
           theme: AppTheme.resolve(subject: subject, brightness: brightness),
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(textScale)),
-            child: child!,
+          builder: (context, child) => appFeedbackTestHost(
+            MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(textScale)),
+              child: child!,
+            ),
           ),
           routerConfig: router,
         ),
@@ -409,7 +413,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: PetHomePage()),
+        child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: PetHomePage(),
+        ),
       ),
     );
     await tester.pumpAndSettle();

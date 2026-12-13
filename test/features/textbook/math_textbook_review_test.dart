@@ -27,6 +27,7 @@ import 'package:poemath/features/textbook/widgets/math_textbook_review_content.d
 import 'package:poemath/features/textbook/widgets/math_textbook_source_preview.dart';
 import 'package:poemath/features/textbook/widgets/math_textbook_study_content.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/hive_test_helper.dart';
 import '../../helpers/math_textbook_fixture.dart';
 import '../../helpers/math_textbook_learning_fixture.dart';
@@ -272,10 +273,12 @@ void main() {
           }),
         ],
         child: MaterialApp(
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(scale)),
-            child: child!,
+          builder: (context, child) => appFeedbackTestHost(
+            MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
           ),
           home: ParentAccessBoundary(child: child),
         ),

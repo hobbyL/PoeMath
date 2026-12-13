@@ -157,7 +157,6 @@ class _EnglishVoiceChoicesState extends ConsumerState<_EnglishVoiceChoices> {
 
   Future<void> _select(WorkerTtsVoice voice, {required bool close}) async {
     if (_saving) return;
-    final scaffold = ScaffoldMessenger.of(widget.ownerContext);
     int? session;
     var saved = false;
     setState(() {
@@ -200,9 +199,12 @@ class _EnglishVoiceChoicesState extends ConsumerState<_EnglishVoiceChoices> {
       AppLogger.e('英文音色选择或试听失败', error: error, stackTrace: stackTrace);
       if (mounted && !_continuePreviewAfterClose) {
         setState(() => _error = message);
-      } else if (widget.ownerContext.mounted && scaffold.mounted) {
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(SnackBar(content: Text(message)));
+      } else if (widget.ownerContext.mounted) {
+        AppFeedback.show(
+          widget.ownerContext,
+          message,
+          kind: AppFeedbackKind.error,
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);

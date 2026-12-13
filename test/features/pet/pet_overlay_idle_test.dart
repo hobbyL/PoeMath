@@ -6,6 +6,9 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/app_feedback_test_host.dart';
+
 import 'package:go_router/go_router.dart';
 import 'package:poemath/core/routing/app_router.dart';
 import 'package:poemath/core/services/pet_asset_service.dart';
@@ -121,19 +124,21 @@ class _Harness {
         container: container,
         child: MaterialApp.router(
           routerConfig: router,
-          builder: (context, child) => Consumer(
-            builder: (context, ref, _) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                disableAnimations: ref.watch(_reduceMotion),
-                viewInsets: ref.watch(_keyboard)
-                    ? const EdgeInsets.only(bottom: 200)
-                    : EdgeInsets.zero,
-              ),
-              child: TickerMode(
-                enabled: ref.watch(_tickerEnabled),
-                child: PetOverlayHost(
-                  idleRandom: _Choices(choice),
-                  child: child!,
+          builder: (context, child) => appFeedbackTestHost(
+            Consumer(
+              builder: (context, ref, _) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  disableAnimations: ref.watch(_reduceMotion),
+                  viewInsets: ref.watch(_keyboard)
+                      ? const EdgeInsets.only(bottom: 200)
+                      : EdgeInsets.zero,
+                ),
+                child: TickerMode(
+                  enabled: ref.watch(_tickerEnabled),
+                  child: PetOverlayHost(
+                    idleRandom: _Choices(choice),
+                    child: child!,
+                  ),
                 ),
               ),
             ),
@@ -222,7 +227,7 @@ void main() {
       await tester.pump();
       await chooseAction(tester, h, '走一走');
       expect(find.text('已使用静态展示，可在“我的伙伴”中开启动画'), findsOneWidget);
-      expect(find.widgetWithText(SnackBarAction, '下载'), findsNothing);
+      expect(find.text('下载'), findsNothing);
       expect(h.controller.isBusy, isFalse);
     } finally {
       await h.close(tester);
@@ -237,9 +242,7 @@ void main() {
     try {
       await chooseAction(tester, h, '打招呼');
       expect(find.text('当前伙伴暂不支持这个动作'), findsOneWidget);
-      expect(find.widgetWithText(SnackBarAction, '下载'), findsNothing);
-      ScaffoldMessenger.of(tester.element(find.byType(Scaffold)))
-          .removeCurrentSnackBar();
+      expect(find.text('下载'), findsNothing);
       await tester.pumpAndSettle();
       h.container.read(_hasPack.notifier).state = false;
       await tester.pump();
@@ -261,7 +264,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 1));
-      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byKey(const ValueKey('app-feedback-toast')), findsNothing);
       expect(h.controller.isBusy, isFalse);
     } finally {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);

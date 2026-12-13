@@ -209,8 +209,10 @@ class _LearningQualitySectionState
         stackTrace: stack,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('这一册或难度暂不支持该专项，请从练习页选择其他内容')),
+        AppFeedback.show(
+          context,
+          '这一册或难度暂不支持该专项，请从练习页选择其他内容',
+          kind: AppFeedbackKind.warning,
         );
       }
     } finally {

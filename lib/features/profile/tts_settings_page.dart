@@ -234,9 +234,11 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
         stackTrace: stackTrace,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context)
-          ..clearSnackBars()
-          ..showSnackBar(const SnackBar(content: Text('切换 TTS 服务失败，请重试')));
+        AppFeedback.show(
+          context,
+          '切换 TTS 服务失败，请重试',
+          kind: AppFeedbackKind.error,
+        );
       }
     } finally {
       if (mounted) _updateState(() => _cloudBusy = false);
@@ -265,9 +267,11 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
         stackTrace: stackTrace,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context)
-          ..clearSnackBars()
-          ..showSnackBar(const SnackBar(content: Text('取消当前 TTS 服务失败，请重试')));
+        AppFeedback.show(
+          context,
+          '取消当前 TTS 服务失败，请重试',
+          kind: AppFeedbackKind.error,
+        );
       }
     } finally {
       if (mounted) _updateState(() => _cloudBusy = false);
@@ -508,16 +512,17 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
         stackTrace: stackTrace,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context)
-          ..clearSnackBars()
-          ..showSnackBar(const SnackBar(content: Text('MiMo 配置删除失败，请重试')));
+        AppFeedback.show(
+          context,
+          'MiMo 配置删除失败，请重试',
+          kind: AppFeedbackKind.error,
+        );
       }
     }
   }
 
   /// 删除配置（确认对话框 → 删 Key + 指纹 + 设置并关闭云端开关）。
   Future<void> _confirmDeleteConfig() async {
-    final scaffold = ScaffoldMessenger.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -574,8 +579,7 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
         stackTrace: stackTrace,
       );
       if (mounted) {
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(const SnackBar(content: Text('配置删除失败，请稍后重试')));
+        AppFeedback.show(context, '配置删除失败，请稍后重试', kind: AppFeedbackKind.error);
       }
     }
   }
@@ -588,7 +592,6 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
     if (_cloudBusy) return;
     _updateState(() => _cloudBusy = true);
     final settingsRepo = ref.read(settingsRepositoryProvider);
-    final scaffold = ScaffoldMessenger.of(context);
     try {
       if (backend == TtsBackend.mimo) {
         await settingsRepo.setMimoTtsChineseVoice(voice.shortName);
@@ -609,13 +612,11 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
       await _tts.previewCloud(_previewText, backend: backend);
     } on WorkerTtsException catch (error) {
       if (mounted) {
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(SnackBar(content: Text(error.message)));
+        AppFeedback.show(context, error.message, kind: AppFeedbackKind.info);
       }
     } on MimoTtsException catch (error) {
       if (mounted) {
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(SnackBar(content: Text(error.message)));
+        AppFeedback.show(context, error.message, kind: AppFeedbackKind.info);
       }
     } on Object catch (error, stackTrace) {
       // `setTtsCloudVoice` / `setTtsCloudStyle` 直写 `HiveBoxes.settings`，
@@ -628,8 +629,7 @@ class _TtsSettingsPageState extends ConsumerState<TtsSettingsPage> {
         stackTrace: stackTrace,
       );
       if (mounted) {
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(const SnackBar(content: Text('试听失败，请检查网络后重试')));
+        AppFeedback.show(context, '试听失败，请检查网络后重试', kind: AppFeedbackKind.error);
       }
     } finally {
       if (mounted) _updateState(() => _cloudBusy = false);

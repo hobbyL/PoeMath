@@ -40,8 +40,7 @@ class _TextbookSourcePageState extends ConsumerState<TextbookCourseSourcePage> {
       await _goTo!(page);
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('原书跳页失败，请重试')));
+        AppFeedback.show(context, '原书跳页失败，请重试', kind: AppFeedbackKind.error);
       }
     } finally {
       if (mounted) setState(() => _busy = false);

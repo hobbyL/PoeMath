@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/app_feedback_test_host.dart';
+
 import 'package:go_router/go_router.dart';
 import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/core/theme/app_theme.dart';
@@ -67,7 +70,10 @@ void main() {
           todayPlanRepositoryProvider.overrideWithValue(repository),
           todayPlanProvider.overrideWith((ref) async => plan),
         ],
-        child: const MaterialApp(home: Scaffold(body: TodayPlanSection())),
+        child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: Scaffold(body: TodayPlanSection()),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -198,7 +204,7 @@ void main() {
             builder: (context, child) => MediaQuery(
               data: MediaQuery.of(context)
                   .copyWith(textScaler: TextScaler.linear(scale)),
-              child: child!,
+              child: appFeedbackTestHost(child!),
             ),
           ),
         ),
@@ -316,7 +322,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [todayPlanProvider.overrideWith((ref) async => plan)],
-          child: const MaterialApp(home: Scaffold(body: TodayPlanSection())),
+          child: const MaterialApp(
+            builder: appFeedbackTestBuilder,
+            home: Scaffold(body: TodayPlanSection()),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -434,7 +443,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: MaterialApp.router(routerConfig: router),
+        child: MaterialApp.router(
+          routerConfig: router,
+          builder: appFeedbackTestBuilder,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -453,7 +465,7 @@ void main() {
     // `_open` 在结算之后还要跑 `checkAchievements`（Hive 写入），最后
     // `ref.invalidate(todayPlanProvider)` 收尾。不等它跑完，这段续体可能
     // 在 tearDown 关闭 Hive 之后才恢复 —— CI 上因此报
-    // 「Box has already been closed」，并对已销毁的 Scaffold 弹 SnackBar。
+    // 「Box has already been closed」，并对已销毁的 Scaffold 显示提示。
     // provider 失效后的重读就是「整条链已到收尾」的观测点。
     final readsBefore = planReads;
     for (var i = 0; i < 100 && planReads == readsBefore; i++) {

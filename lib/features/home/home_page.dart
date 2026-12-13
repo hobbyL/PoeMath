@@ -129,7 +129,6 @@ class _HomePageState extends ConsumerState<HomePage> {
     final mutation = PracticeDraftRepository();
     final sound = ref.read(soundServiceProvider);
     final haptic = ref.read(hapticServiceProvider);
-    final messenger = ScaffoldMessenger.of(context);
     setState(() => _checkingIn = true);
     try {
       try {
@@ -137,9 +136,11 @@ class _HomePageState extends ConsumerState<HomePage> {
       } on CheckInDateChangedException {
         if (!mounted) return;
         _refreshCheckInState(checkInRepo.today);
-        messenger
-          ..clearSnackBars()
-          ..showSnackBar(const SnackBar(content: Text('日期已更新，请重新确认今天的学习目标')));
+        AppFeedback.show(
+          context,
+          '日期已更新，请重新确认今天的学习目标',
+          kind: AppFeedbackKind.warning,
+        );
         return;
       } on Object catch (error, stackTrace) {
         // HiveError 继承 Error，只有打卡本身未保存才报告打卡失败。
@@ -150,9 +151,11 @@ class _HomePageState extends ConsumerState<HomePage> {
           stackTrace: stackTrace,
         );
         if (!mounted) return;
-        messenger
-          ..clearSnackBars()
-          ..showSnackBar(const SnackBar(content: Text('打卡失败，请检查设备存储空间后重试')));
+        AppFeedback.show(
+          context,
+          '打卡失败，请检查设备存储空间后重试',
+          kind: AppFeedbackKind.error,
+        );
         return;
       }
 

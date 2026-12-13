@@ -515,8 +515,6 @@ class _WordProblemLibraryPageState
 
   void _showDeleteError(String message) {
     if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    AppFeedback.show(context, message, kind: AppFeedbackKind.error);
   }
 }

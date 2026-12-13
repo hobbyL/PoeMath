@@ -26,6 +26,7 @@ import 'package:poemath/features/math/widgets/number_keypad.dart';
 import 'package:poemath/features/math/adventure/math_adventure_page.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/hive_test_helper.dart';
 import '../../helpers/math_practice_test_helper.dart';
 import '../../helpers/day_key_override.dart';
@@ -144,6 +145,7 @@ void main() {
               ),
           ],
           child: const MaterialApp(
+            builder: appFeedbackTestBuilder,
             home: MathAdventurePracticePage(node: _node, resume: true),
           ),
         ),
@@ -375,7 +377,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: MathAdventurePracticePage(node: _node)),
+        child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: MathAdventurePracticePage(node: _node),
+        ),
       ),
     );
     await tester.pump();

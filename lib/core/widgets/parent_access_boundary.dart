@@ -1,4 +1,6 @@
 import 'dart:async';
+
+import 'package:poemath/core/widgets/app_feedback.dart';
 import 'package:poemath/core/widgets/app_scaffold.dart';
 
 import 'package:flutter/material.dart';
@@ -78,16 +80,22 @@ bool _isCurrentPage(BuildContext context) =>
 
 void _showStorageError(BuildContext context) {
   if (!_isCurrentPage(context)) return;
-  ScaffoldMessenger.maybeOf(context)
-      ?.showSnackBar(const SnackBar(content: Text('安全存储暂时无法读取，家长区保持锁定，请稍后重试')));
+  AppFeedback.show(
+    context,
+    '安全存储暂时无法读取，家长区保持锁定，请稍后重试',
+    kind: AppFeedbackKind.error,
+  );
 }
 
 Future<void> _openParentSetup(BuildContext context) async {
   if (!_isCurrentPage(context)) return;
   final router = GoRouter.maybeOf(context);
   if (router == null) {
-    ScaffoldMessenger.maybeOf(context)
-        ?.showSnackBar(const SnackBar(content: Text('设置与管理需要家长密码，请先前往家长设置')));
+    AppFeedback.show(
+      context,
+      '设置与管理需要家长密码，请先前往家长设置',
+      kind: AppFeedbackKind.warning,
+    );
     return;
   }
   if (router.routerDelegate.currentConfiguration.lastOrNull?.matchedLocation ==
@@ -109,8 +117,11 @@ Future<_ParentAccessResult> _requestParentAccess(
     return _ParentAccessResult.denied;
   }
   if (access.needsResetNotice) {
-    ScaffoldMessenger.maybeOf(context)
-        ?.showSnackBar(const SnackBar(content: Text('此设备没有原家长验证记录，请重新设置家长密码')));
+    AppFeedback.show(
+      context,
+      '此设备没有原家长验证记录，请重新设置家长密码',
+      kind: AppFeedbackKind.warning,
+    );
   }
   if (!access.enabled) {
     if (access.canSetPin) await _openParentSetup(context);

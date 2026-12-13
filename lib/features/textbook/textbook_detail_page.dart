@@ -233,8 +233,7 @@ class _TextbookDetailPageState extends ConsumerState<TextbookDetailPage>
     } on Object catch (error) {
       AppLogger.e('预览翻页失败', tag: 'Textbook', error: error);
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('翻页失败，请重试')));
+        AppFeedback.show(context, '翻页失败，请重试', kind: AppFeedbackKind.error);
       }
     } finally {
       if (mounted) setState(() => _turning = false);
@@ -590,8 +589,6 @@ class _TextbookDetailPageState extends ConsumerState<TextbookDetailPage>
   }
 
   Widget _englishTapFeedbackOverlay(TextbookPageLayout layout) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     return PositionedDirectional(
       top: layout.doublePage
           ? kToolbarHeight + SpacingTokens.sm
@@ -600,36 +597,10 @@ class _TextbookDetailPageState extends ConsumerState<TextbookDetailPage>
       end: 0,
       child: IgnorePointer(
         child: Center(
-          child: Semantics(
-            liveRegion: true,
-            child: ColoredCard(
-              key: const ValueKey('english-tap-feedback'),
-              color: scheme.surface,
-              backgroundOpacity: 1,
-              paperSurface: false,
-              border: Border.all(
-                color: scheme.outlineVariant.withValues(alpha: .7),
-              ),
-              borderRadius: BorderRadius.circular(SpacingTokens.radiusPill),
-              padding: const EdgeInsets.symmetric(
-                horizontal: SpacingTokens.md,
-                vertical: SpacingTokens.xs,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_englishTapPreparing) ...[
-                    const SizedBox(
-                      width: SpacingTokens.md,
-                      height: SpacingTokens.md,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                    const SizedBox(width: SpacingTokens.sm),
-                  ],
-                  Text(_englishTapFeedback!, style: theme.textTheme.bodySmall),
-                ],
-              ),
-            ),
+          child: InlineAudioStatus(
+            statusKey: const ValueKey('english-tap-feedback'),
+            message: _englishTapFeedback!,
+            showProgress: _englishTapPreparing,
           ),
         ),
       ),

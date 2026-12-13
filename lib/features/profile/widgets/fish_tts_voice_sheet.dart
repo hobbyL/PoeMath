@@ -139,7 +139,6 @@ class _FishVoiceChoicesState extends ConsumerState<_FishVoiceChoices> {
 
   Future<void> _select(WorkerTtsVoice voice, {required bool close}) async {
     if (_busy) return;
-    final scaffold = ScaffoldMessenger.of(widget.ownerContext);
     setState(() {
       _busy = true;
       _actionError = null;
@@ -185,9 +184,12 @@ class _FishVoiceChoicesState extends ConsumerState<_FishVoiceChoices> {
       };
       if (mounted && !_continuePreviewAfterClose) {
         setState(() => _actionError = message);
-      } else if (widget.ownerContext.mounted && scaffold.mounted) {
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(SnackBar(content: Text(message)));
+      } else if (widget.ownerContext.mounted) {
+        AppFeedback.show(
+          widget.ownerContext,
+          message,
+          kind: AppFeedbackKind.error,
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);

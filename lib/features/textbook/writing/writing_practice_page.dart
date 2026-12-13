@@ -520,8 +520,7 @@ class _WritingPracticePageState extends ConsumerState<WritingPracticePage>
       ),
       success: () {
         if (passed && _current) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(const SnackBar(content: Text('已记录，做得好！')));
+          AppFeedback.show(context, '已记录，做得好！', kind: AppFeedbackKind.success);
         }
       },
     );
@@ -573,8 +572,7 @@ class _WritingPracticePageState extends ConsumerState<WritingPracticePage>
       setState(() => _audioStatus = NarrationStatus.preparing);
     } on Object {
       if (_current) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('语音暂时不可用')));
+        AppFeedback.show(context, '语音暂时不可用', kind: AppFeedbackKind.info);
       }
     }
   }

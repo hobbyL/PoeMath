@@ -441,11 +441,20 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
           );
         }
       });
-      if (mounted) _message('${date.month}月${date.day}日补卡成功');
+      if (mounted) {
+        _message(
+          '${date.month}月${date.day}日补卡成功',
+          kind: AppFeedbackKind.success,
+        );
+      }
     } on CheckInNotEligibleException {
-      if (mounted) _message('这一天尚未完成当前打卡目标，请查看下方进度');
+      if (mounted) {
+        _message('这一天尚未完成当前打卡目标，请查看下方进度', kind: AppFeedbackKind.warning);
+      }
     } on ArgumentError {
-      if (mounted) _message('只能补卡今天以前的日期');
+      if (mounted) {
+        _message('只能补卡今天以前的日期', kind: AppFeedbackKind.warning);
+      }
     } on Object catch (error, stackTrace) {
       AppLogger.e(
         '补卡处理失败',
@@ -453,7 +462,12 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
         error: error,
         stackTrace: stackTrace,
       );
-      if (mounted) _message(saved ? '补卡已保存' : '补卡失败，请稍后重试');
+      if (mounted) {
+        _message(
+          saved ? '补卡已保存' : '补卡失败，请稍后重试',
+          kind: saved ? AppFeedbackKind.success : AppFeedbackKind.error,
+        );
+      }
     } finally {
       if (mounted) {
         ref.invalidate(checkInCalendarRevisionProvider);
@@ -464,7 +478,6 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
     }
   }
 
-  void _message(String text) => ScaffoldMessenger.of(context)
-    ..removeCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text)));
+  void _message(String text, {required AppFeedbackKind kind}) =>
+      AppFeedback.show(context, text, kind: kind);
 }

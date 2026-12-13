@@ -81,29 +81,25 @@ class _WebDavConfigPageState extends ConsumerState<WebDavConfigPage> {
 
     final config = _buildConfig();
     final webdav = ref.read(webDavServiceProvider);
-    final scaffold = ScaffoldMessenger.of(context);
-    final successColor = Theme.of(context).semantic.success;
     try {
       final ok = await webdav.testConnection(config);
       if (!mounted) return;
-      scaffold.clearSnackBars();
-      scaffold.showSnackBar(
-        SnackBar(
-          content: Text(ok ? '连接成功 ✓' : '连接失败，请检查配置'),
-          backgroundColor: ok ? successColor : null,
-        ),
+      AppFeedback.show(
+        context,
+        ok ? '连接成功 ✓' : '连接失败，请检查配置',
+        kind: ok ? AppFeedbackKind.success : AppFeedbackKind.error,
       );
     } on WebDavException catch (error) {
       if (mounted) {
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(
-          SnackBar(content: Text('连接失败: ${error.message}')),
+        AppFeedback.show(
+          context,
+          '连接失败: ${error.message}',
+          kind: AppFeedbackKind.error,
         );
       }
     } on Object catch (error) {
       if (mounted) {
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(SnackBar(content: Text('连接失败: $error')));
+        AppFeedback.show(context, '连接失败: $error', kind: AppFeedbackKind.error);
       }
     } finally {
       if (mounted) setState(() => _testing = false);
@@ -116,7 +112,6 @@ class _WebDavConfigPageState extends ConsumerState<WebDavConfigPage> {
 
     final config = _buildConfig();
     final settingsRepo = ref.read(settingsRepositoryProvider);
-    final scaffold = ScaffoldMessenger.of(context);
     try {
       await settingsRepo.saveWebDavConfig(config);
       if (!mounted) return;
@@ -124,8 +119,7 @@ class _WebDavConfigPageState extends ConsumerState<WebDavConfigPage> {
       Navigator.pop(context, true);
     } on Object catch (error) {
       if (mounted) {
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(SnackBar(content: Text('保存失败: $error')));
+        AppFeedback.show(context, '保存失败: $error', kind: AppFeedbackKind.error);
       }
     } finally {
       if (mounted) setState(() => _saving = false);

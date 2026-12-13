@@ -18,6 +18,8 @@ import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/features/profile/settings_page.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
+
 import '../../helpers/hive_test_helper.dart';
 import '../../helpers/parent_access_test_helper.dart';
 
@@ -78,7 +80,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: SettingsPage()),
+        child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: SettingsPage(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -136,7 +141,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: SettingsPage()),
+        child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: SettingsPage(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -278,7 +286,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: SettingsPage()),
+        child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: SettingsPage(),
+        ),
       ),
     );
     await tester.pump();
@@ -348,7 +359,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: SettingsPage()),
+        child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: SettingsPage(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -422,7 +436,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: SettingsPage()),
+        child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: SettingsPage(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -458,7 +475,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: SettingsPage()),
+        child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: SettingsPage(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -469,7 +489,7 @@ void main() {
     await tester.tap(_switchOf('音效'));
     await tester.pumpAndSettle();
 
-    // 异常被吞下（不冒泡），并以 SnackBar 告知用户。
+    // 异常被吞下（不冒泡），并通过顶部反馈告知用户。
     expect(tester.takeException(), isNull);
     expect(find.text('音效设置保存失败，请重试'), findsOneWidget);
 
@@ -497,7 +517,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: SettingsPage()),
+        child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: SettingsPage(),
+        ),
       ),
     );
     await tester.pumpAndSettle();

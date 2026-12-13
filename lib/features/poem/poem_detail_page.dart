@@ -43,13 +43,13 @@ class _PoemDetailPageState extends ConsumerState<PoemDetailPage> {
   late final TtsService _tts;
   bool _isSpeaking = false;
 
-  /// 点击可播区域后 → 首段音频就绪前的遮罩期，拦截一切重复点击。
+  /// 点击可播区域后 → 首段音频就绪前的准备期，拦截重复朗读请求。
   bool _isPreparing = false;
 
-  /// 遮罩期语义：true = 停止中（遮罩文案「正在停止…」），
-  /// false = 合成中（遮罩文案「语音合成中…」）。
+  /// 准备状态语义：true = 停止中（提示「正在停止…」），
+  /// false = 合成中（提示「正在准备朗读…」）。
   ///
-  /// 同区停止与切换停止先置遮罩再 await stop，挂起窗口期实际处于
+  /// 同区停止与切换停止先置准备状态再 await stop，挂起窗口期实际处于
   /// 「停止中」而非「合成中」，文案需要区分（缺陷 7）。
   bool _isStopping = false;
 
@@ -137,26 +137,26 @@ class _PoemDetailPageState extends ConsumerState<PoemDetailPage> {
   /// 区域点击统一入口。
   ///
   /// 语义（PRD R2/R3）：
-  /// - 遮罩期点击：直接忽略（遮罩本身也拦截，此处双保险）
-  /// - 点击正在朗读的区域：仅停止——同样先置遮罩再 stop，挡住停止
+  /// - 准备状态期间再次点击：直接忽略，避免重复启动朗读
+  /// - 点击正在朗读的区域：仅停止——同样先置准备状态再 stop，挡住停止
   ///   挂起期的连点（缺陷 3：第二次点击被 `_isPreparing` 代码守卫拦截，
   ///   不会二次 stop）
-  /// - 朗读中点击其他区域：先置遮罩再停止当前并播放新区域——遮罩挡住
+  /// - 朗读中点击其他区域：先置准备状态再停止当前并播放新区域，拦住
   ///   停止窗口期的连点（R3）；stop 失败则提示并放弃切换，不启动新朗读，
   ///   避免新旧会话在同一引擎上双读（R2）
   /// - 空闲点击：播放该区域
   Future<void> _onTapSection(_PlayTarget target) async {
     if (_isPreparing) return;
     if (_isSpeaking && _activeSection == target.section) {
-      // 同区停止同样进入遮罩：与切换分支一致的重入守卫（缺陷 3）。
-      // 遮罩文案为停止语义（缺陷 7）。
+      // 同区停止同样进入准备状态：与切换分支一致的重入守卫（缺陷 3）。
+      // 状态提示切换为停止语义（缺陷 7）。
       setState(() {
         _isPreparing = true;
         _isStopping = true;
       });
       await _stopSpeaking();
-      // 成败均复位遮罩；stop 失败时 `_isSpeaking` 由 `_stopSpeaking`
-      // 保留（音频可能仍在播），遮罩不允许挂死。
+      // 成败均复位准备状态；stop 失败时 `_isSpeaking` 由 `_stopSpeaking`
+      // 保留（音频可能仍在播），提示不允许挂住。
       if (mounted) {
         setState(() {
           _isPreparing = false;
@@ -166,8 +166,8 @@ class _PoemDetailPageState extends ConsumerState<PoemDetailPage> {
       return;
     }
     if (_isSpeaking) {
-      // 先置遮罩再 await stop：挡住停止窗口期的二次点击（R3），
-      // 避免 stop 未完成时并发启动第二个朗读会话。遮罩文案为停止
+      // 先置准备状态再 await stop：挡住停止窗口期的二次点击（R3），
+      // 避免 stop 未完成时并发启动第二个朗读会话。状态文案为停止
       // 语义（缺陷 7）。
       setState(() {
         _isPreparing = true;
@@ -175,7 +175,7 @@ class _PoemDetailPageState extends ConsumerState<PoemDetailPage> {
       });
       final stopped = await _stopSpeaking();
       if (!stopped) {
-        // stop 失败：SnackBar 已在 _stopSpeaking 内弹出，放弃切换（R2）。
+        // stop 失败：错误反馈已在 _stopSpeaking 内显示，放弃切换（R2）。
         if (mounted) {
           setState(() {
             _isPreparing = false;
@@ -191,7 +191,7 @@ class _PoemDetailPageState extends ConsumerState<PoemDetailPage> {
 
   /// 停止当前朗读并清理全部播放态。
   ///
-  /// 返回 stop 是否成功；失败时已弹出 SnackBar 提示，调用方不得启动
+  /// 返回 stop 是否成功；失败时已显示错误反馈，调用方不得启动
   /// 新朗读（否则新旧会话双读）。
   ///
   /// 状态语义（缺陷 1）：stop 失败时引擎音频可能仍在播——**保留**
@@ -201,7 +201,6 @@ class _PoemDetailPageState extends ConsumerState<PoemDetailPage> {
   Future<bool> _stopSpeaking() async {
     // 页面不再递增自有令牌：`_tts.stop()` 在其同步段即递增服务令牌，
     // 旧会话的后续回调天然失配（挂账 R3）。
-    final scaffold = ScaffoldMessenger.of(context);
     try {
       await _tts.stop();
     } on Exception catch (error, stackTrace) {
@@ -212,8 +211,7 @@ class _PoemDetailPageState extends ConsumerState<PoemDetailPage> {
         stackTrace: stackTrace,
       );
       if (mounted) {
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(const SnackBar(content: Text('停止朗读失败，请稍后重试')));
+        AppFeedback.show(context, '停止朗读失败，请稍后重试', kind: AppFeedbackKind.error);
       }
       // 失败保留播放态：音频确实还在播，页面不得显示空闲（缺陷 1）。
       return false;
@@ -234,10 +232,9 @@ class _PoemDetailPageState extends ConsumerState<PoemDetailPage> {
   /// 播放指定区域：正文（section 0）逐行朗读 + 当前行高亮；
   /// 折叠区按标点分句朗读，不做逐行高亮。
   Future<void> _startSpeak(int section, String text) async {
-    final scaffold = ScaffoldMessenger.of(context);
     setState(() {
       _isPreparing = true;
-      _isStopping = false; // 新朗读遮罩回到合成语义。
+      _isStopping = false; // 新朗读提示回到准备语义。
       _isSpeaking = true;
       _activeSection = section;
     });
@@ -248,7 +245,7 @@ class _PoemDetailPageState extends ConsumerState<PoemDetailPage> {
     //
     // `Future.sync` 包裹：把发起时的同步抛错归一为 Future 失败，使
     // 「捕获会话 id」一定先于异常被观察到——否则同步抛错会越过捕获
-    // 与下方 catch/finally，遮罩卡死且无失败提示。
+    // 与下方 catch/finally，准备状态卡死且无失败提示。
     final speaking = Future.sync(() {
       if (section == _sectionContent) {
         final lines = _splitLines(text);
@@ -292,19 +289,14 @@ class _PoemDetailPageState extends ConsumerState<PoemDetailPage> {
         // TtsException.message 已是面向用户的中文文案（如云端全跳句的
         // 「云端音频播放失败，请稍后重试」），直接透传；其他异常保留
         // 通用兜底——云端播放失败不再被误导为系统引擎问题（缺陷 2）。
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(
-          SnackBar(
-            content: Text(
-              error is TtsException
-                  ? '朗读失败：${error.message}'
-                  : '朗读失败，请检查系统语音服务后重试',
-            ),
-          ),
+        AppFeedback.show(
+          context,
+          error is TtsException ? '朗读失败：${error.message}' : '朗读失败，请检查系统语音服务后重试',
+          kind: AppFeedbackKind.error,
         );
       }
     } finally {
-      // 兜底清理：异常路径下 onReady 可能未触发，遮罩不允许卡死。
+      // 兜底清理：异常路径下 onReady 可能未触发，准备状态不允许卡住。
       // 过期会话（已被 stop/新会话接管）不清理，避免复位新会话的状态。
       if (_isCurrentSession(sessionId)) {
         _activeSessionId = -1;
@@ -542,10 +534,10 @@ class _PoemDetailPageState extends ConsumerState<PoemDetailPage> {
                                 ref.invalidate(reviewRepoProvider);
                                 ref.invalidate(dueReviewCountProvider);
                                 setState(() {});
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('新复习周期已开启，今天即可开始'),
-                                  ),
+                                AppFeedback.show(
+                                  context,
+                                  '新复习周期已开启，今天即可开始',
+                                  kind: AppFeedbackKind.success,
                                 );
                               } on Object catch (error, stack) {
                                 AppLogger.e(
@@ -555,10 +547,10 @@ class _PoemDetailPageState extends ConsumerState<PoemDetailPage> {
                                   stackTrace: stack,
                                 );
                                 if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('开启失败，请重试；历史记录已保留'),
-                                    ),
+                                  AppFeedback.show(
+                                    context,
+                                    '开启失败，请重试；历史记录已保留',
+                                    kind: AppFeedbackKind.error,
                                   );
                                 }
                               }
@@ -579,34 +571,27 @@ class _PoemDetailPageState extends ConsumerState<PoemDetailPage> {
               ],
             ),
 
-            // 合成中遮罩：模态层而非信息卡片，豁免 ColoredCard 规范。
+            // 合成状态与英语教材点读共用顶部轻提示，不遮挡正文；
+            // _isPreparing 仍在点击入口拦截合成/停止窗口期的重复请求。
             if (_isPreparing)
-              Positioned.fill(
-                // 半透明 Container 在命中测试中拦截点击，天然阻止遮罩期重复触发。
-                child: Container(
-                  color: theme.colorScheme.surface.withValues(alpha: 0.6),
-                  alignment: Alignment.center,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const CircularProgressIndicator(),
-                      const SizedBox(height: SpacingTokens.md),
-                      // 遮罩文案区分语义：合成期「语音合成中…」、停止挂起期
-                      // 「正在停止…」（缺陷 7：停止窗口期显示合成文案误导）。
-                      Text(
-                        _isStopping ? '正在停止…' : '语音合成中…',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
-                    ],
+              Positioned(
+                top: kMinInteractiveDimension + SpacingTokens.sm,
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  child: Center(
+                    child: InlineAudioStatus(
+                      statusKey: const ValueKey('poem-audio-status'),
+                      message: _isStopping ? '正在停止…' : '正在准备朗读…',
+                      showProgress: true,
+                    ),
                   ),
                 ),
               ),
 
             // ===== 悬浮操作条（原 AppBar 的三个按钮）=====
             //
-            // 放在遮罩之后：合成中遮罩会盖住它们，避免遮罩期误触。
+            // 标题和操作条保持在进度提示之上，合成状态不遮挡页面操作。
             //
             // 结构是「渐变底 → 按钮行」两层：
             //

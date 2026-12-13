@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:poemath/core/widgets/app_feedback.dart';
 import 'package:poemath/core/widgets/app_scaffold.dart';
 import 'package:poemath/core/widgets/pine_ink_surface.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,8 +40,8 @@ class TextbookCourseEditorPage extends ConsumerStatefulWidget {
 
 class _SourceDraft {
   _SourceDraft({int page = 1, String? printed, this.status = 'manual'})
-      : page = TextEditingController(text: '$page'),
-        printed = TextEditingController(text: printed ?? '');
+    : page = TextEditingController(text: '$page'),
+      printed = TextEditingController(text: printed ?? '');
   final TextEditingController page;
   final TextEditingController printed;
   final String status;
@@ -50,16 +51,16 @@ class _SourceDraft {
   }
 
   Map<String, dynamic> toJson() => {
-        'pdfPage': int.tryParse(page.text),
-        'printedPage': printed.text.trim().isEmpty ? null : printed.text.trim(),
-        'extractionStatus': status,
-      };
+    'pdfPage': int.tryParse(page.text),
+    'printedPage': printed.text.trim().isEmpty ? null : printed.text.trim(),
+    'extractionStatus': status,
+  };
 }
 
 class _RangeDraft {
   _RangeDraft(this.paragraphId, int first, int last)
-      : first = TextEditingController(text: '$first'),
-        last = TextEditingController(text: '$last');
+    : first = TextEditingController(text: '$first'),
+      last = TextEditingController(text: '$last');
   String paragraphId;
   final TextEditingController first;
   final TextEditingController last;
@@ -71,8 +72,8 @@ class _RangeDraft {
 
 class _ChoiceDraft {
   _ChoiceDraft({required String id, required String text, this.correct = false})
-      : id = TextEditingController(text: id),
-        text = TextEditingController(text: text);
+    : id = TextEditingController(text: id),
+      text = TextEditingController(text: text);
   final TextEditingController id;
   final TextEditingController text;
   bool correct;
@@ -84,8 +85,8 @@ class _ChoiceDraft {
 
 class _BlankDraft {
   _BlankDraft({required String id, required String answers})
-      : id = TextEditingController(text: id),
-        answers = TextEditingController(text: answers);
+    : id = TextEditingController(text: id),
+      answers = TextEditingController(text: answers);
   final TextEditingController id;
   final TextEditingController answers;
   void dispose() {
@@ -163,9 +164,8 @@ class _TextbookCourseEditorPageState
       _field(key).text = raw[key]?.toString() ?? '';
     }
     _field('pinyin').text = widget.node is TextbookCourseParagraph
-        ? textbookCoursePinyinForReview(
-            widget.node as TextbookCourseParagraph,
-          ).join(' ')
+        ? textbookCoursePinyinForReview(widget.node as TextbookCourseParagraph)
+              .join(' ')
         : '';
     if (widget.clearInitialText) {
       for (final key in ['text', 'instruction', 'prompt']) {
@@ -177,8 +177,8 @@ class _TextbookCourseEditorPageState
         widget.node is TextbookCourseExercise
             ? 'prompt'
             : widget.node is TextbookCourseRecitation
-                ? 'instruction'
-                : 'text',
+            ? 'instruction'
+            : 'text',
       ).text = widget.initialText!;
     }
     _requirement = raw['requirement'] as String? ?? 'reading';
@@ -192,7 +192,7 @@ class _TextbookCourseEditorPageState
         : TextbookExerciseQuestionType.oral;
     _choiceMode = widget.node is TextbookCourseExercise
         ? (widget.node as TextbookCourseExercise).choiceMode ??
-            TextbookExerciseChoiceMode.single
+              TextbookExerciseChoiceMode.single
         : TextbookExerciseChoiceMode.single;
     for (final source in widget.node.sources) {
       _addSource(_sources, source);
@@ -251,8 +251,8 @@ class _TextbookCourseEditorPageState
   }
 
   TextbookCourseLesson get _lesson => widget.pack.lessons.firstWhere(
-        (lesson) => lesson.recitations.any((node) => node.id == widget.node.id),
-      );
+    (lesson) => lesson.recitations.any((node) => node.id == widget.node.id),
+  );
 
   Map<String, dynamic> _changes() {
     final node = widget.node;
@@ -274,8 +274,9 @@ class _TextbookCourseEditorPageState
         take(key);
       }
       for (final key in ['publicationDate', 'printingDate']) {
-        result[key] =
-            _field(key).text.trim().isEmpty ? null : _field(key).text.trim();
+        result[key] = _field(key).text.trim().isEmpty
+            ? null
+            : _field(key).text.trim();
       }
       for (final key in ['editionNumber', 'printingNumber']) {
         final value = _field(key).text.trim();
@@ -346,8 +347,9 @@ class _TextbookCourseEditorPageState
   }
 
   Map<String, dynamic> _rangeJson(_RangeDraft range) {
-    final paragraph =
-        _lesson.paragraphs.firstWhere((p) => p.id == range.paragraphId);
+    final paragraph = _lesson.paragraphs.firstWhere(
+      (p) => p.id == range.paragraphId,
+    );
     final first = int.tryParse(range.first.text);
     final last = int.tryParse(range.last.text);
     final runes = paragraph.text.runes.toList();
@@ -372,9 +374,14 @@ class _TextbookCourseEditorPageState
     if (_saving) return;
     setState(() => _saving = true);
     try {
-      final pack =
-          editTextbookCourseNode(widget.pack, widget.node.id, _changes());
-      await ref.read(textbookCourseRepositoryProvider).save(
+      final pack = editTextbookCourseNode(
+        widget.pack,
+        widget.node.id,
+        _changes(),
+      );
+      await ref
+          .read(textbookCourseRepositoryProvider)
+          .save(
             widget.book,
             pack,
             previous: widget.previous ?? widget.pack,
@@ -389,12 +396,10 @@ class _TextbookCourseEditorPageState
         stackTrace: stackTrace,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              error is FormatException ? error.message : '保存失败，请重试；填写内容已保留',
-            ),
-          ),
+        AppFeedback.show(
+          context,
+          error is FormatException ? error.message : '保存失败，请重试；填写内容已保留',
+          kind: AppFeedbackKind.error,
         );
       }
     } finally {
@@ -408,173 +413,174 @@ class _TextbookCourseEditorPageState
     String? helper,
     bool multiline = false,
     bool number = false,
-  }) =>
-      Padding(
-        padding: const EdgeInsets.only(bottom: SpacingTokens.md),
-        child: TextField(
-          controller: _field(key),
-          enabled: !_saving,
-          minLines: multiline ? 3 : 1,
-          maxLines: multiline ? null : 1,
-          keyboardType: number
-              ? TextInputType.number
-              : multiline
-                  ? TextInputType.multiline
-                  : TextInputType.text,
-          decoration: InputDecoration(
-            labelText: label,
-            helperText: helper,
-            helperMaxLines: 5,
-            alignLabelWithHint: multiline,
-          ),
-        ),
-      );
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: SpacingTokens.md),
+    child: TextField(
+      controller: _field(key),
+      enabled: !_saving,
+      minLines: multiline ? 3 : 1,
+      maxLines: multiline ? null : 1,
+      keyboardType: number
+          ? TextInputType.number
+          : multiline
+          ? TextInputType.multiline
+          : TextInputType.text,
+      decoration: InputDecoration(
+        labelText: label,
+        helperText: helper,
+        helperMaxLines: 5,
+        alignLabelWithHint: multiline,
+      ),
+    ),
+  );
   Widget _heading(String label) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: SpacingTokens.md),
-        child: Text(label, style: Theme.of(context).textTheme.titleMedium),
-      );
+    padding: const EdgeInsets.symmetric(vertical: SpacingTokens.md),
+    child: Text(label, style: Theme.of(context).textTheme.titleMedium),
+  );
 
   Widget _sourceFields(List<_SourceDraft> sources, String label) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _heading(label),
-          const Text('填实际 PDF 页码；印刷页未知可留空。'),
-          for (final (index, source) in sources.indexed)
-            Padding(
-              key: ObjectKey(source),
-              padding: const EdgeInsets.only(top: SpacingTokens.sm),
-              child: Column(
-                children: [
-                  TextField(
-                    controller: source.page,
-                    enabled: !_saving,
-                    keyboardType: TextInputType.number,
-                    decoration:
-                        InputDecoration(labelText: '来源 ${index + 1} · PDF 页码'),
-                  ),
-                  const SizedBox(height: SpacingTokens.sm),
-                  TextField(
-                    controller: source.printed,
-                    enabled: !_saving,
-                    decoration: const InputDecoration(labelText: '印刷页码（选填）'),
-                  ),
-                  Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: TextButton.icon(
-                      onPressed: _saving
-                          ? null
-                          : () => setState(() => sources.remove(source)),
-                      icon: const Icon(Icons.remove_circle_outline),
-                      label: const Text('移除此来源'),
-                    ),
-                  ),
-                ],
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      _heading(label),
+      const Text('填实际 PDF 页码；印刷页未知可留空。'),
+      for (final (index, source) in sources.indexed)
+        Padding(
+          key: ObjectKey(source),
+          padding: const EdgeInsets.only(top: SpacingTokens.sm),
+          child: Column(
+            children: [
+              TextField(
+                controller: source.page,
+                enabled: !_saving,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: '来源 ${index + 1} · PDF 页码',
+                ),
               ),
-            ),
-          TextButton.icon(
-            onPressed:
-                _saving ? null : () => setState(() => _addSource(sources)),
-            icon: const Icon(Icons.add),
-            label: const Text('添加来源页'),
-          ),
-        ],
-      );
-
-  Widget _recitationFields() => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _input('instruction', '背诵要求', multiline: true),
-          const Text('起止位置从 1 开始，包含标点和空白；下方实时显示所选文字。'),
-          for (final (index, range) in _ranges.indexed)
-            Column(
-              key: ObjectKey(range),
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _heading('范围 ${index + 1}'),
-                DropdownButtonFormField<String>(
-                  initialValue: range.paragraphId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: '课文段落'),
-                  items: [
-                    for (final (i, paragraph) in _lesson.paragraphs.indexed)
-                      DropdownMenuItem(
-                        value: paragraph.id,
-                        child: Text(
-                          '第 ${i + 1} 段 · ${paragraph.text}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: _saving
-                      ? null
-                      : (value) => setState(() {
-                            range.paragraphId = value!;
-                            range.first.text = '1';
-                            range.last.text =
-                                '${_lesson.paragraphs.firstWhere((p) => p.id == value).text.runes.length}';
-                          }),
-                ),
-                const SizedBox(height: SpacingTokens.md),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: range.first,
-                        enabled: !_saving,
-                        keyboardType: TextInputType.number,
-                        onChanged: (_) => setState(() {}),
-                        decoration: const InputDecoration(labelText: '起始字符'),
-                      ),
-                    ),
-                    const SizedBox(width: SpacingTokens.md),
-                    Expanded(
-                      child: TextField(
-                        controller: range.last,
-                        enabled: !_saving,
-                        keyboardType: TextInputType.number,
-                        onChanged: (_) => setState(() {}),
-                        decoration: const InputDecoration(labelText: '结束字符'),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: SpacingTokens.sm),
-                Text(_rangePreview(range)),
-                TextButton.icon(
+              const SizedBox(height: SpacingTokens.sm),
+              TextField(
+                controller: source.printed,
+                enabled: !_saving,
+                decoration: const InputDecoration(labelText: '印刷页码（选填）'),
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton.icon(
                   onPressed: _saving
                       ? null
-                      : () => setState(() => _ranges.remove(range)),
+                      : () => setState(() => sources.remove(source)),
                   icon: const Icon(Icons.remove_circle_outline),
-                  label: const Text('移除此范围'),
+                  label: const Text('移除此来源'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      TextButton.icon(
+        onPressed: _saving ? null : () => setState(() => _addSource(sources)),
+        icon: const Icon(Icons.add),
+        label: const Text('添加来源页'),
+      ),
+    ],
+  );
+
+  Widget _recitationFields() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      _input('instruction', '背诵要求', multiline: true),
+      const Text('起止位置从 1 开始，包含标点和空白；下方实时显示所选文字。'),
+      for (final (index, range) in _ranges.indexed)
+        Column(
+          key: ObjectKey(range),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _heading('范围 ${index + 1}'),
+            DropdownButtonFormField<String>(
+              initialValue: range.paragraphId,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: '课文段落'),
+              items: [
+                for (final (i, paragraph) in _lesson.paragraphs.indexed)
+                  DropdownMenuItem(
+                    value: paragraph.id,
+                    child: Text(
+                      '第 ${i + 1} 段 · ${paragraph.text}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: _saving
+                  ? null
+                  : (value) => setState(() {
+                      range.paragraphId = value!;
+                      range.first.text = '1';
+                      range.last.text =
+                          '${_lesson.paragraphs.firstWhere((p) => p.id == value).text.runes.length}';
+                    }),
+            ),
+            const SizedBox(height: SpacingTokens.md),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: range.first,
+                    enabled: !_saving,
+                    keyboardType: TextInputType.number,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(labelText: '起始字符'),
+                  ),
+                ),
+                const SizedBox(width: SpacingTokens.md),
+                Expanded(
+                  child: TextField(
+                    controller: range.last,
+                    enabled: !_saving,
+                    keyboardType: TextInputType.number,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(labelText: '结束字符'),
+                  ),
                 ),
               ],
             ),
-          TextButton.icon(
-            onPressed: _saving || _lesson.paragraphs.isEmpty
-                ? null
-                : () => setState(
-                      () => _addRange(
-                        _lesson.paragraphs.first.id,
-                        1,
-                        _lesson.paragraphs.first.text.runes.length,
-                      ),
-                    ),
-            icon: const Icon(Icons.add),
-            label: const Text('添加背诵范围'),
-          ),
-        ],
-      );
+            const SizedBox(height: SpacingTokens.sm),
+            Text(_rangePreview(range)),
+            TextButton.icon(
+              onPressed: _saving
+                  ? null
+                  : () => setState(() => _ranges.remove(range)),
+              icon: const Icon(Icons.remove_circle_outline),
+              label: const Text('移除此范围'),
+            ),
+          ],
+        ),
+      TextButton.icon(
+        onPressed: _saving || _lesson.paragraphs.isEmpty
+            ? null
+            : () => setState(
+                () => _addRange(
+                  _lesson.paragraphs.first.id,
+                  1,
+                  _lesson.paragraphs.first.text.runes.length,
+                ),
+              ),
+        icon: const Icon(Icons.add),
+        label: const Text('添加背诵范围'),
+      ),
+    ],
+  );
 
   String _rangePreview(_RangeDraft range) {
     try {
       final raw = _rangeJson(range);
-      final paragraph =
-          _lesson.paragraphs.firstWhere((p) => p.id == range.paragraphId);
+      final paragraph = _lesson.paragraphs.firstWhere(
+        (p) => p.id == range.paragraphId,
+      );
       return String.fromCharCodes(
-        paragraph.text.runes
-            .toList()
-            .sublist(raw['start'] as int, raw['end'] as int),
+        paragraph.text.runes.toList().sublist(
+          raw['start'] as int,
+          raw['end'] as int,
+        ),
       );
     } on FormatException {
       return '请填写有效范围以预览选文';
@@ -609,236 +615,229 @@ class _TextbookCourseEditorPageState
   }
 
   Widget _questionTypeFields() => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          DropdownButtonFormField<TextbookExerciseQuestionType>(
-            initialValue: _questionType,
-            decoration: const InputDecoration(labelText: '作答题型'),
-            items: const [
-              DropdownMenuItem(
-                value: TextbookExerciseQuestionType.choice,
-                child: Text('选择题'),
-              ),
-              DropdownMenuItem(
-                value: TextbookExerciseQuestionType.fillBlank,
-                child: Text('填空题'),
-              ),
-              DropdownMenuItem(
-                value: TextbookExerciseQuestionType.oral,
-                child: Text('口答题'),
-              ),
-            ],
-            onChanged: _saving
-                ? null
-                : (value) {
-                    if (value != null) _selectQuestionType(value);
-                  },
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      DropdownButtonFormField<TextbookExerciseQuestionType>(
+        initialValue: _questionType,
+        decoration: const InputDecoration(labelText: '作答题型'),
+        items: const [
+          DropdownMenuItem(
+            value: TextbookExerciseQuestionType.choice,
+            child: Text('选择题'),
           ),
-          if (_questionType == TextbookExerciseQuestionType.choice)
-            _choiceFields(),
-          if (_questionType == TextbookExerciseQuestionType.fillBlank)
-            _blankFields(),
+          DropdownMenuItem(
+            value: TextbookExerciseQuestionType.fillBlank,
+            child: Text('填空题'),
+          ),
+          DropdownMenuItem(
+            value: TextbookExerciseQuestionType.oral,
+            child: Text('口答题'),
+          ),
         ],
-      );
+        onChanged: _saving
+            ? null
+            : (value) {
+                if (value != null) _selectQuestionType(value);
+              },
+      ),
+      if (_questionType == TextbookExerciseQuestionType.choice) _choiceFields(),
+      if (_questionType == TextbookExerciseQuestionType.fillBlank)
+        _blankFields(),
+    ],
+  );
 
   Widget _choiceFields() => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: SpacingTokens.md),
-          DropdownButtonFormField<TextbookExerciseChoiceMode>(
-            initialValue: _choiceMode,
-            decoration: const InputDecoration(labelText: '选择方式'),
-            items: const [
-              DropdownMenuItem(
-                value: TextbookExerciseChoiceMode.single,
-                child: Text('单选'),
-              ),
-              DropdownMenuItem(
-                value: TextbookExerciseChoiceMode.multiple,
-                child: Text('多选'),
-              ),
-            ],
-            onChanged: _saving
-                ? null
-                : (value) => setState(() => _choiceMode = value!),
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SizedBox(height: SpacingTokens.md),
+      DropdownButtonFormField<TextbookExerciseChoiceMode>(
+        initialValue: _choiceMode,
+        decoration: const InputDecoration(labelText: '选择方式'),
+        items: const [
+          DropdownMenuItem(
+            value: TextbookExerciseChoiceMode.single,
+            child: Text('单选'),
           ),
-          for (final (index, choice) in _choices.indexed)
-            Padding(
-              padding: const EdgeInsets.only(top: SpacingTokens.sm),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Checkbox(
-                    value: choice.correct,
-                    onChanged: _saving
-                        ? null
-                        : (value) => setState(() => choice.correct = value!),
-                  ),
-                  SizedBox(
-                    width: 72,
-                    child: TextField(
-                      controller: choice.id,
-                      enabled: !_saving,
-                      decoration: InputDecoration(labelText: '选项 ${index + 1}'),
-                    ),
-                  ),
-                  const SizedBox(width: SpacingTokens.sm),
-                  Expanded(
-                    child: TextField(
-                      controller: choice.text,
-                      enabled: !_saving,
-                      decoration: const InputDecoration(labelText: '选项内容'),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: '移除选项',
-                    onPressed: _saving || _choices.length <= 2
-                        ? null
-                        : () => setState(() {
-                              choice.dispose();
-                              _choices.removeAt(index);
-                            }),
-                    icon: const Icon(Icons.remove_circle_outline),
-                  ),
-                ],
-              ),
-            ),
-          TextButton.icon(
-            onPressed: _saving || _choices.length >= 8 ? null : _addChoice,
-            icon: const Icon(Icons.add),
-            label: const Text('添加选项'),
+          DropdownMenuItem(
+            value: TextbookExerciseChoiceMode.multiple,
+            child: Text('多选'),
           ),
         ],
-      );
+        onChanged: _saving
+            ? null
+            : (value) => setState(() => _choiceMode = value!),
+      ),
+      for (final (index, choice) in _choices.indexed)
+        Padding(
+          padding: const EdgeInsets.only(top: SpacingTokens.sm),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Checkbox(
+                value: choice.correct,
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => choice.correct = value!),
+              ),
+              SizedBox(
+                width: 72,
+                child: TextField(
+                  controller: choice.id,
+                  enabled: !_saving,
+                  decoration: InputDecoration(labelText: '选项 ${index + 1}'),
+                ),
+              ),
+              const SizedBox(width: SpacingTokens.sm),
+              Expanded(
+                child: TextField(
+                  controller: choice.text,
+                  enabled: !_saving,
+                  decoration: const InputDecoration(labelText: '选项内容'),
+                ),
+              ),
+              IconButton(
+                tooltip: '移除选项',
+                onPressed: _saving || _choices.length <= 2
+                    ? null
+                    : () => setState(() {
+                        choice.dispose();
+                        _choices.removeAt(index);
+                      }),
+                icon: const Icon(Icons.remove_circle_outline),
+              ),
+            ],
+          ),
+        ),
+      TextButton.icon(
+        onPressed: _saving || _choices.length >= 8 ? null : _addChoice,
+        icon: const Icon(Icons.add),
+        label: const Text('添加选项'),
+      ),
+    ],
+  );
 
   Widget _blankFields() => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: SpacingTokens.md),
-          for (final (index, blank) in _blanks.indexed)
-            Padding(
-              padding: const EdgeInsets.only(bottom: SpacingTokens.sm),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 96,
-                    child: TextField(
-                      controller: blank.id,
-                      enabled: !_saving,
-                      decoration:
-                          InputDecoration(labelText: '第 ${index + 1} 空'),
-                    ),
-                  ),
-                  const SizedBox(width: SpacingTokens.sm),
-                  Expanded(
-                    child: TextField(
-                      controller: blank.answers,
-                      enabled: !_saving,
-                      minLines: 1,
-                      maxLines: 3,
-                      decoration: const InputDecoration(
-                        labelText: '可接受答案',
-                        helperText: '每行一个答案',
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: '移除填空',
-                    onPressed: _saving || _blanks.length <= 1
-                        ? null
-                        : () => setState(() {
-                              blank.dispose();
-                              _blanks.removeAt(index);
-                            }),
-                    icon: const Icon(Icons.remove_circle_outline),
-                  ),
-                ],
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SizedBox(height: SpacingTokens.md),
+      for (final (index, blank) in _blanks.indexed)
+        Padding(
+          padding: const EdgeInsets.only(bottom: SpacingTokens.sm),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 96,
+                child: TextField(
+                  controller: blank.id,
+                  enabled: !_saving,
+                  decoration: InputDecoration(labelText: '第 ${index + 1} 空'),
+                ),
               ),
-            ),
-          TextButton.icon(
-            onPressed: _saving || _blanks.length >= 12 ? null : _addBlank,
-            icon: const Icon(Icons.add),
-            label: const Text('添加填空'),
+              const SizedBox(width: SpacingTokens.sm),
+              Expanded(
+                child: TextField(
+                  controller: blank.answers,
+                  enabled: !_saving,
+                  minLines: 1,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: '可接受答案',
+                    helperText: '每行一个答案',
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: '移除填空',
+                onPressed: _saving || _blanks.length <= 1
+                    ? null
+                    : () => setState(() {
+                        blank.dispose();
+                        _blanks.removeAt(index);
+                      }),
+                icon: const Icon(Icons.remove_circle_outline),
+              ),
+            ],
           ),
-        ],
-      );
+        ),
+      TextButton.icon(
+        onPressed: _saving || _blanks.length >= 12 ? null : _addBlank,
+        icon: const Icon(Icons.add),
+        label: const Text('添加填空'),
+      ),
+    ],
+  );
 
   Widget _exerciseFields() => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _input('prompt', '题目', multiline: true),
-          _questionTypeFields(),
-          DropdownButtonFormField<String>(
-            initialValue: _origin,
-            decoration: const InputDecoration(labelText: '题目来源'),
-            items: const [
-              DropdownMenuItem(value: 'textbook', child: Text('原书习题')),
-              DropdownMenuItem(value: 'curated', child: Text('另行编写')),
-            ],
-            onChanged:
-                _saving ? null : (value) => setState(() => _origin = value!),
-          ),
-          const SizedBox(height: SpacingTokens.md),
-          DropdownButtonFormField<TextbookAnswerType>(
-            initialValue: _answerType,
-            decoration: const InputDecoration(labelText: '答案类型'),
-            items: [
-              for (final entry in textbookCourseAnswerLabels.entries)
-                DropdownMenuItem(value: entry.key, child: Text(entry.value)),
-            ],
-            onChanged: _saving
-                ? null
-                : (value) => setState(() => _answerType = value!),
-          ),
-          const SizedBox(height: SpacingTokens.md),
-          DropdownButtonFormField<String>(
-            initialValue: _answerOrigin,
-            decoration: const InputDecoration(labelText: '答案来源'),
-            items: const [
-              DropdownMenuItem(value: 'none', child: Text('未提供答案')),
-              DropdownMenuItem(value: 'textbook', child: Text('原书')),
-              DropdownMenuItem(
-                value: 'reviewerReference',
-                child: Text('审核者参考要点'),
-              ),
-            ],
-            onChanged: _saving
-                ? null
-                : (value) => setState(() => _answerOrigin = value!),
-          ),
-          _heading('答案或参考要点'),
-          for (final (i, answer) in _answers.indexed)
-            Column(
-              key: ObjectKey(answer),
-              children: [
-                TextField(
-                  controller: answer,
-                  enabled: !_saving,
-                  minLines: 2,
-                  maxLines: null,
-                  decoration: InputDecoration(labelText: '答案 ${i + 1}'),
-                ),
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: TextButton(
-                    onPressed: _saving
-                        ? null
-                        : () => setState(() => _answers.remove(answer)),
-                    child: const Text('移除此答案'),
-                  ),
-                ),
-              ],
-            ),
-          TextButton.icon(
-            onPressed: _saving ? null : () => setState(() => _addAnswer()),
-            icon: const Icon(Icons.add),
-            label: const Text('添加答案'),
-          ),
-          if (_answerOrigin == 'textbook')
-            _sourceFields(_answerSources, '答案来源页'),
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      _input('prompt', '题目', multiline: true),
+      _questionTypeFields(),
+      DropdownButtonFormField<String>(
+        initialValue: _origin,
+        decoration: const InputDecoration(labelText: '题目来源'),
+        items: const [
+          DropdownMenuItem(value: 'textbook', child: Text('原书习题')),
+          DropdownMenuItem(value: 'curated', child: Text('另行编写')),
         ],
-      );
+        onChanged: _saving ? null : (value) => setState(() => _origin = value!),
+      ),
+      const SizedBox(height: SpacingTokens.md),
+      DropdownButtonFormField<TextbookAnswerType>(
+        initialValue: _answerType,
+        decoration: const InputDecoration(labelText: '答案类型'),
+        items: [
+          for (final entry in textbookCourseAnswerLabels.entries)
+            DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+        ],
+        onChanged: _saving
+            ? null
+            : (value) => setState(() => _answerType = value!),
+      ),
+      const SizedBox(height: SpacingTokens.md),
+      DropdownButtonFormField<String>(
+        initialValue: _answerOrigin,
+        decoration: const InputDecoration(labelText: '答案来源'),
+        items: const [
+          DropdownMenuItem(value: 'none', child: Text('未提供答案')),
+          DropdownMenuItem(value: 'textbook', child: Text('原书')),
+          DropdownMenuItem(value: 'reviewerReference', child: Text('审核者参考要点')),
+        ],
+        onChanged: _saving
+            ? null
+            : (value) => setState(() => _answerOrigin = value!),
+      ),
+      _heading('答案或参考要点'),
+      for (final (i, answer) in _answers.indexed)
+        Column(
+          key: ObjectKey(answer),
+          children: [
+            TextField(
+              controller: answer,
+              enabled: !_saving,
+              minLines: 2,
+              maxLines: null,
+              decoration: InputDecoration(labelText: '答案 ${i + 1}'),
+            ),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton(
+                onPressed: _saving
+                    ? null
+                    : () => setState(() => _answers.remove(answer)),
+                child: const Text('移除此答案'),
+              ),
+            ),
+          ],
+        ),
+      TextButton.icon(
+        onPressed: _saving ? null : () => setState(() => _addAnswer()),
+        icon: const Icon(Icons.add),
+        label: const Text('添加答案'),
+      ),
+      if (_answerOrigin == 'textbook') _sourceFields(_answerSources, '答案来源页'),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {

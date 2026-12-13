@@ -214,8 +214,11 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
         error: error,
         stackTrace: stack,
       );
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('当前方案暂时无法出题，请调整选择后重试')));
+      AppFeedback.show(
+        context,
+        '当前方案暂时无法出题，请调整选择后重试',
+        kind: AppFeedbackKind.warning,
+      );
       return;
     }
     setState(() {
@@ -405,8 +408,6 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
     );
     final statsRepo = ref.read(userStatsRepoProvider);
     final levelBeforeReward = statsRepo.get().level;
-    final messenger = ScaffoldMessenger.of(context);
-
     setState(() {
       _finished = true;
       _isSaving = true;
@@ -478,9 +479,7 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
         _isSaving = false;
         _saveError = '挑战记录保存失败';
       });
-      messenger
-        ..clearSnackBars()
-        ..showSnackBar(const SnackBar(content: Text('挑战记录保存失败')));
+      AppFeedback.show(context, '挑战记录保存失败', kind: AppFeedbackKind.error);
     }
   }
 

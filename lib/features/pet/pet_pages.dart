@@ -104,8 +104,7 @@ class _PetHomePageState extends ConsumerState<PetHomePage>
     } on Object catch (error, stack) {
       AppLogger.e('保存伙伴设置失败', tag: 'Pet', error: error, stackTrace: stack);
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('未能保存，请重试')));
+        AppFeedback.show(context, '未能保存，请重试', kind: AppFeedbackKind.error);
       }
     }
   }
@@ -912,8 +911,7 @@ class PetDownloadTile extends ConsumerWidget {
         stackTrace: stack,
       );
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('清理未完成，请重试')));
+        AppFeedback.show(context, '清理未完成，请重试', kind: AppFeedbackKind.warning);
       }
     }
   }

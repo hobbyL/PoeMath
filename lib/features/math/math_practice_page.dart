@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:poemath/core/widgets/app_feedback.dart';
 import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/core/services/sound_service.dart';
 import 'package:poemath/core/utils/logger.dart';
@@ -71,14 +72,14 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
     final error = _state.draftSaveError;
     if (error != null && error != _shownDraftSaveError) {
       _shownDraftSaveError = error;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('$error，当前笔迹仍保留在本页。'),
-          action: SnackBarAction(
-            label: '重试',
-            onPressed: () =>
-                unawaited(_controller.saveDraft().catchError((Object _) {})),
-          ),
+      AppFeedback.show(
+        context,
+        '$error，当前笔迹仍保留在本页。',
+        kind: AppFeedbackKind.error,
+        action: AppFeedbackAction(
+          label: '重试',
+          onPressed: () =>
+              unawaited(_controller.saveDraft().catchError((Object _) {})),
         ),
       );
     } else if (error == null) {
@@ -277,8 +278,7 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    AppFeedback.show(context, message, kind: AppFeedbackKind.error);
   }
 
   void _refreshProgress() {

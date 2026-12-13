@@ -101,12 +101,10 @@ class _TextbookManagementPageState
       if (!mounted) return;
       ref.invalidate(textbookLocalListProvider);
       ref.invalidate(textbookPathProvider(imported.sha256));
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('教材已导入，可离线阅读')));
+      AppFeedback.show(context, '教材已导入，可离线阅读', kind: AppFeedbackKind.success);
     } on TextbookImportCancelled {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('已取消导入')));
+        AppFeedback.show(context, '已取消导入', kind: AppFeedbackKind.info);
       }
     } on Object catch (error, stackTrace) {
       AppLogger.e(
@@ -116,12 +114,10 @@ class _TextbookManagementPageState
         stackTrace: stackTrace,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              error is TextbookFileException ? error.message : '教材登记失败，请重新导入',
-            ),
-          ),
+        AppFeedback.show(
+          context,
+          error is TextbookFileException ? error.message : '教材登记失败，请重新导入',
+          kind: AppFeedbackKind.error,
         );
       }
     } finally {

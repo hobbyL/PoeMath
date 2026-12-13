@@ -398,8 +398,10 @@ class _MathTextbookLearningEditorPageState
                                 ),
                               );
                               if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('学习配置已复制')),
+                                AppFeedback.show(
+                                  context,
+                                  '学习配置已复制',
+                                  kind: AppFeedbackKind.success,
                                 );
                               }
                             },

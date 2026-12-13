@@ -365,8 +365,13 @@ class PoemReviewPage extends ConsumerWidget {
       final message = completedCount == schedules.length
           ? '今日复习已全部完成！'
           : '已完成 $completedCount/${schedules.length} 首，剩余复习未记录';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
+      AppFeedback.show(
+        context,
+        message,
+        kind: completedCount == schedules.length
+            ? AppFeedbackKind.success
+            : AppFeedbackKind.warning,
+        duration: const Duration(seconds: 2),
       );
     }
   }
@@ -410,11 +415,11 @@ class PoemReviewPage extends ConsumerWidget {
               );
             }
             if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('本次测试未达 80%，明天再来一轮'),
-                  duration: Duration(seconds: 2),
-                ),
+              AppFeedback.show(
+                context,
+                '本次测试未达 80%，明天再来一轮',
+                kind: AppFeedbackKind.warning,
+                duration: const Duration(seconds: 2),
               );
             }
             ref.invalidate(reviewRepoProvider);
@@ -490,11 +495,11 @@ class PoemReviewPage extends ConsumerWidget {
                       : '复习已记录 ✓ 下次复习在 '
                             '${nextSchedule != null ? _formatNextDate(nextSchedule) : ''}');
 
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(message),
-                duration: const Duration(seconds: 2),
-              ),
+            AppFeedback.show(
+              context,
+              message,
+              kind: AppFeedbackKind.success,
+              duration: const Duration(seconds: 2),
             );
           }
         }
@@ -508,8 +513,11 @@ class PoemReviewPage extends ConsumerWidget {
         stackTrace: stackTrace,
       );
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('复习记录保存失败，请重新进入复习计划')));
+        AppFeedback.show(
+          context,
+          '复习记录保存失败，请重新进入复习计划',
+          kind: AppFeedbackKind.error,
+        );
       }
       return false;
     }

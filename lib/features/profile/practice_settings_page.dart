@@ -79,8 +79,7 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
         stackTrace: stackTrace,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('保存失败，请重试')));
+        AppFeedback.show(context, '保存失败，请重试', kind: AppFeedbackKind.error);
       }
     } finally {
       if (mounted) setState(() => _saving = false);

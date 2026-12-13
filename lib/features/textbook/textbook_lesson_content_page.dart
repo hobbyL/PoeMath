@@ -185,8 +185,7 @@ class _TextbookLessonContentPageState
     } on Object {
       if (!mounted || _leaving) return;
       setState(() => _state = null);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('朗读暂时不可用，请稍后重试。')));
+      AppFeedback.show(context, '朗读暂时不可用，请稍后重试。', kind: AppFeedbackKind.info);
     }
   }
 
@@ -206,8 +205,11 @@ class _TextbookLessonContentPageState
       }
     } on Object {
       if (mounted && !_leaving) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('语音操作失败，可停止后重试。')));
+        AppFeedback.show(
+          context,
+          '语音操作失败，可停止后重试。',
+          kind: AppFeedbackKind.error,
+        );
       }
     } finally {
       _changingControl = false;
@@ -421,8 +423,11 @@ class _TextbookLessonContentPageState
         };
       } on Object {
         if (mounted && canNavigate()) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(const SnackBar(content: Text('无法读取语音识别配置，请重试')));
+          AppFeedback.show(
+            context,
+            '无法读取语音识别配置，请重试',
+            kind: AppFeedbackKind.error,
+          );
         }
         return;
       }

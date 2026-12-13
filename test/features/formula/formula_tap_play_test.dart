@@ -6,7 +6,7 @@
 // - 播放中该区标题旁显示 graphic_eq 指示图标
 // - 同区再点停止 / 跨区先 stop 再播且仅一次 speakSentences
 // - 合成期遮罩可见且点击不触发第二次朗读；onReady 后遮罩解除
-// - TtsException → SnackBar 含 message
+// - TtsException → 顶部错误反馈含 message
 // - 关联公式导航三段语义：朗读中先停止且成功才导航（AC1）、stop 失败
 //   留在本页（AC2）、空闲直接导航不调 stop（AC3）
 // - 公式区播放中显示 graphic_eq 角标指示，切走后消失（AC4）
@@ -29,6 +29,8 @@ import 'package:poemath/data/models/formula_param.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/features/formula/formula_detail_page.dart';
 import 'package:poemath/features/formula/providers/formula_providers.dart';
+
+import '../../helpers/app_feedback_test_host.dart';
 
 class _MockTtsService extends Mock implements TtsService {}
 
@@ -84,10 +86,7 @@ class _SpeakScript {
   void signalReady() => _ready.complete();
   void signalFinish() => _finish.complete();
 
-  Future<void> run(
-    void Function(int sessionId)? onReady,
-    int sessionId,
-  ) async {
+  Future<void> run(void Function(int sessionId)? onReady, int sessionId) async {
     await _ready.future;
     onReady?.call(sessionId);
     await _finish.future;
@@ -107,10 +106,7 @@ class _SpeakScriptRecorder {
 
   _SpeakScriptRecorder(_MockTtsService tts, _SessionIds sessions) {
     when(
-      () => tts.speakSentences(
-        any<String>(),
-        onReady: any(named: 'onReady'),
-      ),
+      () => tts.speakSentences(any<String>(), onReady: any(named: 'onReady')),
     ).thenAnswer((invocation) async {
       final sessionId = sessions.next();
       final onReady =
@@ -132,16 +128,12 @@ _SpeakScript _stubSpeakSentences(
 }) {
   final script = _SpeakScript();
   when(
-    () => tts.speakSentences(
-      any<String>(),
-      onReady: any(named: 'onReady'),
-    ),
+    () => tts.speakSentences(any<String>(), onReady: any(named: 'onReady')),
   ).thenAnswer((invocation) async {
     // thenAnswer 体的同步段等价于真服务入口同步段：在首个 await 之前
     // 递增令牌，页面随后读 currentSessionId 即得本次会话 id。
     final sessionId = sessions.next();
-    final onReady =
-        invocation.namedArguments[#onReady] as void Function(int)?;
+    final onReady = invocation.namedArguments[#onReady] as void Function(int)?;
     await script.run(onReady, sessionId);
   });
   if (autoComplete) {
@@ -161,6 +153,7 @@ Future<void> _pumpPage(WidgetTester tester, TtsService tts) async {
         isFormulaFavoriteProvider(_formulaId).overrideWith((ref) => false),
       ],
       child: const MaterialApp(
+        builder: appFeedbackTestBuilder,
         home: FormulaDetailPage(formulaId: _formulaId),
       ),
     ),
@@ -171,17 +164,17 @@ Future<void> _pumpPage(WidgetTester tester, TtsService tts) async {
 
 /// 带关联公式的测试公式：[relatedFormulas] 指向 [relatedFormula]。
 Formula _formulaWithRelated() => Formula(
-      id: _formulaId,
-      category: _formula.category,
-      name: _formula.name,
-      formulaText: _formula.formulaText,
-      formulaLatex: '',
-      grade: _formula.grade,
-      params: _formula.params,
-      memoryTip: _formula.memoryTip,
-      example: _formula.example,
-      relatedFormulas: const [_relatedFormulaId],
-    );
+  id: _formulaId,
+  category: _formula.category,
+  name: _formula.name,
+  formulaText: _formula.formulaText,
+  formulaLatex: '',
+  grade: _formula.grade,
+  params: _formula.params,
+  memoryTip: _formula.memoryTip,
+  example: _formula.example,
+  relatedFormulas: const [_relatedFormulaId],
+);
 
 /// 关联公式导航目标的 pump 结构（用例 9 同一组 provider 覆写）。
 ///
@@ -195,15 +188,16 @@ Future<void> _pumpPageWithRelated(WidgetTester tester, TtsService tts) async {
         formulaByIdProvider(_formulaId).overrideWith((ref) {
           return _formulaWithRelated();
         }),
-        formulaByIdProvider(_relatedFormulaId).overrideWith(
-          (ref) => _relatedFormula,
-        ),
+        formulaByIdProvider(_relatedFormulaId)
+            .overrideWith((ref) => _relatedFormula),
         // 点击关联公式标签会导航到新 FormulaDetailPage(_relatedFormulaId)，
         // 其收藏 provider 也需覆写（否则真 provider 触 Hive 未初始化）。
-        isFormulaFavoriteProvider(_relatedFormulaId).overrideWith((ref) => false),
+        isFormulaFavoriteProvider(_relatedFormulaId)
+            .overrideWith((ref) => false),
         isFormulaFavoriteProvider(_formulaId).overrideWith((ref) => false),
       ],
       child: const MaterialApp(
+        builder: appFeedbackTestBuilder,
         home: FormulaDetailPage(formulaId: _formulaId),
       ),
     ),
@@ -214,7 +208,7 @@ Future<void> _pumpPageWithRelated(WidgetTester tester, TtsService tts) async {
 
 /// 滚动到关联公式标签并点击，并 pump 一帧让点击处理器 setState 生效。
 ///
-/// 注意不在此处 pumpAndSettle：朗读中点击的遮罩 / SnackBar 需要在
+/// 注意不在此处 pumpAndSettle：朗读中点击的遮罩 / 错误反馈需要在
 /// stop 结果揭晓前被断言，调用方自行控制后续时序。
 Future<void> _tapRelatedChip(WidgetTester tester) async {
   await tester.scrollUntilVisible(
@@ -253,10 +247,7 @@ void main() {
     await tester.pump();
 
     final captured = verify(
-      () => tts.speakSentences(
-        captureAny(),
-        onReady: any(named: 'onReady'),
-      ),
+      () => tts.speakSentences(captureAny(), onReady: any(named: 'onReady')),
     ).captured;
     // AC2：朗读原文过符号读音替换（cm² → cm的平方），不是原文。
     expect(captured.first, _memoryTipSpeakText);
@@ -287,10 +278,7 @@ void main() {
     await tester.pump();
 
     final captured = verify(
-      () => tts.speakSentences(
-        captureAny(),
-        onReady: any(named: 'onReady'),
-      ),
+      () => tts.speakSentences(captureAny(), onReady: any(named: 'onReady')),
     ).captured;
     // AC2：读「名称 + 参数释义」，不读公式符号串。
     expect(captured.first, '长方形周长。C，周长。a，长。b，宽。');
@@ -309,10 +297,7 @@ void main() {
     await tester.pump();
 
     final captured = verify(
-      () => tts.speakSentences(
-        captureAny(),
-        onReady: any(named: 'onReady'),
-      ),
+      () => tts.speakSentences(captureAny(), onReady: any(named: 'onReady')),
     ).captured;
     // × 读作「乘」：朗读文本 ≠ 界面原文。
     expect(captured.first, '长 5 cm、宽 3 cm，周长 = (5+3)乘2 = 16 cm。');
@@ -396,10 +381,7 @@ void main() {
 
     verify(() => tts.stop()).called(1);
     final captured = verify(
-      () => tts.speakSentences(
-        captureAny(),
-        onReady: any(named: 'onReady'),
-      ),
+      () => tts.speakSentences(captureAny(), onReady: any(named: 'onReady')),
     ).captured;
     // 共两次调用：第一次记忆技巧，第二次例题（替换后文本）。
     expect(captured, [
@@ -418,13 +400,10 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('朗读失败 TtsException：SnackBar 展示服务 message', (tester) async {
+  testWidgets('朗读失败 TtsException：顶部反馈展示服务 message', (tester) async {
     // 朗读抛错（在 onReady 触发前），遮罩走 finally 兜底解除。
     when(
-      () => tts.speakSentences(
-        any<String>(),
-        onReady: any(named: 'onReady'),
-      ),
+      () => tts.speakSentences(any<String>(), onReady: any(named: 'onReady')),
     ).thenThrow(const TtsException('云端音频播放失败，请稍后重试'));
 
     await _pumpPage(tester, tts);
@@ -433,11 +412,8 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    // AC2：SnackBar 文案含服务 message，而非硬编码引擎提示。
-    expect(
-      find.text('朗读失败：云端音频播放失败，请稍后重试'),
-      findsOneWidget,
-    );
+    // AC2：反馈文案含服务 message，而非硬编码引擎提示。
+    expect(find.text('朗读失败：云端音频播放失败，请稍后重试'), findsOneWidget);
     // 遮罩不挂死（finally 兜底），播放态归零。
     expect(find.text('语音合成中…'), findsNothing);
     expect(find.byIcon(Icons.graphic_eq), findsNothing);
@@ -522,6 +498,7 @@ void main() {
           isFormulaFavoriteProvider(_formulaId).overrideWith((ref) => false),
         ],
         child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
           home: FormulaDetailPage(formulaId: _formulaId),
         ),
       ),
@@ -606,8 +583,7 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('AC2：朗读中点关联公式 stop 抛错 → SnackBar、不导航、播放态保留',
-      (tester) async {
+  testWidgets('AC2：朗读中点关联公式 stop 抛错 → 提示、不导航、播放态保留', (tester) async {
     final scripts = _SpeakScriptRecorder(tts, sessions);
     // setUp 已注册 stop 的 thenAnswer；同 matcher 后注册整体覆盖前者
     // （spec recorder 模式条款的反向应用：需要差异行为时重新注册）。
@@ -622,7 +598,7 @@ void main() {
     await tester.pump();
     expect(find.byIcon(Icons.graphic_eq), findsOneWidget);
 
-    // 朗读中点击关联公式标签：stop 抛错 → SnackBar、留在本页。
+    // 朗读中点击关联公式标签：stop 抛错 → 提示、留在本页。
     await _tapRelatedChip(tester);
 
     expect(find.text('停止朗读失败，请稍后重试'), findsOneWidget);
@@ -714,10 +690,7 @@ void main() {
         )
         .first;
     expect(
-      find.descendant(
-        of: formulaCard,
-        matching: find.byIcon(Icons.graphic_eq),
-      ),
+      find.descendant(of: formulaCard, matching: find.byIcon(Icons.graphic_eq)),
       findsNothing,
     );
 

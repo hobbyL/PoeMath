@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:poemath/core/widgets/app_feedback.dart';
 import 'package:poemath/core/widgets/app_scaffold.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -44,9 +45,7 @@ class _LearningBackgroundPageState
       Navigator.pop(context);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('学习背景保存失败，请重试')),
-        );
+        AppFeedback.show(context, '学习背景保存失败，请重试', kind: AppFeedbackKind.error);
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -55,37 +54,37 @@ class _LearningBackgroundPageState
 
   @override
   Widget build(BuildContext context) => AppScaffold(
-        appBar: AppBar(title: const Text('学习背景')),
-        body: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.all(SpacingTokens.lg),
-            children: [
-              LearningBackgroundFields(
-                grade: _grade,
-                semester: _semester,
-                onChanged: _saving
-                    ? (grade, semester) {}
-                    : (grade, semester) => setState(() {
-                          _grade = grade;
-                          _semester = semester;
-                        }),
-                kinds: _kinds,
-                // 取消最后一项在组件内已被拦（空集合无意义）；此处仍做
-                // 防御性判断，避免任何路径构造出空集合后写盘。
-                onKindsChanged: _saving
-                    ? (kinds) {}
-                    : (kinds) {
-                        if (kinds.isEmpty) return;
-                        setState(() => _kinds = kinds);
-                      },
-              ),
-              const SizedBox(height: SpacingTokens.lg),
-              FilledButton(
-                onPressed: _saving ? null : _save,
-                child: Text(_saving ? '保存中…' : '保存学习背景'),
-              ),
-            ],
+    appBar: AppBar(title: const Text('学习背景')),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(SpacingTokens.lg),
+        children: [
+          LearningBackgroundFields(
+            grade: _grade,
+            semester: _semester,
+            onChanged: _saving
+                ? (grade, semester) {}
+                : (grade, semester) => setState(() {
+                    _grade = grade;
+                    _semester = semester;
+                  }),
+            kinds: _kinds,
+            // 取消最后一项在组件内已被拦（空集合无意义）；此处仍做
+            // 防御性判断，避免任何路径构造出空集合后写盘。
+            onKindsChanged: _saving
+                ? (kinds) {}
+                : (kinds) {
+                    if (kinds.isEmpty) return;
+                    setState(() => _kinds = kinds);
+                  },
           ),
-        ),
-      );
+          const SizedBox(height: SpacingTokens.lg),
+          FilledButton(
+            onPressed: _saving ? null : _save,
+            child: Text(_saving ? '保存中…' : '保存学习背景'),
+          ),
+        ],
+      ),
+    ),
+  );
 }

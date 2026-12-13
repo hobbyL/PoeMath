@@ -24,6 +24,7 @@ import 'package:poemath/data/models/math_session.dart';
 import 'package:poemath/features/math/widgets/number_keypad.dart';
 import 'package:poemath/features/math/word_problem/word_problem_practice_page.dart';
 
+import '../../../helpers/app_feedback_test_host.dart';
 import '../../../helpers/hive_test_helper.dart';
 
 /// 触觉在测试环境无平台通道，覆写为 no-op。
@@ -97,7 +98,10 @@ Widget _wrap(Widget child, {MathSessionRepository? sessions}) {
       if (sessions != null)
         mathSessionRepositoryProvider.overrideWithValue(sessions),
     ],
-    child: MaterialApp.router(routerConfig: router),
+    child: MaterialApp.router(
+      builder: appFeedbackTestBuilder,
+      routerConfig: router,
+    ),
   );
 }
 

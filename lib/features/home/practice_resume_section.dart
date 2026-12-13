@@ -142,8 +142,7 @@ class PracticeResumeSection extends ConsumerWidget {
         await drafts.remove(kind, scope: scope, sessionId: sessionId);
       } catch (_) {
         if (context.mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(const SnackBar(content: Text('草稿未能删除，请重试')));
+          AppFeedback.show(context, '草稿未能删除，请重试', kind: AppFeedbackKind.error);
         }
       }
     }

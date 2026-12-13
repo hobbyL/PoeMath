@@ -23,7 +23,7 @@ void englishMessage(BuildContext context, Object error) {
       : error is StateError
       ? error.message
       : '暂时没有完成，请重试';
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  AppFeedback.show(context, message, kind: AppFeedbackKind.error);
 }
 
 Widget englishHeading(BuildContext context, String text) => Padding(

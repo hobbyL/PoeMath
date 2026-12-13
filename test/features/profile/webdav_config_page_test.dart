@@ -8,6 +8,8 @@ import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/features/profile/webdav_config_page.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
+
 class _MockSettingsRepository extends Mock implements SettingsRepository {}
 
 class _FakeWebDavConfig extends Fake implements WebDavConfig {}
@@ -33,7 +35,10 @@ void main() {
   testWidgets('HTTP 地址在表单层被拒绝', (tester) async {
     await tester.pumpWidget(
       const ProviderScope(
-        child: MaterialApp(home: WebDavConfigPage()),
+        child: MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: WebDavConfigPage(),
+        ),
       ),
     );
     await tester.pump();
@@ -50,7 +55,10 @@ void main() {
   testWidgets('远程目录穿越（含编码变体）在表单层被拒绝，不发请求', (tester) async {
     await tester.pumpWidget(
       const ProviderScope(
-        child: MaterialApp(home: WebDavConfigPage()),
+        child: MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: WebDavConfigPage(),
+        ),
       ),
     );
     await tester.pump();
@@ -74,7 +82,10 @@ void main() {
   testWidgets('密码默认密文，点「显示密码」后可切明文并再次隐藏', (tester) async {
     await tester.pumpWidget(
       const ProviderScope(
-        child: MaterialApp(home: WebDavConfigPage()),
+        child: MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: WebDavConfigPage(),
+        ),
       ),
     );
     await tester.pump();
@@ -82,11 +93,8 @@ void main() {
     // 密码是第 4 个字段（索引 3）。
     final passwordField = find.byType(TextFormField).at(3);
     EditableText editable() => tester.widget<EditableText>(
-          find.descendant(
-            of: passwordField,
-            matching: find.byType(EditableText),
-          ),
-        );
+      find.descendant(of: passwordField, matching: find.byType(EditableText)),
+    );
 
     // 默认密文。
     expect(editable().obscureText, isTrue);
@@ -130,10 +138,9 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          settingsRepositoryProvider.overrideWithValue(settings),
-        ],
+        overrides: [settingsRepositoryProvider.overrideWithValue(settings)],
         child: MaterialApp(
+          builder: appFeedbackTestBuilder,
           home: WebDavConfigPage(
             existing: WebDavConfig(
               id: 'cfg-1',
@@ -164,11 +171,8 @@ void main() {
     // 已存密码允许明文核对）。
     final passwordField = fields.at(3);
     EditableText editable() => tester.widget<EditableText>(
-          find.descendant(
-            of: passwordField,
-            matching: find.byType(EditableText),
-          ),
-        );
+      find.descendant(of: passwordField, matching: find.byType(EditableText)),
+    );
     expect(editable().obscureText, isTrue);
 
     await tester.ensureVisible(find.byIcon(Icons.visibility_outlined));
@@ -183,16 +187,16 @@ void main() {
 
   testWidgets('保存失败后按钮恢复可操作并显示错误', (tester) async {
     final settings = _MockSettingsRepository();
-    when(() => settings.saveWebDavConfig(any())).thenAnswer(
-      (_) async => throw StateError('settings unavailable'),
-    );
+    when(() => settings.saveWebDavConfig(any()))
+        .thenAnswer((_) async => throw StateError('settings unavailable'));
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          settingsRepositoryProvider.overrideWithValue(settings),
-        ],
-        child: const MaterialApp(home: WebDavConfigPage()),
+        overrides: [settingsRepositoryProvider.overrideWithValue(settings)],
+        child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: WebDavConfigPage(),
+        ),
       ),
     );
     await tester.pump();

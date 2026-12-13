@@ -100,8 +100,11 @@ Future<TextbookSubject?> confirmTextbookSubject(
       stackTrace: stackTrace,
     );
     if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('学科未保存，请重新打开后重试')));
+      AppFeedback.show(
+        context,
+        '学科未保存，请重新打开后重试',
+        kind: AppFeedbackKind.warning,
+      );
     }
     return null;
   }

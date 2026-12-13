@@ -51,6 +51,7 @@ import 'package:poemath/features/profile/providers/stats_chart_providers.dart';
 import 'package:poemath/features/profile/settings_page.dart';
 import 'package:poemath/features/profile/weekly_report_page.dart';
 
+import '../helpers/app_feedback_test_host.dart';
 import '../helpers/day_key_override.dart';
 import '../helpers/hive_test_helper.dart';
 import '../helpers/parent_access_test_helper.dart';
@@ -136,6 +137,7 @@ Future<void> _pump(
         ...overrides,
       ],
       child: MaterialApp(
+        builder: appFeedbackTestBuilder,
         theme: theme,
         home: PageAnimationScope(enabled: false, child: page),
       ),
@@ -635,6 +637,7 @@ void main() {
         container: container,
         child: Consumer(
           builder: (context, ref, _) => MaterialApp(
+            builder: appFeedbackTestBuilder,
             theme: ref.watch(lightThemeProvider),
             darkTheme: ref.watch(darkThemeProvider),
             themeMode: ref.watch(themeModeProvider),
@@ -686,6 +689,7 @@ void main() {
         container: container,
         child: Consumer(
           builder: (context, ref, _) => MaterialApp(
+            builder: appFeedbackTestBuilder,
             theme: ref.watch(lightThemeProvider),
             darkTheme: ref.watch(darkThemeProvider),
             themeMode: ref.watch(themeModeProvider),

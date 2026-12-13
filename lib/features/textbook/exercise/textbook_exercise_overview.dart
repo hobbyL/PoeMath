@@ -491,8 +491,11 @@ class _TextbookExerciseOverviewState
       ref.invalidate(textbookExerciseProgressProvider(bookId));
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('保存习题记录失败：$error')));
+        AppFeedback.show(
+          context,
+          '保存习题记录失败：$error',
+          kind: AppFeedbackKind.error,
+        );
       }
     } finally {
       if (mounted) setState(() => _busyExerciseId = null);

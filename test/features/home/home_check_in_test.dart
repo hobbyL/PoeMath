@@ -21,6 +21,7 @@ import 'package:poemath/features/home/home_check_in_header.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/home/providers/today_plan_providers.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/day_key_override.dart';
 import '../../helpers/hive_test_helper.dart';
 
@@ -125,7 +126,10 @@ Future<ProviderContainer> _mount(
           ),
         ),
       ],
-      child: MaterialApp.router(routerConfig: router),
+      child: MaterialApp.router(
+        builder: appFeedbackTestBuilder,
+        routerConfig: router,
+      ),
     ),
   );
   await tester.pump(const Duration(seconds: 1));

@@ -96,8 +96,11 @@ class _PictureStoryRecordDetailPageState
     } on Object {
       if (!mounted || request != _playRequest) return;
       setState(() => _playing = null);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('这段录音暂时无法播放，表达文字仍保留。')));
+      AppFeedback.show(
+        context,
+        '这段录音暂时无法播放，表达文字仍保留。',
+        kind: AppFeedbackKind.error,
+      );
     }
   }
 

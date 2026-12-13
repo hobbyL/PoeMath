@@ -153,8 +153,7 @@ class MathTabPage extends ConsumerWidget {
       final reason = atOtherDifficulty
           ? '当前「${difficulty.label}」难度不包含竖式，可在设置中调高难度后重试。'
           : '${GradePresets.get(grade, semester).label}暂未开放竖式练习。';
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(reason)));
+      AppFeedback.show(context, reason, kind: AppFeedbackKind.warning);
       return;
     }
     ref

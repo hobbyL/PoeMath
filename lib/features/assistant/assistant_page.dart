@@ -180,10 +180,10 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                 ? () {
                     final cleared = _session.clearContext();
                     if (cleared) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('已清除上下文，后续对话不再带入之前的记录（记录保留）'),
-                        ),
+                      AppFeedback.show(
+                        context,
+                        '已清除上下文，后续对话不再带入之前的记录（记录保留）',
+                        kind: AppFeedbackKind.success,
                       );
                     }
                   }
@@ -408,10 +408,9 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     await _startSpeaking(message);
   }
 
-  /// 停止当前朗读并清理播放态。返回 stop 是否成功；失败时已弹 SnackBar。
+  /// 停止当前朗读并清理播放态。返回 stop 是否成功；失败时已显示错误反馈。
   /// 失败保留 `_isSpeaking`（音频可能仍在播），让后续点击继续走停止路由。
   Future<bool> _stopSpeaking() async {
-    final scaffold = ScaffoldMessenger.of(context);
     try {
       await _tts.stop();
     } on Exception catch (error, stackTrace) {
@@ -422,8 +421,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
         stackTrace: stackTrace,
       );
       if (mounted) {
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(const SnackBar(content: Text('停止朗读失败，请稍后重试')));
+        AppFeedback.show(context, '停止朗读失败，请稍后重试', kind: AppFeedbackKind.error);
       }
       return false;
     }
@@ -439,11 +437,9 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
   Future<void> _startSpeaking(ChatMessage message) async {
     final speakable = markdownToSpeechText(message.content).trim();
     if (speakable.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('这条回答没有可朗读的文本内容')));
+      AppFeedback.show(context, '这条回答没有可朗读的文本内容', kind: AppFeedbackKind.info);
       return;
     }
-    final scaffold = ScaffoldMessenger.of(context);
     setState(() {
       _isPreparing = true;
       _isSpeaking = true;
@@ -472,15 +468,10 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
         stackTrace: stackTrace,
       );
       if (mounted && _isCurrentSession(sessionId)) {
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(
-          SnackBar(
-            content: Text(
-              error is TtsException
-                  ? '朗读失败：${error.message}'
-                  : '朗读失败，请检查系统语音服务后重试',
-            ),
-          ),
+        AppFeedback.show(
+          context,
+          error is TtsException ? '朗读失败：${error.message}' : '朗读失败，请检查系统语音服务后重试',
+          kind: AppFeedbackKind.error,
         );
       }
     } finally {

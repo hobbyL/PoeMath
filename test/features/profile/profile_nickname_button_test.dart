@@ -10,6 +10,7 @@ import 'package:poemath/data/repositories/profile_nickname_repository.dart';
 import 'package:poemath/features/profile/providers/profile_nickname_providers.dart';
 import 'package:poemath/features/profile/widgets/profile_nickname_button.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/hive_test_helper.dart';
 
 class _ControlledRepository extends ProfileNicknameRepository {
@@ -57,10 +58,12 @@ void main() {
         container: container,
         child: MaterialApp(
           theme: theme,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(scale)),
-            child: child!,
+          builder: (context, child) => appFeedbackTestHost(
+            MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
           ),
           home: Scaffold(
             body: Center(

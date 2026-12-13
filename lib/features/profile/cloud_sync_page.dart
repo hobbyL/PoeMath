@@ -109,9 +109,8 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
     final config = _getSelectedConfig();
     if (config == null) return;
 
+    final feedback = AppFeedback.targetOf(context);
     setState(() => _uploading = true);
-    final scaffold = ScaffoldMessenger.of(context);
-
     final settingsRepo = ref.read(settingsRepositoryProvider);
     final backup = ref.read(backupServiceProvider);
     final webdav = ref.read(webDavServiceProvider);
@@ -135,9 +134,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
         if (!mounted) return;
         final proceed = await showCredentialExportFailedDialog(context);
         if (proceed != true) {
-          scaffold.showSnackBar(
-            const SnackBar(content: Text('已取消上传（未修改云端备份）')),
-          );
+          feedback.show('已取消上传（未修改云端备份）', kind: AppFeedbackKind.info);
           return;
         }
         json = await backup.exportToJson(
@@ -155,8 +152,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
       final conflict = await _detectUploadConflict(webdav, fullConfig);
       if (conflict == SyncConflictDecision.cancelled) {
         if (!mounted) return;
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(const SnackBar(content: Text('已取消上传（云端备份未变更）')));
+        feedback.show('已取消上传（云端备份未变更）', kind: AppFeedbackKind.info);
         return;
       }
 
@@ -170,30 +166,26 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
         AppLogger.e('云端备份成功，提醒日期保存失败', tag: 'Backup', error: error);
       }
       if (!mounted) return;
-      scaffold.clearSnackBars();
-      scaffold.showSnackBar(
-        SnackBar(
-          content: Text(
-            degraded
-                ? '上传成功 ✓（不含密钥）'
-                : passphrase == null
-                ? '上传成功 ✓（未设置备份加密口令，本次备份不含凭据）'
-                : '上传成功 ✓',
-          ),
-        ),
+      feedback.show(
+        degraded
+            ? '上传成功 ✓（不含密钥）'
+            : passphrase == null
+            ? '上传成功 ✓（未设置备份加密口令，本次备份不含凭据）'
+            : '上传成功 ✓',
+        kind: degraded || passphrase == null
+            ? AppFeedbackKind.warning
+            : AppFeedbackKind.success,
       );
     } on WebDavException catch (e) {
       if (!mounted) return;
-      scaffold.clearSnackBars();
-      scaffold.showSnackBar(SnackBar(content: Text('上传失败: ${e.message}')));
+      feedback.show('上传失败: ${e.message}', kind: AppFeedbackKind.error);
     } on Object catch (e) {
       if (!mounted) return;
       // `on Object` 兜在具体类型之后：`settingsRepo.setLastSyncedAt` 写
       // `HiveBoxes`，失败抛 `HiveError extends Error`，`on Exception` 接不住。
       // 有 `finally` 复位 `_uploading` 不会卡死，但漏捕会让上传按钮点了
       // 既无成功也无失败反馈（异常直抛框架）。
-      scaffold.clearSnackBars();
-      scaffold.showSnackBar(SnackBar(content: Text('上传失败: $e')));
+      feedback.show('上传失败: $e', kind: AppFeedbackKind.error);
     } finally {
       if (mounted) setState(() => _uploading = false);
     }
@@ -203,6 +195,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
     if (_uploading || _downloading) return;
     final config = _getSelectedConfig();
     if (config == null) return;
+    final feedback = AppFeedback.targetOf(context);
     setState(() => _downloading = true);
     final settings = ref.read(settingsRepositoryProvider);
     final webdav = ref.read(webDavServiceProvider);
@@ -243,18 +236,16 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
         AppLogger.e('恢复成功，提醒日期保存失败', tag: 'Backup', error: error);
       }
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '恢复成功，共 ${result.count} 条记录${result.notificationsApplied ? '' : '，通知设置未完全应用'}',
-            ),
-          ),
+        feedback.show(
+          '恢复成功，共 ${result.count} 条记录${result.notificationsApplied ? '' : '，通知设置未完全应用'}',
+          kind: result.notificationsApplied
+              ? AppFeedbackKind.success
+              : AppFeedbackKind.warning,
         );
       }
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('下载或恢复失败：$error')));
+        feedback.show('下载或恢复失败：$error', kind: AppFeedbackKind.error);
       }
     } finally {
       if (mounted) setState(() => _downloading = false);
@@ -315,8 +306,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
       );
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('读取历史失败：$error')));
+        AppFeedback.show(context, '读取历史失败：$error', kind: AppFeedbackKind.error);
       }
     } finally {
       if (mounted) setState(() => _downloading = false);

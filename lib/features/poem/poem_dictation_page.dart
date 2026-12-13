@@ -461,7 +461,6 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
   // ─────────────────────────────────────────────────────────────
 
   Future<void> _speakLine(int index) async {
-    final scaffold = ScaffoldMessenger.of(context);
     _update(() {
       _isPreparing = true;
       _isSpeaking = true;
@@ -490,15 +489,10 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
         stackTrace: stackTrace,
       );
       if (mounted && _isCurrentSession(sessionId)) {
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(
-          SnackBar(
-            content: Text(
-              error is TtsException
-                  ? '朗读失败：${error.message}'
-                  : '朗读失败，请检查系统语音服务后重试',
-            ),
-          ),
+        AppFeedback.show(
+          context,
+          error is TtsException ? '朗读失败：${error.message}' : '朗读失败，请检查系统语音服务后重试',
+          kind: AppFeedbackKind.error,
         );
       }
     } finally {

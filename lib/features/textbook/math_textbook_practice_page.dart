@@ -779,8 +779,11 @@ class _MathTextbookPracticePageState
               ClipboardData(text: jsonEncode(draft.answers)),
             );
             if (mounted) {
-              ScaffoldMessenger.of(context)
-                  .showSnackBar(const SnackBar(content: Text('当前作答已复制')));
+              AppFeedback.show(
+                context,
+                '当前作答已复制',
+                kind: AppFeedbackKind.success,
+              );
             }
           },
           icon: const Icon(Icons.copy),

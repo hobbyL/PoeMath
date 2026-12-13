@@ -4,6 +4,8 @@ import 'package:mocktail/mocktail.dart';
 import 'package:poemath/core/services/notification_service.dart';
 import 'package:poemath/features/profile/notification_settings_page.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
+
 class _MockNotificationService extends Mock implements NotificationService {
   _MockNotificationService() {
     when(() => getDeliveryStatus()).thenAnswer(
@@ -26,7 +28,10 @@ void main() {
         .thenAnswer((_) async => false);
 
     await tester.pumpWidget(
-      MaterialApp(home: NotificationSettingsPage(notificationService: service)),
+      MaterialApp(
+        builder: appFeedbackTestBuilder,
+        home: NotificationSettingsPage(notificationService: service),
+      ),
     );
     await tester.pump(const Duration(seconds: 2));
 
@@ -58,7 +63,10 @@ void main() {
     when(() => service.isWeeklyReportDegraded).thenReturn(false);
 
     await tester.pumpWidget(
-      MaterialApp(home: NotificationSettingsPage(notificationService: service)),
+      MaterialApp(
+        builder: appFeedbackTestBuilder,
+        home: NotificationSettingsPage(notificationService: service),
+      ),
     );
     await tester.pump(const Duration(seconds: 2));
 
@@ -78,7 +86,10 @@ void main() {
     when(() => service.isWeeklyReportDegraded).thenReturn(false);
 
     await tester.pumpWidget(
-      MaterialApp(home: NotificationSettingsPage(notificationService: service)),
+      MaterialApp(
+        builder: appFeedbackTestBuilder,
+        home: NotificationSettingsPage(notificationService: service),
+      ),
     );
     await tester.pump(const Duration(seconds: 2));
 

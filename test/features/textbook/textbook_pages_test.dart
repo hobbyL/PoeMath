@@ -56,6 +56,7 @@ import '../../helpers/english_fixture.dart';
 import '../../helpers/narration_fakes.dart';
 import '../../helpers/textbook_page_number_fixture.dart';
 import '../../helpers/hive_test_helper.dart';
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/parent_access_test_helper.dart';
 
 class _DownloadIntents extends TextbookDownloadRepository {
@@ -327,13 +328,15 @@ void main() {
         ],
         child: MaterialApp(
           theme: theme,
-          builder: large
-              ? (context, child) => MediaQuery(
-                  data: MediaQuery.of(context)
-                      .copyWith(textScaler: const TextScaler.linear(2)),
-                  child: child!,
-                )
-              : null,
+          builder: (context, child) => appFeedbackTestHost(
+            large
+                ? MediaQuery(
+                    data: MediaQuery.of(context)
+                        .copyWith(textScaler: const TextScaler.linear(2)),
+                    child: child!,
+                  )
+                : child!,
+          ),
           home: page,
         ),
       ),
@@ -485,6 +488,7 @@ void main() {
         ],
         child: MaterialApp.router(
           routerConfig: router,
+          builder: appFeedbackTestBuilder,
           theme: AppTheme.resolve(
             subject: AppSubject.poem,
             brightness: Brightness.light,
@@ -749,7 +753,7 @@ void main() {
     );
     expect(feedbackBounds.center.dx, closeTo(195, 1));
     expect(feedbackBounds.top, lessThan(controlsBounds.top));
-    expect(find.byType(SnackBar), findsNothing);
+    expect(find.byKey(const ValueKey('app-feedback-toast')), findsNothing);
     generatedAudio.complete(Uint8List(16));
     await tester.pumpAndSettle();
     expect(find.text('正在准备朗读…'), findsNothing);
@@ -899,10 +903,12 @@ void main() {
           builder: (context, theme, _) => MaterialApp.router(
             routerConfig: router,
             theme: theme,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: const TextScaler.linear(2)),
-              child: child!,
+            builder: (context, child) => appFeedbackTestHost(
+              MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2)),
+                child: child!,
+              ),
             ),
           ),
         ),
@@ -1025,10 +1031,12 @@ void main() {
         ],
         child: MaterialApp.router(
           routerConfig: router,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(large ? 2 : 1)),
-            child: child!,
+          builder: (context, child) => appFeedbackTestHost(
+            MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(large ? 2 : 1)),
+              child: child!,
+            ),
           ),
         ),
       ),
@@ -1657,7 +1665,10 @@ void main() {
             (path, _) async => covers[path],
           ),
         ],
-        child: MaterialApp.router(routerConfig: router),
+        child: MaterialApp.router(
+          routerConfig: router,
+          builder: appFeedbackTestBuilder,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -2293,7 +2304,10 @@ void main() {
           textbookFileServiceProvider.overrideWithValue(files),
           textbookCatalogProvider.overrideWith((ref) async => const []),
         ],
-        child: MaterialApp.router(routerConfig: router),
+        child: MaterialApp.router(
+          routerConfig: router,
+          builder: appFeedbackTestBuilder,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -3106,7 +3120,10 @@ void main() {
           textbookRepositoryProvider.overrideWithValue(repo),
           textbookCatalogProvider.overrideWith((ref) async => []),
         ],
-        child: MaterialApp.router(routerConfig: router),
+        child: MaterialApp.router(
+          routerConfig: router,
+          builder: appFeedbackTestBuilder,
+        ),
       ),
     );
     await tester.pumpAndSettle();

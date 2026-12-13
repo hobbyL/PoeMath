@@ -45,8 +45,7 @@ class _PictureStoryManagementPageState
         final message = error is ParentAccessDenied
             ? error.toString()
             : '启用设置没有保存，请重试';
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(message)));
+        AppFeedback.show(context, message, kind: AppFeedbackKind.error);
       }
     } finally {
       if (mounted) setState(() => _savingIds.remove(id));

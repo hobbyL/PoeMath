@@ -260,8 +260,7 @@ class _PoemQuizPageState extends ConsumerState<PoemQuizPage> {
 
     if (questions.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('该诗词无法生成测试题目')));
+        AppFeedback.show(context, '该诗词无法生成测试题目', kind: AppFeedbackKind.warning);
         Navigator.pop(context);
       }
       return;

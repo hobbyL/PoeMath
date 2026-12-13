@@ -104,9 +104,8 @@ class _TextbookCourseNodePageState
             children: [
               Text(
                 '选择要$action的${_isParagraphGroup ? '段落' : '字词'}',
-                style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                style: Theme.of(sheetContext).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: SpacingTokens.sm),
               for (final (index, node) in nodes.indexed)
@@ -179,7 +178,9 @@ class _TextbookCourseNodePageState
         );
       }
       final reviewed = TextbookCoursePack.fromJson(reviewedJson);
-      await ref.read(textbookCourseRepositoryProvider).save(
+      await ref
+          .read(textbookCourseRepositoryProvider)
+          .save(
             widget.book,
             reviewed,
             previous: _pack,
@@ -194,12 +195,10 @@ class _TextbookCourseNodePageState
         stackTrace: stackTrace,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              error is FormatException ? error.message : '审核保存失败，请重试；填写内容已保留',
-            ),
-          ),
+        AppFeedback.show(
+          context,
+          error is FormatException ? error.message : '审核保存失败，请重试；填写内容已保留',
+          kind: AppFeedbackKind.error,
         );
       }
     } finally {
@@ -241,10 +240,15 @@ class _TextbookCourseNodePageState
         ),
       );
       if (yes != true || !mounted) return;
-      final updated =
-          removeTextbookCourseTarget(_pack, node.id, removeReferences: true);
+      final updated = removeTextbookCourseTarget(
+        _pack,
+        node.id,
+        removeReferences: true,
+      );
       setState(() => _saving = true);
-      await ref.read(textbookCourseRepositoryProvider).save(
+      await ref
+          .read(textbookCourseRepositoryProvider)
+          .save(
             widget.book,
             updated,
             previous: _pack,
@@ -253,14 +257,12 @@ class _TextbookCourseNodePageState
       if (mounted) Navigator.pop(context, updated);
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              error is FormatException
-                  ? error.message.toString()
-                  : '保存失败，内容已保留，请重试',
-            ),
-          ),
+        AppFeedback.show(
+          context,
+          error is FormatException
+              ? error.message.toString()
+              : '保存失败，内容已保留，请重试',
+          kind: AppFeedbackKind.error,
         );
       }
     } finally {
@@ -269,32 +271,30 @@ class _TextbookCourseNodePageState
   }
 
   Widget _heading(BuildContext context, String title) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: SpacingTokens.md),
-        child: Text(title, style: Theme.of(context).textTheme.titleMedium),
-      );
+    padding: const EdgeInsets.symmetric(vertical: SpacingTokens.md),
+    child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+  );
 
   Widget _sourceButton(List<TextbookSourcePage> sources) => TextButton.icon(
-        key: const ValueKey('course-source-button'),
-        style: TextButton.styleFrom(
-          minimumSize: const Size(0, SpacingTokens.minTapTarget),
-          padding: const EdgeInsetsDirectional.only(start: SpacingTokens.sm),
-          iconSize: SpacingTokens.lg,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        ),
-        onPressed: _saving || sources.isEmpty
-            ? null
-            : () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(
-                    builder: (_) => TextbookCourseSourcePage(
-                      book: widget.book,
-                      sources: sources,
-                    ),
-                  ),
-                ),
-        iconAlignment: IconAlignment.end,
-        icon: const Icon(Icons.chevron_right),
-        label: const Text('原书'),
-      );
+    key: const ValueKey('course-source-button'),
+    style: TextButton.styleFrom(
+      minimumSize: const Size(0, SpacingTokens.minTapTarget),
+      padding: const EdgeInsetsDirectional.only(start: SpacingTokens.sm),
+      iconSize: SpacingTokens.lg,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
+    onPressed: _saving || sources.isEmpty
+        ? null
+        : () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) =>
+                  TextbookCourseSourcePage(book: widget.book, sources: sources),
+            ),
+          ),
+    iconAlignment: IconAlignment.end,
+    icon: const Icon(Icons.chevron_right),
+    label: const Text('原书'),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -303,11 +303,11 @@ class _TextbookCourseNodePageState
     final reviewNodes = _reviewNodes;
     final required = reviewNodes.isEmpty
         ? const ['coverage', 'content']
-        : {
-            for (final current in reviewNodes) ...current.requiredChecks,
-          }.toList(growable: false);
+        : {for (final current in reviewNodes) ...current.requiredChecks}
+              .toList(growable: false);
     final allChecked = required.isNotEmpty && required.every(_checks.contains);
-    final review = reviewNodes
+    final review =
+        reviewNodes
             .map((current) => current.review)
             .where((current) => current.reviewer != null)
             .firstOrNull ??
@@ -327,30 +327,27 @@ class _TextbookCourseNodePageState
     }
     final approved = reviewNodes.isNotEmpty
         ? reviewNodes.every((current) => current.isApproved)
-        : _pack.review.approves(
-            _pack.toJson(),
-            const ['coverage', 'content'],
-          );
+        : _pack.review.approves(_pack.toJson(), const ['coverage', 'content']);
     final title = _isParagraphGroup
         ? '课文与注音'
         : _isVocabularyGroup
-            ? textbookCourseCategoryLabels[widget.vocabularyCategory]!
-            : node == null
-                ? '整包核对'
-                : textbookCourseNodeTitle(node);
+        ? textbookCourseCategoryLabels[widget.vocabularyCategory]!
+        : node == null
+        ? '整包核对'
+        : textbookCourseNodeTitle(node);
     final status = approved
         ? '已通过'
         : _isGroup
-            ? textbookCourseReviewLabelFor(reviewNodes)
-            : node == null
-                ? '待整包核对'
-                : textbookCourseReviewLabel(node);
+        ? textbookCourseReviewLabelFor(reviewNodes)
+        : node == null
+        ? '待整包核对'
+        : textbookCourseReviewLabel(node);
     final paragraphLesson = _paragraphLesson;
     final contentHeading = _isParagraphGroup
         ? paragraphLesson?.title
         : node is TextbookCourseExercise
-            ? node.promptHeading?.replaceFirst(RegExp(r'。\s*$'), '')
-            : null;
+        ? node.promptHeading?.replaceFirst(RegExp(r'。\s*$'), '')
+        : null;
     return PopScope(
       canPop: !_saving,
       child: AppScaffold(
@@ -404,7 +401,8 @@ class _TextbookCourseNodePageState
                               children: [
                                 Padding(
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: SpacingTokens.minTapTarget +
+                                    horizontal:
+                                        SpacingTokens.minTapTarget +
                                         SpacingTokens.lg,
                                   ),
                                   child: Text(
@@ -502,8 +500,8 @@ class _TextbookCourseNodePageState
                   value: allChecked
                       ? true
                       : required.any(_checks.contains)
-                          ? null
-                          : false,
+                      ? null
+                      : false,
                   enabled: !_saving && required.isNotEmpty,
                   onChanged: (selected) => setState(() {
                     if (selected) {
@@ -584,7 +582,8 @@ class _TextbookCourseNodePageState
                   child: const Text('退回修改'),
                 ),
                 FilledButton.icon(
-                  onPressed: _saving ||
+                  onPressed:
+                      _saving ||
                           !required.every(_checks.contains) ||
                           _reviewer.text.trim().isEmpty
                       ? null
@@ -640,9 +639,7 @@ class _ReviewCheckOption extends StatelessWidget {
               minHeight: SpacingTokens.minTapTarget,
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: SpacingTokens.xs,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: SpacingTokens.xs),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

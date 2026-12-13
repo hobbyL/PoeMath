@@ -151,8 +151,7 @@ class _TextbookReaderPageState extends ConsumerState<TextbookReaderPage>
     } on Object catch (error) {
       AppLogger.e('PDF 跳页失败', tag: 'Textbook', error: error);
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('跳页失败，请重试')));
+        AppFeedback.show(context, '跳页失败，请重试', kind: AppFeedbackKind.error);
       }
     }
   }

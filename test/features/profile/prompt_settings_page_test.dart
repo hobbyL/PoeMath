@@ -10,6 +10,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
+
 import 'package:poemath/core/prompts/assistant_prompt_defaults.dart';
 import 'package:poemath/core/prompts/explain_prompt_defaults.dart';
 import 'package:poemath/core/prompts/generation_prompt_defaults.dart';
@@ -67,10 +69,12 @@ Future<void> _pumpPage(
       child: MaterialApp(
         theme: theme,
         home: const PromptSettingsPage(),
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(scale)),
-          child: child!,
+        builder: (context, child) => appFeedbackTestHost(
+          MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
         ),
       ),
     ),
@@ -183,7 +187,7 @@ void main() {
     // 口算侧不受影响。
     expect(HiveBoxes.settings.get('llm_math_explain_prompt'), isNull);
 
-    // SnackBar 消退后排空异步链。
+    // 让提示定时器和异步保存链完成。
     await tester.pump(const Duration(seconds: 5));
   });
 
@@ -205,7 +209,7 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('超过 2000 字拒绝保存：不落盘且 SnackBar 提示', (tester) async {
+  testWidgets('超过 2000 字拒绝保存：不落盘且显示提示', (tester) async {
     await _pumpPage(tester);
 
     final tooLong = '超' * (_maxLength + 1);
@@ -472,7 +476,10 @@ void main() {
           await tester.pumpAndSettle();
           expect(_sectionButton('英语短语', '恢复默认').hitTestable(), findsOneWidget);
           await _tapReal(tester, _sectionButton('英语短语', '恢复默认'));
-          expect(find.text(kEnglishPhraseGenerationSystemPrompt), findsOneWidget);
+          expect(
+            find.text(kEnglishPhraseGenerationSystemPrompt),
+            findsOneWidget,
+          );
           await _tapReal(tester, find.widgetWithText(TextButton, '取消'));
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox.shrink());

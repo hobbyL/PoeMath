@@ -91,13 +91,15 @@ class _LlmProviderSettingsPageState
     } on ArgumentError catch (e) {
       // 竞态：列表在读取后被外部改写。刷新列表即可。
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('配置不存在：${e.message ?? e}')));
+        AppFeedback.show(
+          context,
+          '配置不存在：${e.message ?? e}',
+          kind: AppFeedbackKind.info,
+        );
       }
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('配置切换失败，请重试')));
+        AppFeedback.show(context, '配置切换失败，请重试', kind: AppFeedbackKind.error);
       }
     }
     if (mounted) setState(() {});
@@ -119,18 +121,16 @@ class _LlmProviderSettingsPageState
     } else {
       ref.invalidate(settingsRepositoryProvider);
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          widget.imageGeneration
-              ? result == LlmProviderEditResult.saved
-                    ? '生图服务配置已保存'
-                    : '生图服务配置已删除'
-              : result == LlmProviderEditResult.saved
-              ? 'LLM 服务配置已保存'
-              : 'LLM 服务配置已删除',
-        ),
-      ),
+    AppFeedback.show(
+      context,
+      widget.imageGeneration
+          ? result == LlmProviderEditResult.saved
+                ? '生图服务配置已保存'
+                : '生图服务配置已删除'
+          : result == LlmProviderEditResult.saved
+          ? 'LLM 服务配置已保存'
+          : 'LLM 服务配置已删除',
+      kind: AppFeedbackKind.success,
     );
   }
 

@@ -13,6 +13,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/app_feedback_test_host.dart';
+
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -105,7 +108,10 @@ Future<void> _pumpPage(
         secureCredentialStoreProvider.overrideWithValue(store),
         llmSettingsHttpClientProvider.overrideWithValue(client),
       ],
-      child: const MaterialApp(home: LlmProviderSettingsPage()),
+      child: const MaterialApp(
+        builder: appFeedbackTestBuilder,
+        home: LlmProviderSettingsPage(),
+      ),
     ),
   );
   // unawaited bootstrap（迁移场景含 Hive 写链）需要真实事件循环时间。
@@ -175,8 +181,7 @@ void main() {
     expect(repo2.llmActiveProviderId, p2);
   });
 
-  testWidgets(
-      '新增配置：点「新增配置」打开全屏弹窗；保存后列表出现该配置（空名兜底'
+  testWidgets('新增配置：点「新增配置」打开全屏弹窗；保存后列表出现该配置（空名兜底'
       '「配置 1」）并自动生效；Key 入安全存储、Hive 不含 Key 明文', (tester) async {
     final store = _MemoryCredentialStore();
     await _pumpPage(tester, credentialStore: store);
@@ -220,65 +225,56 @@ void main() {
     expect(find.text('LLM 服务配置已保存'), findsOneWidget);
   });
 
-  testWidgets(
-    '编辑已有配置：载入字段并回显 Key（默认密文，眼睛切明文）；'
-    '保存更新；Key 原样保留',
-    (tester) async {
-      final store = _MemoryCredentialStore();
-      await _seedTwo(tester, store);
-      await _pumpPage(tester, credentialStore: store);
+  testWidgets('编辑已有配置：载入字段并回显 Key（默认密文，眼睛切明文）；'
+      '保存更新；Key 原样保留', (tester) async {
+    final store = _MemoryCredentialStore();
+    await _seedTwo(tester, store);
+    await _pumpPage(tester, credentialStore: store);
 
-      // 点 p1 行编辑按钮打开全屏弹窗。
-      final editBtn = find.byTooltip('编辑此配置').first;
-      await tester.tap(editBtn);
-      await tester.pumpAndSettle();
+    // 点 p1 行编辑按钮打开全屏弹窗。
+    final editBtn = find.byTooltip('编辑此配置').first;
+    await tester.tap(editBtn);
+    await tester.pumpAndSettle();
 
-      expect(find.text('编辑：DeepSeek'), findsOneWidget);
-      expect(
-        (tester
-                .widget<TextFormField>(
-                  find.widgetWithText(TextFormField, '服务地址（Base URL）'),
-                )
-                .controller)
-            ?.text,
-        'https://api.deepseek.com/v1',
-      );
-      // Key 回显为已存值；默认密文，点眼睛切明文、再点回密文。
-      final keyField = find.widgetWithText(TextFormField, 'API Key（可选）');
-      expect(
-        (tester.widget<TextFormField>(keyField).controller)?.text,
-        'key-p1',
-      );
-      EditableText keyEditable() => tester.widget<EditableText>(
-            find.descendant(
-              of: keyField,
-              matching: find.byType(EditableText),
-            ),
-          );
-      expect(keyEditable().obscureText, isTrue);
-      await tester.tap(find.byTooltip('显示 API Key'));
-      await tester.pump();
-      expect(keyEditable().obscureText, isFalse);
-      await tester.tap(find.byTooltip('隐藏 API Key'));
-      await tester.pump();
-      expect(keyEditable().obscureText, isTrue);
+    expect(find.text('编辑：DeepSeek'), findsOneWidget);
+    expect(
+      (tester
+              .widget<TextFormField>(
+                find.widgetWithText(TextFormField, '服务地址（Base URL）'),
+              )
+              .controller)
+          ?.text,
+      'https://api.deepseek.com/v1',
+    );
+    // Key 回显为已存值；默认密文，点眼睛切明文、再点回密文。
+    final keyField = find.widgetWithText(TextFormField, 'API Key（可选）');
+    expect((tester.widget<TextFormField>(keyField).controller)?.text, 'key-p1');
+    EditableText keyEditable() => tester.widget<EditableText>(
+      find.descendant(of: keyField, matching: find.byType(EditableText)),
+    );
+    expect(keyEditable().obscureText, isTrue);
+    await tester.tap(find.byTooltip('显示 API Key'));
+    await tester.pump();
+    expect(keyEditable().obscureText, isFalse);
+    await tester.tap(find.byTooltip('隐藏 API Key'));
+    await tester.pump();
+    expect(keyEditable().obscureText, isTrue);
 
-      // 修改模型名，Key 原样（回显值）保存。
-      await tester.enterText(
-        find.widgetWithText(TextFormField, '默认模型'),
-        'deepseek-reasoner',
-      );
-      await tester.pump();
-      await _tapReal(tester, find.text('保存配置'));
+    // 修改模型名，Key 原样（回显值）保存。
+    await tester.enterText(
+      find.widgetWithText(TextFormField, '默认模型'),
+      'deepseek-reasoner',
+    );
+    await tester.pump();
+    await _tapReal(tester, find.text('保存配置'));
 
-      final repo = _repoOf(tester);
-      expect(repo.llmProviders.length, 2); // 更新不追加。
-      expect(repo.llmProviders[0].model, 'deepseek-reasoner');
-      // Key 原样回显并保存，仍为旧值。
-      expect(store.llmApiKeysByConfigId['p1'], 'key-p1');
-      expect(find.text('LLM 服务配置已保存'), findsOneWidget);
-    },
-  );
+    final repo = _repoOf(tester);
+    expect(repo.llmProviders.length, 2); // 更新不追加。
+    expect(repo.llmProviders[0].model, 'deepseek-reasoner');
+    // Key 原样回显并保存，仍为旧值。
+    expect(store.llmApiKeysByConfigId['p1'], 'key-p1');
+    expect(find.text('LLM 服务配置已保存'), findsOneWidget);
+  });
 
   testWidgets('编辑配置：点击候选模型切换默认，保存后保留候选和 Key，重开保持选中', (tester) async {
     final store = _MemoryCredentialStore();
@@ -380,7 +376,8 @@ void main() {
     while (find.text('连接成功，模型可用').evaluate().isEmpty &&
         DateTime.now().isBefore(deadline)) {
       await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),);
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
       await tester.pump();
     }
 
@@ -464,7 +461,7 @@ void main() {
     expect(saved.models, ['gpt-4o-mini', 'qwen2.5:7b']);
   });
 
-  testWidgets('未填服务地址点拉取：SnackBar 提示、不发网络请求', (tester) async {
+  testWidgets('未填服务地址点拉取：显示提示、不发网络请求', (tester) async {
     var requested = false;
     final client = MockClient((_) async {
       requested = true;
@@ -482,7 +479,7 @@ void main() {
     expect(requested, isFalse);
   });
 
-  testWidgets('拉取失败 SnackBar 提示，手填值不破坏', (tester) async {
+  testWidgets('拉取失败显示提示，手填值不破坏', (tester) async {
     final client = MockClient((_) async => http.Response('nope', 500));
     await _pumpPage(tester, httpClient: client);
 
@@ -533,8 +530,9 @@ void main() {
     // 加载态：IconButton 消失，出现 CircularProgressIndicator。
     expect(find.byTooltip('从服务拉取模型列表（可多选）'), findsNothing);
     // 重复点击无效果（按钮已不在树上）。
-    await tester
-        .tapAt(tester.getCenter(find.byType(CircularProgressIndicator)));
+    await tester.tapAt(
+      tester.getCenter(find.byType(CircularProgressIndicator)),
+    );
     await tester.pump();
     expect(requests, 1);
 
@@ -594,9 +592,7 @@ void main() {
 
     // 页面 bootstrap 的迁移本身是 Hive 写链，在 FakeAsync 区发起会永久
     // 挂起（本仓既有结论），因此首帧装载放进 runAsync 真实异步区完成。
-    final client = MockClient(
-      (_) async => http.Response('{}', 200),
-    );
+    final client = MockClient((_) async => http.Response('{}', 200));
     await tester.runAsync(() async {
       await tester.pumpWidget(
         ProviderScope(
@@ -604,7 +600,10 @@ void main() {
             secureCredentialStoreProvider.overrideWithValue(store),
             llmSettingsHttpClientProvider.overrideWithValue(client),
           ],
-          child: const MaterialApp(home: LlmProviderSettingsPage()),
+          child: const MaterialApp(
+            builder: appFeedbackTestBuilder,
+            home: LlmProviderSettingsPage(),
+          ),
         ),
       );
       await Future<void>.delayed(const Duration(milliseconds: 500));
@@ -625,66 +624,63 @@ void main() {
     expect(store.llmApiKey, isNull);
   });
 
-  testWidgets(
-    'R7 清除 Key：编辑有存 Key 配置显示清除入口；确认后删除 Key、'
-    '占位提示回退、配置本身保留',
-    (tester) async {
-      final store = _MemoryCredentialStore();
-      await _seedTwo(tester, store);
-      await _pumpPage(tester, credentialStore: store);
+  testWidgets('R7 清除 Key：编辑有存 Key 配置显示清除入口；确认后删除 Key、'
+      '占位提示回退、配置本身保留', (tester) async {
+    final store = _MemoryCredentialStore();
+    await _seedTwo(tester, store);
+    await _pumpPage(tester, credentialStore: store);
 
-      // 打开 p1 编辑弹窗（已存 key-p1）→ 清除入口出现、Key 回显。
-      await tester.tap(find.byTooltip('编辑此配置').first);
-      await tester.pumpAndSettle();
-      expect(find.text('编辑：DeepSeek'), findsOneWidget);
-      final clearBtn = find.widgetWithText(TextButton, '清除已保存的 Key');
-      expect(clearBtn, findsOneWidget);
-      expect(
-        (tester
-                .widget<TextFormField>(
-                  find.widgetWithText(TextFormField, 'API Key（可选）'),
-                )
-                .controller)
-            ?.text,
-        'key-p1',
-      );
+    // 打开 p1 编辑弹窗（已存 key-p1）→ 清除入口出现、Key 回显。
+    await tester.tap(find.byTooltip('编辑此配置').first);
+    await tester.pumpAndSettle();
+    expect(find.text('编辑：DeepSeek'), findsOneWidget);
+    final clearBtn = find.widgetWithText(TextButton, '清除已保存的 Key');
+    expect(clearBtn, findsOneWidget);
+    expect(
+      (tester
+              .widget<TextFormField>(
+                find.widgetWithText(TextFormField, 'API Key（可选）'),
+              )
+              .controller)
+          ?.text,
+      'key-p1',
+    );
 
-      // 打开确认弹层（弹层打开 tap 入 runAsync 真实区——对齐删除确认范式）。
-      await tester.runAsync(() async {
-        await tester.tap(clearBtn.hitTestable());
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-      });
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
-      expect(find.textContaining('不带 Key 请求'), findsOneWidget);
+    // 打开确认弹层（弹层打开 tap 入 runAsync 真实区——对齐删除确认范式）。
+    await tester.runAsync(() async {
+      await tester.tap(clearBtn.hitTestable());
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.textContaining('不带 Key 请求'), findsOneWidget);
 
-      // 确认清除（确认 tap 入 runAsync 真实区）。
-      await tester.runAsync(() async {
-        await tester.tap(find.widgetWithText(FilledButton, '清除'));
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-      });
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
+    // 确认清除（确认 tap 入 runAsync 真实区）。
+    await tester.runAsync(() async {
+      await tester.tap(find.widgetWithText(FilledButton, '清除'));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
 
-      // Key 删除、输入框回显清空、占位回退、入口消失；配置与 active 保留。
-      expect(store.llmApiKeysByConfigId['p1'], isNull);
-      expect(
-        (tester
-                .widget<TextFormField>(
-                  find.widgetWithText(TextFormField, 'API Key（可选）'),
-                )
-                .controller)
-            ?.text,
-        '',
-      );
-      expect(find.text('无鉴权服务可留空'), findsOneWidget);
-      expect(find.widgetWithText(TextButton, '清除已保存的 Key'), findsNothing);
-      final repo = _repoOf(tester);
-      expect(repo.llmProviders.length, 2);
-      expect(repo.llmActiveProviderId, 'p1');
-      expect(find.text('已清除保存的 API Key'), findsOneWidget);
-    },
-  );
+    // Key 删除、输入框回显清空、占位回退、入口消失；配置与 active 保留。
+    expect(store.llmApiKeysByConfigId['p1'], isNull);
+    expect(
+      (tester
+              .widget<TextFormField>(
+                find.widgetWithText(TextFormField, 'API Key（可选）'),
+              )
+              .controller)
+          ?.text,
+      '',
+    );
+    expect(find.text('无鉴权服务可留空'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, '清除已保存的 Key'), findsNothing);
+    final repo = _repoOf(tester);
+    expect(repo.llmProviders.length, 2);
+    expect(repo.llmActiveProviderId, 'p1');
+    expect(find.text('已清除保存的 API Key'), findsOneWidget);
+  });
 
   testWidgets('多配置之间以分割线隔开（2 条配置 → 1 条分割线）', (tester) async {
     final store = _MemoryCredentialStore();
@@ -695,44 +691,41 @@ void main() {
     expect(find.byType(Divider), findsOneWidget);
   });
 
-  testWidgets(
-    '保存抛非 FormatException（安全存储不可用）：弹窗不关闭、提示失败、'
-    '保存按钮恢复可用',
-    (tester) async {
-      final store = _ThrowingCredentialStore();
-      await _pumpPage(tester, credentialStore: store);
+  testWidgets('保存抛非 FormatException（安全存储不可用）：弹窗不关闭、提示失败、'
+      '保存按钮恢复可用', (tester) async {
+    final store = _ThrowingCredentialStore();
+    await _pumpPage(tester, credentialStore: store);
 
-      await tester.tap(find.widgetWithText(OutlinedButton, '新增配置'));
-      await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, '新增配置'));
+    await tester.pumpAndSettle();
 
-      await tester.enterText(
-        find.widgetWithText(TextFormField, '服务地址（Base URL）'),
-        'https://api.example.com',
-      );
-      await tester.enterText(
-        find.widgetWithText(TextFormField, '默认模型'),
-        'deepseek-chat',
-      );
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'API Key（可选）'),
-        'secret-key',
-      );
-      await tester.pump();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, '服务地址（Base URL）'),
+      'https://api.example.com',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, '默认模型'),
+      'deepseek-chat',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'API Key（可选）'),
+      'secret-key',
+    );
+    await tester.pump();
 
-      await _tapReal(tester, find.text('保存配置'));
+    await _tapReal(tester, find.text('保存配置'));
 
-      // 回归点：原先只捕获 FormatException，PlatformException 逃逸后
-      // _saving 永久为 true，按钮卡 loading、弹窗也不关闭，用户无法重试。
-      expect(find.byType(TextFormField), findsNWidgets(4), reason: '弹窗仍打开');
-      expect(find.textContaining('保存失败'), findsOneWidget);
-      final saveBtn = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, '保存配置'),
-      );
-      expect(saveBtn.onPressed, isNotNull, reason: '保存按钮必须恢复可点，允许重试');
-      expect(find.byType(CircularProgressIndicator), findsNothing);
-      expect(tester.takeException(), isNull);
-    },
-  );
+    // 回归点：原先只捕获 FormatException，PlatformException 逃逸后
+    // _saving 永久为 true，按钮卡 loading、弹窗也不关闭，用户无法重试。
+    expect(find.byType(TextFormField), findsNWidgets(4), reason: '弹窗仍打开');
+    expect(find.textContaining('保存失败'), findsOneWidget);
+    final saveBtn = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, '保存配置'),
+    );
+    expect(saveBtn.onPressed, isNotNull, reason: '保存按钮必须恢复可点，允许重试');
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 /// 安全存储写入永久失败（模拟 Android keystore 失效 / 桌面无插件）。

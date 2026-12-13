@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:poemath/core/widgets/app_feedback.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/utils/logger.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
@@ -24,7 +25,7 @@ class _ProfileNicknameButtonState extends ConsumerState<ProfileNicknameButton> {
     if (_editing) return;
     final profileId = ProfileScope.currentId;
     final repository = ref.read(profileNicknameRepositoryProvider);
-    final messenger = ScaffoldMessenger.of(context);
+    final feedback = AppFeedback.targetOf(context);
     setState(() => _editing = true);
     try {
       await showDialog<void>(
@@ -32,10 +33,8 @@ class _ProfileNicknameButtonState extends ConsumerState<ProfileNicknameButton> {
         builder: (_) => _NicknameDialog(
           initialValue: repository.read(profileId) ?? '',
           onSave: (name) => repository.save(profileId, name),
-          onFailure: () {
-            if (!messenger.mounted) return;
-            messenger.showSnackBar(const SnackBar(content: Text('昵称保存失败，请重试')));
-          },
+          onFailure: () =>
+              feedback.show('昵称保存失败，请重试', kind: AppFeedbackKind.error),
         ),
       );
     } finally {

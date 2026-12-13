@@ -20,6 +20,7 @@ import 'package:poemath/math_engine/math_engine_api.dart';
 
 import '../../../helpers/hive_test_helper.dart';
 import '../../../helpers/parent_access_test_helper.dart';
+import '../../../helpers/app_feedback_test_host.dart';
 
 /// addAll 恒抛异常的假仓储（模拟磁盘满/Box 损坏），W2 防护测试注入。
 class _FailingLlmProblemRepository extends LlmProblemRepository {
@@ -74,10 +75,7 @@ Widget _wrap(Widget child, {List<Override> overrides = const []}) {
   final router = GoRouter(
     initialLocation: '/',
     routes: [
-      GoRoute(
-        path: '/',
-        builder: (_, __) => child,
-      ),
+      GoRoute(path: '/', builder: (_, __) => child),
       GoRoute(
         path: '/word-problem/library',
         builder: (_, __) => const Scaffold(body: SizedBox()),
@@ -86,7 +84,10 @@ Widget _wrap(Widget child, {List<Override> overrides = const []}) {
   );
   return ProviderScope(
     overrides: overrides,
-    child: MaterialApp.router(routerConfig: router),
+    child: MaterialApp.router(
+      routerConfig: router,
+      builder: appFeedbackTestBuilder,
+    ),
   );
 }
 
@@ -110,8 +111,9 @@ WordProblemPreviewItem _validItem({
   return WordProblemPreviewItem.fromGenerated(
     GeneratedWordProblem(
       plan: plan,
-      topic:
-          addition ? WordProblemTopic.addition : WordProblemTopic.subtraction,
+      topic: addition
+          ? WordProblemTopic.addition
+          : WordProblemTopic.subtraction,
       source: source,
       text: rendered.text,
       explanation: rendered.explanation,
@@ -169,23 +171,23 @@ void main() {
 
     final stored = HiveBoxes.llmProblems.values.toList();
     expect(stored, hasLength(2));
-    expect(
-      stored.map((problem) => problem.topic).toSet(),
-      {'addition', 'subtraction'},
-    );
+    expect(stored.map((problem) => problem.topic).toSet(), {
+      'addition',
+      'subtraction',
+    });
     expect(stored.map((problem) => problem.batchId).toSet(), hasLength(1));
-    expect(
-      stored.map((problem) => problem.questionText).toSet(),
-      {addition.draft!.text, subtraction.draft!.text},
-    );
+    expect(stored.map((problem) => problem.questionText).toSet(), {
+      addition.draft!.text,
+      subtraction.draft!.text,
+    });
     for (final problem in stored) {
       expect(
         WordProblemMetadata.decode(problem.generationMetadataJson)!
             .matchesContext(
-          grade: problem.grade,
-          semester: problem.semester,
-          topic: problem.topic,
-        ),
+              grade: problem.grade,
+              semester: problem.semester,
+              topic: problem.topic,
+            ),
         isTrue,
       );
     }
@@ -197,9 +199,9 @@ void main() {
     await tester.pumpWidget(
       _wrap(
         WordProblemPreviewPage(
-          data: _previewData(
-            [_validItem(source: WordProblemSource.localTemplate)],
-          ),
+          data: _previewData([
+            _validItem(source: WordProblemSource.localTemplate),
+          ]),
         ),
       ),
     );
@@ -325,10 +327,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(HiveBoxes.llmProblems.length, equals(1));
-    expect(
-      HiveBoxes.llmProblems.values.single.questionText,
-      contains('苹果'),
-    );
+    expect(HiveBoxes.llmProblems.values.single.questionText, contains('苹果'));
   });
 
   testWidgets('batchId 使用微秒时间戳，连续两批入库不同', (tester) async {
@@ -340,9 +339,8 @@ void main() {
       routes: [
         GoRoute(
           path: '/',
-          builder: (_, __) => WordProblemPreviewPage(
-            data: _previewData([item]),
-          ),
+          builder: (_, __) =>
+              WordProblemPreviewPage(data: _previewData([item])),
         ),
         GoRoute(
           path: '/word-problem/library',
@@ -361,7 +359,12 @@ void main() {
     }
 
     await tester.pumpWidget(
-      ProviderScope(child: MaterialApp.router(routerConfig: router)),
+      ProviderScope(
+        child: MaterialApp.router(
+          routerConfig: router,
+          builder: appFeedbackTestBuilder,
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -373,8 +376,7 @@ void main() {
     //（router.push 返回的 Future 在路由 pop 时才 resolve，不可 await）。
     unawaited(router.push('/'));
     await tester.pumpAndSettle();
-    // 第一批的「已入库」SnackBar（默认 4 秒）覆盖底部按钮且其定时器
-    // 不产生帧、pumpAndSettle 不会等它：推进时间让 SnackBar 退场。
+    // 第一批的顶部反馈不会拦截页面操作；推进时间让短提示退场。
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     await confirmOnce();
@@ -426,7 +428,12 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
       );
       await tester.pump();
-      if (find.byType(SnackBar).evaluate().isNotEmpty) break;
+      if (find
+          .byKey(const ValueKey('app-feedback-toast'))
+          .evaluate()
+          .isNotEmpty) {
+        break;
+      }
     }
 
     // 失败提示出现，异常被 _confirm 捕获（不成为 unhandled exception）
@@ -443,9 +450,7 @@ void main() {
     );
     expect(button.onPressed, isNotNull);
 
-    // SnackBar 退场：4 秒定时器从前向动画完成那一帧才起算，一帧大步
-    // 跳变会让定时器晚启动——先推进 1 秒让入场动画完成、再推进 5 秒
-    // 覆盖定时器与退出动画，最后 settle 清掉移除帧，按钮不再被遮挡。
+    // 错误反馈默认 5 秒；先完成入场动画，再推进时间让提示退场。
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();

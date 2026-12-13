@@ -61,7 +61,7 @@ class _PictureStoryDetailPageState
       if (!mounted || confirmed != true) return;
       await repository.deletePrompt(prompt: prompt, profileId: profileId);
       if (!mounted) return;
-      _finishDeletion('题目已删除');
+      _finishDeletion('题目已删除', kind: AppFeedbackKind.success);
     } on Object catch (error, stackTrace) {
       AppLogger.e(
         '看图说话题目删除失败',
@@ -71,7 +71,7 @@ class _PictureStoryDetailPageState
       );
       if (mounted) {
         if (error is PictureStoryImageCleanupException) {
-          _finishDeletion(error.toString());
+          _finishDeletion(error.toString(), kind: AppFeedbackKind.warning);
           return;
         }
         final message = switch (error) {
@@ -80,18 +80,16 @@ class _PictureStoryDetailPageState
           FormatException() => error.message,
           _ => '题目没有删除，请重试',
         };
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(message)));
+        AppFeedback.show(context, message, kind: AppFeedbackKind.error);
       }
     } finally {
       if (mounted) setState(() => _deleting = false);
     }
   }
 
-  void _finishDeletion(String message) {
-    final messenger = ScaffoldMessenger.of(context);
+  void _finishDeletion(String message, {required AppFeedbackKind kind}) {
+    AppFeedback.show(context, message, kind: kind);
     _goBack();
-    messenger.showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _goBack() {

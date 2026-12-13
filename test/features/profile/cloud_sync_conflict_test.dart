@@ -40,13 +40,14 @@ import 'package:poemath/data/models/webdav_config.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/features/profile/cloud_sync_page.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/hive_test_helper.dart';
 import '../../helpers/parent_access_test_helper.dart';
 
 /// 只报告「凭据不存在」的假安全存储：不触发任何平台通道。
 final class _NoCredentialStore extends SecureCredentialStore {
   _NoCredentialStore({this.failExport = false})
-      : super(storage: const _InertSecureStorage());
+    : super(storage: const _InertSecureStorage());
 
   final bool failExport;
 
@@ -63,8 +64,7 @@ final class _NoCredentialStore extends SecureCredentialStore {
   @override
   Future<({String username, String password})?> readWebDavCredentials(
     String configId,
-  ) async =>
-      (username: 'alice', password: 'secret');
+  ) async => (username: 'alice', password: 'secret');
 }
 
 /// 真正不碰平台通道的假存储，用作 `NoCredentialStore` 的底座。
@@ -110,18 +110,17 @@ final class _InertNotificationsPlugin
     InitializationSettings initializationSettings, {
     DidReceiveNotificationResponseCallback? onDidReceiveNotificationResponse,
     DidReceiveBackgroundNotificationResponseCallback?
-        onDidReceiveBackgroundNotificationResponse,
-  }) async =>
-      true;
+    onDidReceiveBackgroundNotificationResponse,
+  }) async => true;
 
   @override
   Future<NotificationAppLaunchDetails?>
-      getNotificationAppLaunchDetails() async => null;
+  getNotificationAppLaunchDetails() async => null;
 
   @override
   T? resolvePlatformSpecificImplementation<
-          T extends FlutterLocalNotificationsPlatform>() =>
-      null;
+    T extends FlutterLocalNotificationsPlatform
+  >() => null;
 
   @override
   Future<void> zonedSchedule(
@@ -151,18 +150,18 @@ final class _FakeCloud {
   bool failGet = false;
 
   http.Client get client => MockClient((request) async {
-        if (request.method == 'GET') {
-          if (failGet) return http.Response('boom', 500);
-          return http.Response.bytes(utf8.encode(content), 200);
-        }
-        if (request.method == 'PUT') {
-          puts++;
-          content = request.body;
-          return http.Response('', 201);
-        }
-        // PROPFIND / MKCOL：目录已存在。
-        return http.Response('', 207);
-      });
+    if (request.method == 'GET') {
+      if (failGet) return http.Response('boom', 500);
+      return http.Response.bytes(utf8.encode(content), 200);
+    }
+    if (request.method == 'PUT') {
+      puts++;
+      content = request.body;
+      return http.Response('', 201);
+    }
+    // PROPFIND / MKCOL：目录已存在。
+    return http.Response('', 207);
+  });
 }
 
 String _backupJson({required DateTime exportedAt, int checkIns = 0}) {
@@ -171,10 +170,7 @@ String _backupJson({required DateTime exportedAt, int checkIns = 0}) {
     'exportedAt': exportedAt.toIso8601String(),
     'checkIns': <Map<String, dynamic>>[
       for (var i = 0; i < checkIns; i++)
-        <String, dynamic>{
-          'profileId': 'default',
-          'date': '2026-10-0${i + 1}',
-        },
+        <String, dynamic>{'profileId': 'default', 'date': '2026-10-0${i + 1}'},
     ],
     'settings': <String, dynamic>{'theme_mode': 'light'},
   });
@@ -199,8 +195,10 @@ void main() {
   /// 再用裸 `pump()` 收尾，是项目里已验证的写法
   /// （见 `word_problem_preview_page_test.dart`）。
   Future<void> tapAndSettle(WidgetTester tester, Finder target) async {
-    final confirmingRestore = target.evaluate().any((element) =>
-        element.widget is Text && (element.widget as Text).data == '确认覆盖',);
+    final confirmingRestore = target.evaluate().any(
+      (element) =>
+          element.widget is Text && (element.widget as Text).data == '确认覆盖',
+    );
     await tester.runAsync(() async {
       await tester.tap(target);
       await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -215,7 +213,9 @@ void main() {
             find.textContaining('下载或恢复失败：').evaluate().isNotEmpty) {
           return;
         }
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
         await tester.pump();
       }
       fail('确认覆盖后未收到恢复结果');
@@ -246,8 +246,9 @@ void main() {
       await tester.runAsync(tearDownHiveForTesting);
     });
 
-    final historyDir = await tester
-        .runAsync(() => Directory.systemTemp.createTemp('cloud_history_'));
+    final historyDir = await tester.runAsync(
+      () => Directory.systemTemp.createTemp('cloud_history_'),
+    );
     addTearDown(
       () => tester.runAsync(() => historyDir!.delete(recursive: true)),
     );
@@ -269,9 +270,8 @@ void main() {
           ),
         ],
         child: MaterialApp(
-          home: CloudSyncPage(
-            notificationService: _testNotificationService(),
-          ),
+          builder: appFeedbackTestBuilder,
+          home: CloudSyncPage(notificationService: _testNotificationService()),
         ),
       ),
     );
@@ -293,8 +293,10 @@ void main() {
       tester,
       cloud,
       before: () async {
-        await HiveBoxes.settings
-            .put('last_synced_at', '2026-10-12T08:00:00.000');
+        await HiveBoxes.settings.put(
+          'last_synced_at',
+          '2026-10-12T08:00:00.000',
+        );
         await HiveBoxes.settings.put('theme_mode', 'dark');
       },
     );
@@ -307,23 +309,23 @@ void main() {
     // 零变更：本机数据与时间线都没动。
     expect(HiveBoxes.checkIns.isEmpty, isTrue);
     expect(HiveBoxes.settings.get('theme_mode'), 'dark');
-    expect(
-      HiveBoxes.settings.get('last_synced_at'),
-      '2026-10-12T08:00:00.000',
-    );
+    expect(HiveBoxes.settings.get('last_synced_at'), '2026-10-12T08:00:00.000');
   });
 
   testWidgets('下载：用户确认后恢复，last_synced_at 推进到云端 exportedAt', (tester) async {
     final exportedAt = DateTime(2026, 10, 13, 15, 45);
-    cloud =
-        _FakeCloud(content: _backupJson(exportedAt: exportedAt, checkIns: 2));
+    cloud = _FakeCloud(
+      content: _backupJson(exportedAt: exportedAt, checkIns: 2),
+    );
 
     await pumpPage(
       tester,
       cloud,
       before: () async {
-        await HiveBoxes.settings
-            .put('last_synced_at', '2026-10-12T08:00:00.000');
+        await HiveBoxes.settings.put(
+          'last_synced_at',
+          '2026-10-12T08:00:00.000',
+        );
       },
     );
     await tapAndSettle(tester, find.text('从云端下载'));
@@ -349,8 +351,10 @@ void main() {
       tester,
       cloud,
       before: () async {
-        await HiveBoxes.settings
-            .put('last_synced_at', '2026-10-14T08:00:00.000');
+        await HiveBoxes.settings.put(
+          'last_synced_at',
+          '2026-10-14T08:00:00.000',
+        );
       },
     );
     await tapAndSettle(tester, find.text('从云端下载'));
@@ -385,15 +389,18 @@ void main() {
     // 云端被别的设备写过。旧判定会因为恒真条件而弹框；新判定同样弹框，
     // 但语义诚实：覆盖云端前用户应当知情。若将来真的引入数据变更时间戳，
     // 此用例即是要被重新审视的行为契约。
-    cloud =
-        _FakeCloud(content: _backupJson(exportedAt: DateTime(2026, 10, 14)));
+    cloud = _FakeCloud(
+      content: _backupJson(exportedAt: DateTime(2026, 10, 14)),
+    );
 
     await pumpPage(
       tester,
       cloud,
       before: () async {
-        await HiveBoxes.settings
-            .put('last_synced_at', '2026-10-12T08:00:00.000');
+        await HiveBoxes.settings.put(
+          'last_synced_at',
+          '2026-10-12T08:00:00.000',
+        );
       },
     );
     await tapAndSettle(tester, find.text('上传到云端'));
@@ -404,15 +411,18 @@ void main() {
   testWidgets('上传：云端不比上次同步新 → 不打扰，直接上传', (tester) async {
     // 边界：云端 exportedAt 恰好等于 last_synced_at（同一时刻）时不弹框。
     // `isAfter` 是严格大于，相等不算「被改过」。
-    cloud =
-        _FakeCloud(content: _backupJson(exportedAt: DateTime(2026, 10, 12, 8)));
+    cloud = _FakeCloud(
+      content: _backupJson(exportedAt: DateTime(2026, 10, 12, 8)),
+    );
 
     await pumpPage(
       tester,
       cloud,
       before: () async {
-        await HiveBoxes.settings
-            .put('last_synced_at', '2026-10-12T08:00:00.000');
+        await HiveBoxes.settings.put(
+          'last_synced_at',
+          '2026-10-12T08:00:00.000',
+        );
       },
     );
     await tapAndSettle(tester, find.text('上传到云端'));
@@ -435,8 +445,10 @@ void main() {
       tester,
       cloud,
       before: () async {
-        await HiveBoxes.settings
-            .put('last_synced_at', '2026-10-12T08:00:00.000');
+        await HiveBoxes.settings.put(
+          'last_synced_at',
+          '2026-10-12T08:00:00.000',
+        );
       },
     );
     await tapAndSettle(tester, find.text('上传到云端'));
@@ -447,15 +459,18 @@ void main() {
 
   testWidgets('上传：取消冲突框 → 不发出 PUT，时间线保持原值', (tester) async {
     // 云端更晚（另一台设备写的）。
-    cloud =
-        _FakeCloud(content: _backupJson(exportedAt: DateTime(2026, 10, 14)));
+    cloud = _FakeCloud(
+      content: _backupJson(exportedAt: DateTime(2026, 10, 14)),
+    );
 
     await pumpPage(
       tester,
       cloud,
       before: () async {
-        await HiveBoxes.settings
-            .put('last_synced_at', '2026-10-12T08:00:00.000');
+        await HiveBoxes.settings.put(
+          'last_synced_at',
+          '2026-10-12T08:00:00.000',
+        );
       },
     );
     await tapAndSettle(tester, find.text('上传到云端'));
@@ -465,22 +480,22 @@ void main() {
 
     // 未发出 PUT；时间线保持原值。
     expect(cloud.puts, 0);
-    expect(
-      HiveBoxes.settings.get('last_synced_at'),
-      '2026-10-12T08:00:00.000',
-    );
+    expect(HiveBoxes.settings.get('last_synced_at'), '2026-10-12T08:00:00.000');
   });
 
   testWidgets('上传：凭据导出降级后仍执行冲突确认，取消不覆盖云端', (tester) async {
-    cloud =
-        _FakeCloud(content: _backupJson(exportedAt: DateTime(2026, 10, 14)));
+    cloud = _FakeCloud(
+      content: _backupJson(exportedAt: DateTime(2026, 10, 14)),
+    );
     await pumpPage(
       tester,
       cloud,
       failCredentialExport: true,
       before: () async {
-        await HiveBoxes.settings
-            .put('last_synced_at', '2026-10-12T08:00:00.000');
+        await HiveBoxes.settings.put(
+          'last_synced_at',
+          '2026-10-12T08:00:00.000',
+        );
       },
     );
     await tapAndSettle(tester, find.text('上传到云端'));
@@ -489,7 +504,8 @@ void main() {
     while (find.text('⚠️ 云端数据比本机新').evaluate().isEmpty &&
         DateTime.now().isBefore(deadline)) {
       await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),);
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
       await tester.pump();
     }
     expect(find.text('⚠️ 云端数据比本机新'), findsOneWidget);
@@ -499,15 +515,18 @@ void main() {
   });
 
   testWidgets('上传：确认后先版本再latest，last_synced_at 推进到本次导出时刻', (tester) async {
-    cloud =
-        _FakeCloud(content: _backupJson(exportedAt: DateTime(2026, 10, 14)));
+    cloud = _FakeCloud(
+      content: _backupJson(exportedAt: DateTime(2026, 10, 14)),
+    );
 
     await pumpPage(
       tester,
       cloud,
       before: () async {
-        await HiveBoxes.settings
-            .put('last_synced_at', '2026-10-12T08:00:00.000');
+        await HiveBoxes.settings.put(
+          'last_synced_at',
+          '2026-10-12T08:00:00.000',
+        );
       },
     );
     await tapAndSettle(tester, find.text('上传到云端'));
@@ -543,8 +562,10 @@ void main() {
       tester,
       cloud,
       before: () async {
-        await HiveBoxes.settings
-            .put('last_synced_at', '2026-10-12T08:00:00.000');
+        await HiveBoxes.settings.put(
+          'last_synced_at',
+          '2026-10-12T08:00:00.000',
+        );
       },
     );
     await tapAndSettle(tester, find.text('上传到云端'));

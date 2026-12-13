@@ -29,6 +29,7 @@ import 'package:poemath/features/textbook/writing/writing_practice_page.dart';
 import 'package:poemath/features/textbook/writing/textbook_writing_records_page.dart';
 import 'package:poemath/features/textbook/writing/writing_attempt_preview.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/hive_test_helper.dart';
 import '../../helpers/narration_fakes.dart';
 import '../../helpers/recording_learning_activity_repository.dart';
@@ -131,10 +132,12 @@ void main() {
         ? createAppRouter(initialLocation: AppRoutes.mathSessionDetail)
         : null;
     if (router != null) addTearDown(router.dispose);
-    Widget builder(BuildContext context, Widget? child) => MediaQuery(
-      data: MediaQuery.of(context)
-          .copyWith(textScaler: TextScaler.linear(scale)),
-      child: child!,
+    Widget builder(BuildContext context, Widget? child) => appFeedbackTestHost(
+      MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(scale)),
+        child: child!,
+      ),
     );
     await tester.pumpWidget(
       ProviderScope(
@@ -335,6 +338,7 @@ void main() {
           ),
         ],
         child: MaterialApp(
+          builder: appFeedbackTestBuilder,
           home: WritingPracticePage(
             bookId: courseFixtureBook().pdfSha256,
             lessonId: courses.current.lessons.single.id,

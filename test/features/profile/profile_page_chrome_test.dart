@@ -35,6 +35,7 @@ import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/profile/profile_page.dart';
 import 'package:poemath/features/profile/providers/profile_nickname_providers.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/day_key_override.dart';
 import '../../helpers/hive_test_helper.dart';
 import '../../helpers/theme_contrast.dart';
@@ -65,15 +66,17 @@ Future<void> _pump(
       ],
       child: MaterialApp(
         theme: AppTheme.resolve(subject: subject, brightness: brightness),
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            padding: safeInsets,
-            viewPadding: safeInsets,
-            textScaler: TextScaler.linear(textScale),
-            disableAnimations: reduceMotion,
-            accessibleNavigation: accessibleNavigation,
+        builder: (context, child) => appFeedbackTestHost(
+          MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              padding: safeInsets,
+              viewPadding: safeInsets,
+              textScaler: TextScaler.linear(textScale),
+              disableAnimations: reduceMotion,
+              accessibleNavigation: accessibleNavigation,
+            ),
+            child: PageAnimationScope(enabled: false, child: child!),
           ),
-          child: PageAnimationScope(enabled: false, child: child!),
         ),
         home: const ProfilePage(),
       ),
@@ -161,9 +164,11 @@ void main() {
             brightness: Brightness.light,
           ),
           routerConfig: router,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(disableAnimations: true),
-            child: child!,
+          builder: (context, child) => appFeedbackTestHost(
+            MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
+            ),
           ),
         ),
       ),
@@ -713,7 +718,10 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [staticDayKeyOverride()],
-        child: MaterialApp.router(routerConfig: router),
+        child: MaterialApp.router(
+          builder: appFeedbackTestBuilder,
+          routerConfig: router,
+        ),
       ),
     );
     await tester.pump(const Duration(milliseconds: 100));

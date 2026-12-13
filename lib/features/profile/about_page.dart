@@ -266,8 +266,8 @@ class _AboutPageState extends State<AboutPage> {
   /// 过滤口径只应有一处（`logging-guidelines.md` 的 Never Log 清单照旧）。
   Future<void> _exportDiagnostics(BuildContext context) async {
     if (_exportingDiagnostics) return;
+    final feedback = AppFeedback.targetOf(context);
     setState(() => _exportingDiagnostics = true);
-    final scaffold = ScaffoldMessenger.of(context);
     try {
       final text = await _buildDiagnosticsText();
       final timestamp = DateTime.now()
@@ -285,11 +285,9 @@ class _AboutPageState extends State<AboutPage> {
         bytes: Uint8List.fromList(utf8.encode(text)),
       );
       if (path == null || !mounted) return;
-      scaffold.showSnackBar(const SnackBar(content: Text('诊断日志导出完成')));
+      feedback.show('诊断日志导出完成', kind: AppFeedbackKind.success);
     } on Object catch (error) {
-      if (mounted) {
-        scaffold.showSnackBar(SnackBar(content: Text('导出失败：$error')));
-      }
+      feedback.show('导出失败：$error', kind: AppFeedbackKind.error);
     } finally {
       if (mounted) {
         setState(() {

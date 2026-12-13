@@ -54,8 +54,10 @@ class _MathTextbookReviewPageState extends ConsumerState<MathTextbookReviewPage>
     try {
       if (!await _supportsCourseGeneration(book.pdfSha256)) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('此版本当前只支持原书阅读，课时整理暂未开放')),
+          AppFeedback.show(
+            context,
+            '此版本当前只支持原书阅读，课时整理暂未开放',
+            kind: AppFeedbackKind.info,
           );
         }
         return;
@@ -93,8 +95,11 @@ class _MathTextbookReviewPageState extends ConsumerState<MathTextbookReviewPage>
         stackTrace: stackTrace,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('暂时无法开始整理，请重新打开后重试')));
+        AppFeedback.show(
+          context,
+          '暂时无法开始整理，请重新打开后重试',
+          kind: AppFeedbackKind.error,
+        );
       }
     } finally {
       if (mounted) setState(() => _opening = false);
@@ -114,20 +119,18 @@ class _MathTextbookReviewPageState extends ConsumerState<MathTextbookReviewPage>
       final path = await ref.read(textbookPathProvider(book.pdfSha256).future);
       if (!mounted) return;
       if (entry != null && !entry.supportsMathCourseGeneration) {
-        ScaffoldMessenger.of(
+        AppFeedback.show(
           context,
-        ).showSnackBar(const SnackBar(content: Text('此版本当前只支持原书阅读，课时整理暂未开放')));
+          '此版本当前只支持原书阅读，课时整理暂未开放',
+          kind: AppFeedbackKind.info,
+        );
         return;
       }
       if (path == null || entry == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              path == null
-                  ? '请先下载或导入这本书的 PDF'
-                  : '此 PDF 尚无可核验的书目来源，可阅读原书或手动整理课时',
-            ),
-          ),
+        AppFeedback.show(
+          context,
+          path == null ? '请先下载或导入这本书的 PDF' : '此 PDF 尚无可核验的书目来源，可阅读原书或手动整理课时',
+          kind: AppFeedbackKind.info,
         );
         return;
       }
@@ -156,8 +159,10 @@ class _MathTextbookReviewPageState extends ConsumerState<MathTextbookReviewPage>
         stackTrace: stackTrace,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('全书整理未完成，已保存草稿保留，请重新打开后重试')),
+        AppFeedback.show(
+          context,
+          '全书整理未完成，已保存草稿保留，请重新打开后重试',
+          kind: AppFeedbackKind.warning,
         );
       }
     } finally {
@@ -211,8 +216,7 @@ class _MathTextbookReviewPageState extends ConsumerState<MathTextbookReviewPage>
         tag: 'MathTextbook',
       );
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('课时未移除，请重新打开后重试')));
+        AppFeedback.show(context, '课时未移除，请重新打开后重试', kind: AppFeedbackKind.info);
       }
     }
   }

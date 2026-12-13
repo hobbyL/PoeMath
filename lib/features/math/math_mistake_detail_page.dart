@@ -450,7 +450,7 @@ class _ActionButtonsState extends ConsumerState<_ActionButtons> {
             onTap: () async {
               final repo = ref.read(mathMistakeRepoProvider);
               final ok = await _writeMistake(
-                ScaffoldMessenger.of(context),
+                AppFeedback.targetOf(context),
                 '标记已掌握',
                 () async {
                   await repo.resolve(mistake.id);
@@ -535,9 +535,7 @@ class _ActionButtonsState extends ConsumerState<_ActionButtons> {
 
   void _showDeleteError(String message) {
     if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    AppFeedback.show(context, message, kind: AppFeedbackKind.info);
   }
 
   Widget _buildActionButton({
@@ -579,12 +577,9 @@ class _ActionButtonsState extends ConsumerState<_ActionButtons> {
   ///
   /// 返回 true 表示写入成功，调用方据此刷新状态。
   ///
-  /// 传入 [messenger] 而非 `BuildContext`：调用点普遍是「先 await 一个对话框、
-  /// 再 await 写入」，`context` 会跨越 async gap，直接用它会被
-  /// `use_build_context_synchronously` 判为不安全。调用方在首个 await 之前
-  /// 捕获 `ScaffoldMessenger.of(context)`，语义等价且无 lint。
+  /// 写入失败时保留当前页面并反馈给用户。
   Future<bool> _writeMistake(
-    ScaffoldMessengerState messenger,
+    AppFeedbackTarget feedback,
     String label,
     Future<void> Function() write,
   ) async {
@@ -598,23 +593,20 @@ class _ActionButtonsState extends ConsumerState<_ActionButtons> {
         error: error,
         stackTrace: stackTrace,
       );
-      messenger
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text('$label失败，请重试')));
+      feedback.show('$label失败，请重试', kind: AppFeedbackKind.error);
       return false;
     }
   }
 
   Future<void> _repractice(BuildContext context, WidgetRef ref) async {
-    // 在首个 await（对话框）之前捕获 messenger。
-    final messenger = ScaffoldMessenger.of(context);
+    final feedback = AppFeedback.targetOf(context);
     final result = await showMistakeRepractice(context, mistake);
 
     if (result == null) return;
 
     final repo = ref.read(mathMistakeRepoProvider);
     RepracticeOutcome? outcome;
-    final ok = await _writeMistake(messenger, '提交巩固结果', () async {
+    final ok = await _writeMistake(feedback, '提交巩固结果', () async {
       outcome = await repo.recordRepracticeResult(
         mistake.id,
         isCorrect: result,
@@ -629,11 +621,12 @@ class _ActionButtonsState extends ConsumerState<_ActionButtons> {
     final settled = outcome;
     if (settled != null && context.mounted) {
       final updated = repo.getById(mistake.id) ?? mistake;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(repracticeOutcomeMessage(settled, updated)),
-          duration: const Duration(seconds: 2),
-        ),
+      feedback.show(
+        repracticeOutcomeMessage(settled, updated),
+        kind: settled == RepracticeOutcome.reset
+            ? AppFeedbackKind.warning
+            : AppFeedbackKind.success,
+        duration: const Duration(seconds: 2),
       );
     }
   }
@@ -642,9 +635,11 @@ class _ActionButtonsState extends ConsumerState<_ActionButtons> {
     final skill = MathSkill.fromId(mistake.skillId);
     final semester = mistake.semester;
     if (skill == null || semester == null) {
-      ScaffoldMessenger.of(
+      AppFeedback.show(
         context,
-      ).showSnackBar(const SnackBar(content: Text('这道旧错题缺少知识点或学期记录，请使用原题回练')));
+        '这道旧错题缺少知识点或学期记录，请使用原题回练',
+        kind: AppFeedbackKind.warning,
+      );
       return;
     }
     ref

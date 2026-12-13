@@ -235,16 +235,18 @@ class _WordProblemPreviewPageState
       // 不加防护时 _saving 永久为 true，确认按钮永久禁用。
       // Hive 无事务：部分写入不回滚，重试会以新 id 重新入库（接受该取舍）。
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('入库失败，请重试')));
+        AppFeedback.show(context, '入库失败，请重试', kind: AppFeedbackKind.error);
         setState(() => _saving = false);
       }
       return;
     }
     if (!mounted) return;
     ref.read(llmLibraryVersionProvider.notifier).state++;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('已入库 $_selectedCount 题')));
+    AppFeedback.show(
+      context,
+      '已入库 $_selectedCount 题',
+      kind: AppFeedbackKind.success,
+    );
     // 入库后跳题库页，替换预览页避免返回时重复入库。
     context.pushReplacement(AppRoutes.wordProblemLibrary);
   }

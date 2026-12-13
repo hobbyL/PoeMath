@@ -6,6 +6,7 @@ import 'package:poemath/features/math/math_practice_page.dart';
 import 'package:poemath/features/math/providers/math_providers.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/hive_test_helper.dart';
 import '../../helpers/math_practice_test_helper.dart';
 
@@ -29,7 +30,10 @@ void main() {
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
-            child: const MaterialApp(home: MathPracticePage()),
+            child: const MaterialApp(
+              builder: appFeedbackTestBuilder,
+              home: MathPracticePage(),
+            ),
           ),
         );
         await Future<void>.delayed(const Duration(milliseconds: 300));

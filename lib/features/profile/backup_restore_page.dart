@@ -78,13 +78,14 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       final passphrase = await secureStore.readBackupPassphrase();
       if (!mounted) return;
       setState(() => _hasPassphrase = passphrase != null);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(result.isEmpty ? '备份加密口令已清除' : '备份加密口令已保存 ✓')),
+      AppFeedback.show(
+        context,
+        result.isEmpty ? '备份加密口令已清除' : '备份加密口令已保存 ✓',
+        kind: AppFeedbackKind.success,
       );
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('口令保存失败：$error')));
+        AppFeedback.show(context, '口令保存失败：$error', kind: AppFeedbackKind.error);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -200,13 +201,11 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       if (path == null) return;
       await history.markExternalBackup();
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('备份导出完成')));
+        AppFeedback.show(context, '备份导出完成', kind: AppFeedbackKind.info);
       }
     } on Object catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('备份失败：$error')));
+        AppFeedback.show(context, '备份失败：$error', kind: AppFeedbackKind.error);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -264,8 +263,7 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       await _restoreJson(json, source: '备份文件');
     } on Object catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('恢复失败：$error')));
+        AppFeedback.show(context, '恢复失败：$error', kind: AppFeedbackKind.error);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -283,12 +281,12 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
     if (!mounted) return;
     setState(() => _history = ref.read(backupHistoryProvider).overview());
     if (result != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '恢复成功，共 ${result.count} 条记录${result.notificationsApplied ? '' : '，通知设置未完全应用'}',
-          ),
-        ),
+      AppFeedback.show(
+        context,
+        '恢复成功，共 ${result.count} 条记录${result.notificationsApplied ? '' : '，通知设置未完全应用'}',
+        kind: result.notificationsApplied
+            ? AppFeedbackKind.success
+            : AppFeedbackKind.warning,
       );
     }
   }
@@ -303,8 +301,7 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       if (mounted) await _restoreJson(json, source: snapshot.label);
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('回退失败：$error')));
+        AppFeedback.show(context, '回退失败：$error', kind: AppFeedbackKind.error);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -320,8 +317,7 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       await change();
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('设置保存失败：$error')));
+        AppFeedback.show(context, '设置保存失败：$error', kind: AppFeedbackKind.error);
       }
     } finally {
       if (mounted) {
@@ -359,8 +355,10 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
                           await history.create();
                         } on Object catch (error) {
                           if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('快照失败：$error')),
+                            AppFeedback.show(
+                              context,
+                              '快照失败：$error',
+                              kind: AppFeedbackKind.error,
                             );
                           }
                         } finally {

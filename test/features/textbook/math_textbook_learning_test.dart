@@ -37,6 +37,7 @@ import 'package:poemath/features/textbook/widgets/math_textbook_source_preview.d
 import 'package:poemath/features/textbook/widgets/math_textbook_knowledge_images.dart';
 import 'package:poemath/features/textbook/widgets/textbook_pdf_view.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/hive_test_helper.dart';
 import '../../helpers/math_textbook_fixture.dart';
 import '../../helpers/math_textbook_learning_fixture.dart';
@@ -342,12 +343,14 @@ void defineMathTextbookLearningTests({
           child: MaterialApp.router(
             routerConfig: router,
             theme: AppTheme.resolve(subject: subject, brightness: brightness),
-            builder: (context, child) => RepaintBoundary(
-              key: const ValueKey('math-textbook-evidence'),
-              child: MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: TextScaler.linear(scale)),
-                child: child!,
+            builder: (context, child) => appFeedbackTestHost(
+              RepaintBoundary(
+                key: const ValueKey('math-textbook-evidence'),
+                child: MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(scale)),
+                  child: child!,
+                ),
               ),
             ),
           ),

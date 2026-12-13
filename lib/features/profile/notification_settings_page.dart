@@ -223,9 +223,16 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage>
 
   void _showMessage(String message) {
     if (!mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.clearSnackBars();
-    messenger.showSnackBar(SnackBar(content: Text(message)));
+    final kind = message.contains('但提醒未能生效')
+        ? AppFeedbackKind.warning
+        : message.contains('失败') || message.contains('未能')
+        ? AppFeedbackKind.error
+        : message.contains('已开启') || message.contains('已发送')
+        ? AppFeedbackKind.success
+        : message.contains('未开启') || message.contains('需要通知权限')
+        ? AppFeedbackKind.warning
+        : AppFeedbackKind.info;
+    AppFeedback.show(context, message, kind: kind);
   }
 
   String? get _reminderWarning {

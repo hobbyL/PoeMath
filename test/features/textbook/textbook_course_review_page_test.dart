@@ -22,6 +22,7 @@ import 'package:poemath/features/textbook/textbook_draft_details_page.dart';
 import 'package:poemath/features/textbook/textbook_source_page.dart';
 import 'package:poemath/features/textbook/widgets/textbook_course_content.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/textbook_course_fixture.dart';
 import '../../helpers/hive_test_helper.dart';
 import '../../helpers/parent_access_test_helper.dart';
@@ -109,13 +110,15 @@ void main() {
           textbookFileServiceProvider.overrideWithValue(_Files()),
         ],
         child: MaterialApp(
-          builder: large
-              ? (context, child) => MediaQuery(
-                  data: MediaQuery.of(context)
-                      .copyWith(textScaler: const TextScaler.linear(2)),
-                  child: child!,
-                )
-              : null,
+          builder: (context, child) => appFeedbackTestHost(
+            large
+                ? MediaQuery(
+                    data: MediaQuery.of(context)
+                        .copyWith(textScaler: const TextScaler.linear(2)),
+                    child: child!,
+                  )
+                : child!,
+          ),
           home: child,
         ),
       ),

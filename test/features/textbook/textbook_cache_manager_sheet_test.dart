@@ -15,6 +15,7 @@ import 'package:poemath/features/textbook/providers/textbook_providers.dart';
 import 'package:poemath/features/textbook/widgets/textbook_cache_manager_sheet.dart';
 import 'package:poemath/features/textbook/providers/textbook_generation_controller.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/textbook_fixture.dart';
 import '../../helpers/hive_test_helper.dart';
 import '../../helpers/parent_access_test_helper.dart';
@@ -213,6 +214,7 @@ void main() {
           ...overrides,
         ],
         child: MaterialApp(
+          builder: appFeedbackTestBuilder,
           home: Scaffold(body: TextbookCacheSheet(book: book)),
         ),
       ),

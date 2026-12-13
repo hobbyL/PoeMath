@@ -482,9 +482,11 @@ class SettingsPage extends ConsumerWidget {
         stackTrace: stackTrace,
       );
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text('$label设置保存失败，请重试')));
+      AppFeedback.show(
+        context,
+        '$label设置保存失败，请重试',
+        kind: AppFeedbackKind.error,
+      );
       return;
     }
     if (!context.mounted) return;

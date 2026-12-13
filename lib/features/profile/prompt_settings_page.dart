@@ -79,7 +79,8 @@ enum _PromptScene {
     title: 'AI 助手人设',
     hintText: '输入助手人设提示词',
     resetTitle: '恢复助手人设默认',
-    explanation: '调整 AI 助手的身份设定、说话风格与行为边界。'
+    explanation:
+        '调整 AI 助手的身份设定、说话风格与行为边界。'
         '影响助手对话与工具调用时的自我认知。',
   );
 
@@ -104,79 +105,84 @@ enum _PromptScene {
 
   /// 内置默认全文。
   String get defaultText => switch (this) {
-        _PromptScene.englishPhrase => kEnglishPhraseGenerationSystemPrompt,
-        _PromptScene.wordProblem => kWordProblemGenerationSystemPrompt,
-        _PromptScene.pictureStoryImage =>
-          kPictureStoryImageGenerationSystemPrompt,
-        _PromptScene.pictureStoryQuestion =>
-          kPictureStoryQuestionGenerationSystemPrompt,
-        _PromptScene.poemExplain => kPoemExplainSystemPrompt,
-        _PromptScene.mathExplain => kMathExplainSystemPrompt,
-        _PromptScene.assistant => kAssistantSystemPrompt,
-        _PromptScene.pictureStoryFeedback => kPictureStoryFeedbackPrompt,
-      };
+    _PromptScene.englishPhrase => kEnglishPhraseGenerationSystemPrompt,
+    _PromptScene.wordProblem => kWordProblemGenerationSystemPrompt,
+    _PromptScene.pictureStoryImage => kPictureStoryImageGenerationSystemPrompt,
+    _PromptScene.pictureStoryQuestion =>
+      kPictureStoryQuestionGenerationSystemPrompt,
+    _PromptScene.poemExplain => kPoemExplainSystemPrompt,
+    _PromptScene.mathExplain => kMathExplainSystemPrompt,
+    _PromptScene.assistant => kAssistantSystemPrompt,
+    _PromptScene.pictureStoryFeedback => kPictureStoryFeedbackPrompt,
+  };
 
   /// 当前生效内容：用户覆盖值 ?? 内置默认。
   String currentText(SettingsRepository repo) => switch (this) {
-        _PromptScene.englishPhrase => repo.englishPhraseGenerationPromptOverride ??
-            kEnglishPhraseGenerationSystemPrompt,
-        _PromptScene.wordProblem => repo.wordProblemGenerationPromptOverride ??
-            kWordProblemGenerationSystemPrompt,
-        _PromptScene.pictureStoryImage =>
-          repo.pictureStoryImageGenerationPromptOverride ??
-              kPictureStoryImageGenerationSystemPrompt,
-        _PromptScene.pictureStoryQuestion =>
-          repo.pictureStoryQuestionGenerationPromptOverride ??
-              kPictureStoryQuestionGenerationSystemPrompt,
-        _PromptScene.poemExplain =>
-          repo.poemExplainPromptOverride ?? kPoemExplainSystemPrompt,
-        _PromptScene.mathExplain =>
-          repo.mathExplainPromptOverride ?? kMathExplainSystemPrompt,
-        _PromptScene.assistant =>
-          repo.assistantPromptOverride ?? kAssistantSystemPrompt,
-        _PromptScene.pictureStoryFeedback =>
-          repo.pictureStoryFeedbackPromptOverride ?? kPictureStoryFeedbackPrompt,
-      };
+    _PromptScene.englishPhrase =>
+      repo.englishPhraseGenerationPromptOverride ??
+          kEnglishPhraseGenerationSystemPrompt,
+    _PromptScene.wordProblem =>
+      repo.wordProblemGenerationPromptOverride ??
+          kWordProblemGenerationSystemPrompt,
+    _PromptScene.pictureStoryImage =>
+      repo.pictureStoryImageGenerationPromptOverride ??
+          kPictureStoryImageGenerationSystemPrompt,
+    _PromptScene.pictureStoryQuestion =>
+      repo.pictureStoryQuestionGenerationPromptOverride ??
+          kPictureStoryQuestionGenerationSystemPrompt,
+    _PromptScene.poemExplain =>
+      repo.poemExplainPromptOverride ?? kPoemExplainSystemPrompt,
+    _PromptScene.mathExplain =>
+      repo.mathExplainPromptOverride ?? kMathExplainSystemPrompt,
+    _PromptScene.assistant =>
+      repo.assistantPromptOverride ?? kAssistantSystemPrompt,
+    _PromptScene.pictureStoryFeedback =>
+      repo.pictureStoryFeedbackPromptOverride ?? kPictureStoryFeedbackPrompt,
+  };
 
   /// 当前是否有用户覆盖（null = 内置默认态）。
   String? overrideOf(SettingsRepository repo) => switch (this) {
-        _PromptScene.englishPhrase => repo.englishPhraseGenerationPromptOverride,
-        _PromptScene.wordProblem => repo.wordProblemGenerationPromptOverride,
-        _PromptScene.pictureStoryImage =>
-          repo.pictureStoryImageGenerationPromptOverride,
-        _PromptScene.pictureStoryQuestion =>
-          repo.pictureStoryQuestionGenerationPromptOverride,
-        _PromptScene.poemExplain => repo.poemExplainPromptOverride,
-        _PromptScene.mathExplain => repo.mathExplainPromptOverride,
-        _PromptScene.assistant => repo.assistantPromptOverride,
-        _PromptScene.pictureStoryFeedback => repo.pictureStoryFeedbackPromptOverride,
-      };
+    _PromptScene.englishPhrase => repo.englishPhraseGenerationPromptOverride,
+    _PromptScene.wordProblem => repo.wordProblemGenerationPromptOverride,
+    _PromptScene.pictureStoryImage =>
+      repo.pictureStoryImageGenerationPromptOverride,
+    _PromptScene.pictureStoryQuestion =>
+      repo.pictureStoryQuestionGenerationPromptOverride,
+    _PromptScene.poemExplain => repo.poemExplainPromptOverride,
+    _PromptScene.mathExplain => repo.mathExplainPromptOverride,
+    _PromptScene.assistant => repo.assistantPromptOverride,
+    _PromptScene.pictureStoryFeedback =>
+      repo.pictureStoryFeedbackPromptOverride,
+  };
 
   Future<void> save(SettingsRepository repo, String value) => switch (this) {
-        _PromptScene.englishPhrase => repo.setEnglishPhraseGenerationPrompt(value),
-        _PromptScene.wordProblem => repo.setWordProblemGenerationPrompt(value),
-        _PromptScene.pictureStoryImage =>
-          repo.setPictureStoryImageGenerationPrompt(value),
-        _PromptScene.pictureStoryQuestion =>
-          repo.setPictureStoryQuestionGenerationPrompt(value),
-        _PromptScene.poemExplain => repo.setPoemExplainPrompt(value),
-        _PromptScene.mathExplain => repo.setMathExplainPrompt(value),
-        _PromptScene.assistant => repo.setAssistantPrompt(value),
-        _PromptScene.pictureStoryFeedback => repo.setPictureStoryFeedbackPrompt(value),
-      };
+    _PromptScene.englishPhrase => repo.setEnglishPhraseGenerationPrompt(value),
+    _PromptScene.wordProblem => repo.setWordProblemGenerationPrompt(value),
+    _PromptScene.pictureStoryImage => repo.setPictureStoryImageGenerationPrompt(
+      value,
+    ),
+    _PromptScene.pictureStoryQuestion =>
+      repo.setPictureStoryQuestionGenerationPrompt(value),
+    _PromptScene.poemExplain => repo.setPoemExplainPrompt(value),
+    _PromptScene.mathExplain => repo.setMathExplainPrompt(value),
+    _PromptScene.assistant => repo.setAssistantPrompt(value),
+    _PromptScene.pictureStoryFeedback => repo.setPictureStoryFeedbackPrompt(
+      value,
+    ),
+  };
 
   Future<void> reset(SettingsRepository repo) => switch (this) {
-        _PromptScene.englishPhrase => repo.resetEnglishPhraseGenerationPrompt(),
-        _PromptScene.wordProblem => repo.resetWordProblemGenerationPrompt(),
-        _PromptScene.pictureStoryImage =>
-          repo.resetPictureStoryImageGenerationPrompt(),
-        _PromptScene.pictureStoryQuestion =>
-          repo.resetPictureStoryQuestionGenerationPrompt(),
-        _PromptScene.poemExplain => repo.resetPoemExplainPrompt(),
-        _PromptScene.mathExplain => repo.resetMathExplainPrompt(),
-        _PromptScene.assistant => repo.resetAssistantPrompt(),
-        _PromptScene.pictureStoryFeedback => repo.resetPictureStoryFeedbackPrompt(),
-      };
+    _PromptScene.englishPhrase => repo.resetEnglishPhraseGenerationPrompt(),
+    _PromptScene.wordProblem => repo.resetWordProblemGenerationPrompt(),
+    _PromptScene.pictureStoryImage =>
+      repo.resetPictureStoryImageGenerationPrompt(),
+    _PromptScene.pictureStoryQuestion =>
+      repo.resetPictureStoryQuestionGenerationPrompt(),
+    _PromptScene.poemExplain => repo.resetPoemExplainPrompt(),
+    _PromptScene.mathExplain => repo.resetMathExplainPrompt(),
+    _PromptScene.assistant => repo.resetAssistantPrompt(),
+    _PromptScene.pictureStoryFeedback => repo.resetPictureStoryFeedbackPrompt(),
+  };
 }
 
 class PromptSettingsPage extends ConsumerStatefulWidget {
@@ -218,10 +224,10 @@ class _PromptSettingsPageState extends ConsumerState<PromptSettingsPage> {
     final controller = _controllers[scene]!;
     final value = controller.text;
     if (value.trim().runes.length > scene.maxLength) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('${scene.title}提示词超长，已取消保存'),
-        ),
+      AppFeedback.show(
+        context,
+        '${scene.title}提示词超长，已取消保存',
+        kind: AppFeedbackKind.warning,
       );
       return;
     }
@@ -238,8 +244,10 @@ class _PromptSettingsPageState extends ConsumerState<PromptSettingsPage> {
         _overrides[scene] = trimmed;
       }
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(trimmed.isEmpty ? '已恢复默认' : '已保存')),
+    AppFeedback.show(
+      context,
+      trimmed.isEmpty ? '已恢复默认' : '已保存',
+      kind: AppFeedbackKind.success,
     );
   }
 
@@ -262,10 +270,8 @@ class _PromptSettingsPageState extends ConsumerState<PromptSettingsPage> {
                 Text(
                   scene.defaultText,
                   style: Theme.of(dialogContext).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(dialogContext)
-                            .colorScheme
-                            .onSurfaceVariant,
-                      ),
+                    color: Theme.of(dialogContext).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
@@ -291,9 +297,7 @@ class _PromptSettingsPageState extends ConsumerState<PromptSettingsPage> {
       _overrides[scene] = null;
       _controllers[scene]!.text = scene.defaultText;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('已恢复默认')),
-    );
+    AppFeedback.show(context, '已恢复默认', kind: AppFeedbackKind.success);
   }
 
   @override

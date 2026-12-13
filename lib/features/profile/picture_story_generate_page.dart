@@ -218,8 +218,11 @@ class _PictureStoryGeneratePageState
       );
       if (!mounted) return;
       _reload();
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('已入库 $count 道题，并为当前孩子启用')));
+      AppFeedback.show(
+        context,
+        '已入库 $count 道题，并为当前孩子启用',
+        kind: AppFeedbackKind.success,
+      );
       if (_draft == null) {
         _controller.clearStatus(_profile);
         context.pop();

@@ -33,6 +33,7 @@ import 'package:poemath/features/textbook/recognition/textbook_recognition_pract
 import 'package:poemath/features/textbook/recognition/textbook_recognition_prepare_page.dart';
 import 'package:poemath/features/textbook/recognition/textbook_recognition_check_page.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/hive_test_helper.dart';
 import '../../helpers/parent_access_test_helper.dart';
 import '../../helpers/narration_fakes.dart';
@@ -253,12 +254,14 @@ void main() {
     bool disableAnimations = false,
     GoRouter? router,
   }) async {
-    Widget scaled(BuildContext context, Widget? child) => MediaQuery(
-      data: MediaQuery.of(context).copyWith(
-        textScaler: TextScaler.linear(scale),
-        disableAnimations: disableAnimations,
+    Widget scaled(BuildContext context, Widget? child) => appFeedbackTestHost(
+      MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.linear(scale),
+          disableAnimations: disableAnimations,
+        ),
+        child: child!,
       ),
-      child: child!,
     );
     await tester.pumpWidget(
       ProviderScope(

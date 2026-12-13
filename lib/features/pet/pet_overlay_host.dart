@@ -602,8 +602,11 @@ class _PetOverlayHostState extends ConsumerState<PetOverlayHost>
         _travelPath == null &&
         _ownedAnimation.enabled &&
         _ownedAnimation.canPlay(choice)) {
-      ScaffoldMessenger.of(navigatorContext)
-          .showSnackBar(const SnackBar(content: Text('这里空间不足，换个位置再试吧')));
+      AppFeedback.show(
+        navigatorContext,
+        '这里空间不足，换个位置再试吧',
+        kind: AppFeedbackKind.info,
+      );
       _syncIdle();
       return;
     }

@@ -528,12 +528,7 @@ class _PictureStoryPracticePageState
         return;
       }
       if (!mounted || !_foreground) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('已删除这一段录音'),
-          action: SnackBarAction(label: '知道了', onPressed: () {}),
-        ),
-      );
+      AppFeedback.show(context, '已删除这一段录音', kind: AppFeedbackKind.success);
     } finally {
       _deleting = false;
       if (mounted) setState(() {});
@@ -542,9 +537,6 @@ class _PictureStoryPracticePageState
 
   void _showCompletionHint(String message) {
     setState(() => _message = message);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<bool> _confirmCompletionIfNeeded({

@@ -21,6 +21,7 @@ import 'package:poemath/features/textbook/providers/textbook_providers.dart';
 import 'package:poemath/features/textbook/textbook_management_page.dart';
 import 'package:poemath/features/textbook/widgets/textbook_cache_manager_sheet.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/hive_test_helper.dart';
 import '../../helpers/textbook_fixture.dart';
 import '../../helpers/math_textbook_fixture.dart';
@@ -175,7 +176,10 @@ void main() {
     final router = createAppRouter(
       initialLocation: AppRoutes.textbookDetailOf(book.pdfSha256),
     );
-    await mount(tester, MaterialApp.router(routerConfig: router));
+    await mount(
+      tester,
+      MaterialApp.router(builder: appFeedbackTestBuilder, routerConfig: router),
+    );
     expect(find.text('打开书籍管理'), findsOneWidget);
     await tester.runAsync(() => tester.tap(find.text('打开书籍管理')));
     await tester.pumpAndSettle();
@@ -198,7 +202,13 @@ void main() {
     testWidgets('教材管理深链锁定时不构造可编辑页面：$location', (tester) async {
       access.lock();
       final router = createAppRouter(initialLocation: location);
-      await mount(tester, MaterialApp.router(routerConfig: router));
+      await mount(
+        tester,
+        MaterialApp.router(
+          builder: appFeedbackTestBuilder,
+          routerConfig: router,
+        ),
+      );
       await waitForUnlockDialog(tester);
       expect(find.text('请由家长解锁后继续'), findsOneWidget);
       expect(find.text('内容审核'), findsNothing);
@@ -215,6 +225,7 @@ void main() {
       await mount(
         tester,
         MaterialApp(
+          builder: appFeedbackTestBuilder,
           home: Scaffold(body: TextbookCacheSheet(book: book)),
         ),
       );
@@ -250,6 +261,7 @@ void main() {
     await mount(
       tester,
       MaterialApp(
+        builder: appFeedbackTestBuilder,
         home: Scaffold(body: TextbookCacheSheet(book: book)),
       ),
     );
@@ -288,7 +300,10 @@ void main() {
     final picked = Completer<PlatformFile?>();
     await mount(
       tester,
-      MaterialApp(home: TextbookManagementPage(pickPdf: () => picked.future)),
+      MaterialApp(
+        builder: appFeedbackTestBuilder,
+        home: TextbookManagementPage(pickPdf: () => picked.future),
+      ),
     );
     await tester.tap(find.byTooltip('导入'));
     await tester.pump();

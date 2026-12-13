@@ -11,6 +11,8 @@ import 'package:poemath/features/math/math_mistake_page.dart';
 import 'package:poemath/features/math/widgets/mistake_repractice_dialog.dart';
 import 'package:poemath/features/math/providers/math_providers.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
+
 class _FakeMistakeRepo extends MathMistakeRepository {
   _FakeMistakeRepo(this._mistakes);
 
@@ -83,7 +85,10 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [mathMistakeRepoProvider.overrideWithValue(repo)],
-        child: const MaterialApp(home: MathMistakePage()),
+        child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: MathMistakePage(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -108,7 +113,7 @@ void main() {
     await answer(tester, true);
     expect(repo.saved, isEmpty);
     expect(find.text('重练结果未保存'), findsOneWidget);
-    expect(find.byType(SnackBar), findsNothing);
+    expect(find.byKey(const ValueKey('app-feedback-toast')), findsNothing);
     await tester.tap(find.text('重试保存'));
     await tester.pumpAndSettle();
     expect(repo.attempts, 2);

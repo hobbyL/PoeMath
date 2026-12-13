@@ -373,8 +373,10 @@ class _MathMistakePageState extends ConsumerState<MathMistakePage> {
             );
             if (outcome == null) {
               if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('这道错题已移除，本次重练已结束')),
+                AppFeedback.show(
+                  context,
+                  '这道错题已移除，本次重练已结束',
+                  kind: AppFeedbackKind.info,
                 );
               }
               break;
@@ -415,14 +417,12 @@ class _MathMistakePageState extends ConsumerState<MathMistakePage> {
       }
       if (mounted && totalDone > 0) {
         final label = totalDone == batch.length ? '重练完成' : '本次已保存';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '$label：$totalDone 题中答对 $correctCount 题'
-              '（正确率 ${(correctCount / totalDone * 100).round()}%）',
-            ),
-            duration: const Duration(seconds: 3),
-          ),
+        AppFeedback.show(
+          context,
+          '$label：$totalDone 题中答对 $correctCount 题'
+          '（正确率 ${(correctCount / totalDone * 100).round()}%）',
+          kind: AppFeedbackKind.info,
+          duration: const Duration(seconds: 3),
         );
       }
     } finally {

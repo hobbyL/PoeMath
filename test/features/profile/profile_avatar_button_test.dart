@@ -16,6 +16,8 @@ import 'package:poemath/data/repositories/profile_avatar_repository.dart';
 import 'package:poemath/features/profile/providers/profile_avatar_providers.dart';
 import 'package:poemath/features/profile/widgets/profile_avatar_button.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
+
 import '../../helpers/hive_test_helper.dart';
 import '../../helpers/picture_story_fixture.dart';
 
@@ -75,6 +77,7 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
+          builder: appFeedbackTestBuilder,
           theme: theme,
           home: Scaffold(
             bottomNavigationBar: const SizedBox(height: 64),
@@ -172,7 +175,7 @@ void main() {
     await tester.pump();
     await finish(tester, container);
     expect(find.byKey(const ValueKey('profile-avatar-image')), findsOneWidget);
-    expect(find.byType(SnackBar), findsNothing);
+    expect(find.byKey(const ValueKey('app-feedback-toast')), findsNothing);
     picker.result = Completer();
     await openSources(tester);
     await choose(tester, '从相册选择');

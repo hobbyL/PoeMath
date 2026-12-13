@@ -8,6 +8,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:poemath/core/widgets/app_feedback.dart';
 import 'package:poemath/core/constants/app_constants.dart';
 import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
@@ -79,8 +80,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('保存失败，请重试')));
+        AppFeedback.show(context, '保存失败，请重试', kind: AppFeedbackKind.error);
       }
     } finally {
       if (mounted) setState(() => _saving = false);

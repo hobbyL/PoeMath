@@ -310,8 +310,10 @@ class _MathTextbookLessonPageState extends ConsumerState<MathTextbookLessonPage>
         _dirty = false;
       });
       ref.invalidate(mathTextbookCourseProvider(widget.bookId));
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(approve ? '本课内容审核已完成' : '课时草稿已保存')),
+      AppFeedback.show(
+        context,
+        approve ? '本课内容审核已完成' : '课时草稿已保存',
+        kind: AppFeedbackKind.success,
       );
     } on Object catch (error, stackTrace) {
       _report(error, stackTrace, '课时未保存，修改内容保留，请重试');

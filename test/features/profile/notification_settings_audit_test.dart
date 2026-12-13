@@ -8,6 +8,8 @@ import 'package:poemath/core/services/notification_service.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/features/profile/notification_settings_page.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
+
 class _Service extends Mock implements NotificationService {}
 
 _Service _service({
@@ -31,7 +33,10 @@ _Service _service({
 
 Future<void> _pump(WidgetTester tester, NotificationService service) async {
   await tester.pumpWidget(
-    MaterialApp(home: NotificationSettingsPage(notificationService: service)),
+    MaterialApp(
+      builder: appFeedbackTestBuilder,
+      home: NotificationSettingsPage(notificationService: service),
+    ),
   );
   await tester.pumpAndSettle();
 }
@@ -110,10 +115,12 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       MaterialApp(
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: const TextScaler.linear(2)),
-          child: child!,
+        builder: (context, child) => appFeedbackTestHost(
+          MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
         ),
         home: NotificationSettingsPage(
           notificationService: _service(enabled: true),

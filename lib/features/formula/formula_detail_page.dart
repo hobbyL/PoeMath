@@ -128,7 +128,7 @@ class _FormulaDetailPageState extends ConsumerState<FormulaDetailPage> {
   /// 关联公式导航入口，镜像 [_onTapSection] 的停止语义（10-08 F1 修复）：
   /// push 不销毁旧页——若带着在播音频导航，新页空闲态无停止入口，
   /// 旧朗读会在新页下继续播放。故与跨区切换同语义：朗读中先停止，
-  /// **stop 成功才导航**；失败则提示（SnackBar 由 [_stopSpeaking] 弹）并
+  /// **stop 成功才导航**；失败则提示（由 [_stopSpeaking] 显示）并
   /// 留在本页，播放态保留。
   Future<void> _onTapRelatedFormula(String id) async {
     if (_isPreparing) return;
@@ -155,10 +155,9 @@ class _FormulaDetailPageState extends ConsumerState<FormulaDetailPage> {
 
   /// 停止当前朗读并清理播放态。
   ///
-  /// 返回 stop 是否成功；失败时已弹 SnackBar，调用方不得启动新朗读。
+  /// 返回 stop 是否成功；失败时已显示错误反馈，调用方不得启动新朗读。
   /// stop 失败保留播放态：音频可能仍在播，页面不得显示空闲。
   Future<bool> _stopSpeaking() async {
-    final scaffold = ScaffoldMessenger.of(context);
     try {
       await _tts.stop();
     } on Exception catch (error, stackTrace) {
@@ -169,8 +168,7 @@ class _FormulaDetailPageState extends ConsumerState<FormulaDetailPage> {
         stackTrace: stackTrace,
       );
       if (mounted) {
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(const SnackBar(content: Text('停止朗读失败，请稍后重试')));
+        AppFeedback.show(context, '停止朗读失败，请稍后重试', kind: AppFeedbackKind.error);
       }
       return false;
     }
@@ -187,7 +185,6 @@ class _FormulaDetailPageState extends ConsumerState<FormulaDetailPage> {
 
   /// 播放指定区域文本（分句朗读 + onReady 解除遮罩）。
   Future<void> _startSpeak(int section, String text) async {
-    final scaffold = ScaffoldMessenger.of(context);
     setState(() {
       _isPreparing = true;
       _isStopping = false;
@@ -220,15 +217,10 @@ class _FormulaDetailPageState extends ConsumerState<FormulaDetailPage> {
         stackTrace: stackTrace,
       );
       if (mounted && _isCurrentSession(sessionId)) {
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(
-          SnackBar(
-            content: Text(
-              error is TtsException
-                  ? '朗读失败：${error.message}'
-                  : '朗读失败，请检查系统语音服务后重试',
-            ),
-          ),
+        AppFeedback.show(
+          context,
+          error is TtsException ? '朗读失败：${error.message}' : '朗读失败，请检查系统语音服务后重试',
+          kind: AppFeedbackKind.error,
         );
       }
     } finally {

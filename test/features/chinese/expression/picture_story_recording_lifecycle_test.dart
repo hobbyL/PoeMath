@@ -33,6 +33,7 @@ import '../../../helpers/parent_access_test_helper.dart';
 import '../../../helpers/picture_story_fixture.dart';
 import '../../../helpers/picture_story_feedback_fixture.dart';
 import '../../../helpers/recording_learning_activity_repository.dart';
+import '../../../helpers/app_feedback_test_host.dart';
 
 class _VisionSettings extends SettingsRepository {
   @override
@@ -360,7 +361,10 @@ void main() {
             return speech;
           }),
         ],
-        child: MaterialApp(home: PictureStoryPracticePage(promptId: promptId)),
+        child: MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: PictureStoryPracticePage(promptId: promptId),
+        ),
       ),
     );
     await tester.pump();
@@ -404,19 +408,31 @@ void main() {
     });
     addTearDown(client.close);
     await mount(tester, client: client);
+    await foreground(tester);
     tester.view.physicalSize = const Size(400, 700);
     await tester.pump();
-    await tester.tap(find.byTooltip('完成练习'));
-    await tester.pumpAndSettle();
     expect(
-      find
-          .descendant(
-            of: find.byType(SnackBar),
-            matching: find.text('请先点击“说一说”，录制一段表达。'),
+      tester
+          .widget<IconButton>(
+            find.byWidgetPredicate(
+              (widget) => widget is IconButton && widget.tooltip == '完成练习',
+            ),
           )
-          .hitTestable(),
-      findsOneWidget,
+          .onPressed,
+      isNotNull,
     );
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) => widget is IconButton && widget.tooltip == '完成练习',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('请先点击“说一说”，录制一段表达。'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('请先点击“说一说”，录制一段表达。'), findsOneWidget);
     expect(HiveBoxes.pictureStoryPractice.values.single.status, 'draft');
     expect(repository.completedSaves, 0);
     expect(requests, 0);
@@ -618,7 +634,13 @@ void main() {
     await tester.tap(find.text('下一问'));
     await tester.pump();
     expect(find.text('这道题还没有单独关联的回答。'), findsOneWidget);
-    await tester.tap(find.byTooltip('完成练习').first);
+    await tester.tap(
+      find
+          .byWidgetPredicate(
+            (widget) => widget is IconButton && widget.tooltip == '完成练习',
+          )
+          .first,
+    );
     await tester.pumpAndSettle();
     expect(find.textContaining('还有 1 道题没有单独关联的回答。'), findsOneWidget);
     await tester.tap(find.text('返回补充'));
@@ -760,13 +782,12 @@ void main() {
     expect(find.text('0 字'), findsOneWidget);
     await tester.tap(find.byTooltip('完成练习').first);
     await tester.pump();
-    expect(
-      find.descendant(
-        of: find.byType(SnackBar),
-        matching: find.text('请填写有意义的表达文字，不能只输入空白或标点。'),
-      ),
-      findsOneWidget,
+    await tester.scrollUntilVisible(
+      find.text('请填写有意义的表达文字，不能只输入空白或标点。'),
+      300,
+      scrollable: find.byType(Scrollable).first,
     );
+    expect(find.text('请填写有意义的表达文字，不能只输入空白或标点。'), findsOneWidget);
     final saved = HiveBoxes.pictureStoryPractice.values.single;
     expect(saved.status, 'draft');
     expect(saved.segments.single.answerText, '');

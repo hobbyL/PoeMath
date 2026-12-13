@@ -145,8 +145,8 @@ class _TodayPlanSectionState extends ConsumerState<TodayPlanSection> {
 
   Future<void> _open(TodayPlanTask task) async {
     if (_opening) return;
+    final feedback = AppFeedback.targetOf(context);
     setState(() => _opening = true);
-    final messenger = ScaffoldMessenger.of(context);
     final plan = ref.read(todayPlanProvider).asData?.value;
     try {
       switch (task.kind) {
@@ -203,8 +203,10 @@ class _TodayPlanSectionState extends ConsumerState<TodayPlanSection> {
               );
             }
             if (score < 0.8) {
-              messenger.showSnackBar(
-                const SnackBar(content: Text('本次测试未达 80%，复习尚未完成，明天再测')),
+              AppFeedback.show(
+                context,
+                '本次测试未达 80%，复习尚未完成，明天再测',
+                kind: AppFeedbackKind.warning,
               );
             }
           }
@@ -227,7 +229,7 @@ class _TodayPlanSectionState extends ConsumerState<TodayPlanSection> {
         error: error,
         stackTrace: stack,
       );
-      messenger.showSnackBar(const SnackBar(content: Text('任务未能更新，请重试')));
+      feedback.show('任务未能更新，请重试', kind: AppFeedbackKind.error);
     } finally {
       if (mounted) {
         ref.invalidate(todayPlanProvider);

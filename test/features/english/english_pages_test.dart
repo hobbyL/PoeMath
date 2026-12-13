@@ -42,6 +42,7 @@ import '../../helpers/hive_test_helper.dart';
 import '../../helpers/pet_collection_test_support.dart';
 import '../../helpers/narration_fakes.dart';
 import '../../helpers/parent_access_test_helper.dart';
+import '../../helpers/app_feedback_test_host.dart';
 
 class _Courses extends EnglishCourseRepository {
   EnglishCourse course = englishCourse();
@@ -167,10 +168,12 @@ void main() {
         ],
         child: MaterialApp(
           theme: AppTheme.resolve(subject: subject, brightness: brightness),
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(textScale)),
-            child: child!,
+          builder: (context, child) => appFeedbackTestHost(
+            MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(textScale)),
+              child: child!,
+            ),
           ),
           home: child,
         ),
@@ -258,6 +261,7 @@ void main() {
         ],
         child: MaterialApp.router(
           routerConfig: router,
+          builder: appFeedbackTestBuilder,
           theme: AppTheme.resolve(
             subject: AppSubject.poem,
             brightness: Brightness.light,
@@ -345,6 +349,7 @@ void main() {
         overrides: overrides(englishBooks: List.filled(12, book)),
         child: MaterialApp.router(
           routerConfig: router,
+          builder: appFeedbackTestBuilder,
           theme: AppTheme.resolve(
             subject: AppSubject.poem,
             brightness: Brightness.light,
@@ -445,6 +450,7 @@ void main() {
           }),
         ],
         child: MaterialApp.router(
+          builder: appFeedbackTestBuilder,
           theme: AppTheme.resolve(
             subject: AppSubject.poem,
             brightness: Brightness.light,
@@ -606,6 +612,7 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
+          builder: appFeedbackTestBuilder,
           home: EnglishStudyPage(
             bookId: book.pdfSha256,
             lessonId: lesson.id,
@@ -635,7 +642,7 @@ void main() {
     expect(players.single.disposed, isTrue);
     expect(tester.widget<IconButton>(button).tooltip, '听一听');
     expect(find.byIcon(Icons.volume_up_outlined), findsOneWidget);
-    expect(find.byType(SnackBar), findsNothing);
+    expect(find.byKey(const ValueKey('app-feedback-toast')), findsNothing);
 
     final card = find.byKey(const ValueKey('english-vocabulary-detail-card'));
     final practice = find.byKey(
@@ -666,7 +673,7 @@ void main() {
         () => tester.widget<IconButton>(button).tooltip == '听一听',
       );
       expect(find.text('示范播放完成'), findsNothing);
-      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byKey(const ValueKey('app-feedback-toast')), findsNothing);
       expect(tester.getRect(practice), practiceBounds);
       expect(synth.texts, ['red kite']);
     }
@@ -678,7 +685,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.descendant(
-        of: find.byType(SnackBar),
+        of: find.byKey(const ValueKey('app-feedback-toast')),
         matching: find.text('暂无英语音色，请在“音频设置”中选择或刷新音色'),
       ),
       findsOneWidget,
@@ -741,6 +748,7 @@ void main() {
         UncontrolledProviderScope(
           container: container,
           child: MaterialApp(
+            builder: appFeedbackTestBuilder,
             home: EnglishStudyPage(
               bookId: book.pdfSha256,
               lessonId: lesson.id,
@@ -1043,6 +1051,7 @@ void main() {
       ProviderScope(
         overrides: overrides(),
         child: MaterialApp.router(
+          builder: appFeedbackTestBuilder,
           theme: AppTheme.resolve(
             subject: AppSubject.poem,
             brightness: Brightness.light,
@@ -1443,7 +1452,10 @@ void main() {
           ...overrides(),
           englishProgressRepositoryProvider.overrideWith((ref, id) => progress),
         ],
-        child: MaterialApp.router(routerConfig: router),
+        child: MaterialApp.router(
+          routerConfig: router,
+          builder: appFeedbackTestBuilder,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -1505,8 +1517,6 @@ void main() {
     await tester.runAsync(() => tester.tap(find.text('完成练习')));
     await until(tester, () => find.text('保存失败，请重试').evaluate().isNotEmpty);
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(SnackBar), const Offset(0, 100));
-    await tester.pumpAndSettle();
     router.go('/missing');
     await tester.pumpAndSettle();
     router.go(path);
@@ -1559,7 +1569,10 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: overrides(),
-        child: MaterialApp.router(routerConfig: router),
+        child: MaterialApp.router(
+          routerConfig: router,
+          builder: appFeedbackTestBuilder,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -1648,7 +1661,10 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: overrides(),
-        child: MaterialApp.router(routerConfig: router),
+        child: MaterialApp.router(
+          routerConfig: router,
+          builder: appFeedbackTestBuilder,
+        ),
       ),
     );
     await tester.tap(find.text('单词详情入口'));
@@ -1785,7 +1801,10 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: overrides(),
-        child: MaterialApp.router(routerConfig: router),
+        child: MaterialApp.router(
+          routerConfig: router,
+          builder: appFeedbackTestBuilder,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -1854,6 +1873,7 @@ void main() {
       ProviderScope(
         overrides: overrides(),
         child: MaterialApp.router(
+          builder: appFeedbackTestBuilder,
           theme: AppTheme.resolve(
             subject: AppSubject.poem,
             brightness: Brightness.light,
@@ -2003,7 +2023,10 @@ void main() {
           ...overrides(),
           englishProgressRepositoryProvider.overrideWith((ref, id) => progress),
         ],
-        child: MaterialApp.router(routerConfig: router),
+        child: MaterialApp.router(
+          routerConfig: router,
+          builder: appFeedbackTestBuilder,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -2020,8 +2043,6 @@ void main() {
     await tester.runAsync(() => tester.tap(find.text('完成练习')));
     await until(tester, () => find.text('保存失败，请重试').evaluate().isNotEmpty);
     expect(progress.load().attempts, isEmpty);
-    await tester.pumpAndSettle();
-    await tester.drag(find.byType(SnackBar), const Offset(0, 100));
     await tester.pumpAndSettle();
     final drafts = PracticeDraftRepository();
     final scope = '${book.pdfSha256}/unit-1-p2/meaning/false/false/$targetKey';

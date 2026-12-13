@@ -301,10 +301,9 @@ class _MathAiExplainSheetState extends ConsumerState<MathAiExplainSheet> {
     await _startSpeak(text);
   }
 
-  /// 停止当前朗读并清理播放态。返回 stop 是否成功；失败时已弹 SnackBar。
+  /// 停止当前朗读并清理播放态。返回 stop 是否成功；失败时已显示错误反馈。
   /// 失败保留 `_isSpeaking`（音频可能仍在播），让后续点击继续走停止路由。
   Future<bool> _stopSpeaking() async {
-    final scaffold = ScaffoldMessenger.of(context);
     try {
       await _tts.stop();
     } on Exception catch (error, stackTrace) {
@@ -315,8 +314,7 @@ class _MathAiExplainSheetState extends ConsumerState<MathAiExplainSheet> {
         stackTrace: stackTrace,
       );
       if (mounted) {
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(const SnackBar(content: Text('停止朗读失败，请稍后重试')));
+        AppFeedback.show(context, '停止朗读失败，请稍后重试', kind: AppFeedbackKind.error);
       }
       return false;
     }
@@ -328,7 +326,6 @@ class _MathAiExplainSheetState extends ConsumerState<MathAiExplainSheet> {
   /// 朗读解析内容（按标点分句）。会话令牌护栏复用诗词侧纪律：
   /// `Future.sync` 使「捕获会话 id」一定先于任何异常/回调被观察到。
   Future<void> _startSpeak(String text) async {
-    final scaffold = ScaffoldMessenger.of(context);
     setState(() {
       _isPreparing = true;
       _isSpeaking = true;
@@ -356,15 +353,10 @@ class _MathAiExplainSheetState extends ConsumerState<MathAiExplainSheet> {
         stackTrace: stackTrace,
       );
       if (mounted && _isCurrentSession(sessionId)) {
-        scaffold.clearSnackBars();
-        scaffold.showSnackBar(
-          SnackBar(
-            content: Text(
-              error is TtsException
-                  ? '朗读失败：${error.message}'
-                  : '朗读失败，请检查系统语音服务后重试',
-            ),
-          ),
+        AppFeedback.show(
+          context,
+          error is TtsException ? '朗读失败：${error.message}' : '朗读失败，请检查系统语音服务后重试',
+          kind: AppFeedbackKind.error,
         );
       }
     } finally {

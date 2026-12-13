@@ -26,6 +26,7 @@ import 'package:poemath/features/home/learning_calendar_page.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/home/providers/today_plan_providers.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/day_key_override.dart';
 import '../../helpers/hive_test_helper.dart';
 
@@ -143,12 +144,14 @@ Future<({GoRouter router, ProviderContainer container})> _mount(
         child: MaterialApp.router(
           routerConfig: router,
           theme: AppTheme.resolve(subject: subject, brightness: brightness),
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              textScaler: TextScaler.linear(scale),
-              disableAnimations: true,
+          builder: (context, child) => appFeedbackTestHost(
+            MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(scale),
+                disableAnimations: true,
+              ),
+              child: PageAnimationScope(enabled: false, child: child!),
             ),
-            child: PageAnimationScope(enabled: false, child: child!),
           ),
         ),
       ),

@@ -27,8 +27,10 @@ Future<bool?> showMistakeRepractice(
   final problem = mistake.originalProblem;
   if (mistake.errorType == VerticalAttempt.errorCategory &&
       (problem == null || !VerticalAttempt.supports(problem))) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('本题过程记录不完整，暂时无法回练，请选择同类新题')),
+    AppFeedback.show(
+      context,
+      '本题过程记录不完整，暂时无法回练，请选择同类新题',
+      kind: AppFeedbackKind.error,
     );
     return Future.value();
   }

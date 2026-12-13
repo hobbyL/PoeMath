@@ -3,12 +3,12 @@
 // 诗词详情页区域点击播放回归测试（任务 10-06-poem-detail-tap-play）：
 // - AppBar 播放按钮移除，点击正文整块区域朗读全文
 // - 折叠区展开后点击内容播放该区域文本
-// - 云端合成期间 loading 遮罩拦截重复点击，首段就绪后解除
+// - 云端合成期间顶部状态提示可见，重复点击不会创建新会话
 // - 播放中点击语义：同区域停止 / 跨区域切换
 // - 审查修复（任务 10-06-tap-play-review-fix）：stop 失败不切换（无双读）、
 //   切换窗口期连点仅启动一次新朗读
 // - 二轮审查修复（任务 10-07-tts-session-token）：stop 失败保留播放态、
-//   同区停止重入守卫、`_isPreparing` 代码守卫真覆盖（绕过遮罩的等价时序）、
+//   同区停止重入守卫、`_isPreparing` 代码守卫真覆盖（直接调用点击回调）、
 //   云端播放失败及系统回调的页面级联恢复
 
 import 'dart:async';
@@ -29,6 +29,8 @@ import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/features/poem/poem_detail_page.dart';
 import 'package:poemath/features/poem/providers/poem_providers.dart';
+
+import '../../helpers/app_feedback_test_host.dart';
 
 class _MockTtsService extends Mock implements TtsService {}
 
@@ -70,8 +72,8 @@ class _SessionIds {
 
 /// 可控朗读脚本：模拟 speakLines/speakSentences 的两阶段时序。
 ///
-/// - 阶段一（合成期）：Future 挂起，对应页面遮罩期
-/// - [signalReady]：触发 onReady 回调（首段音频开始播放），遮罩解除
+/// - 阶段一（合成期）：Future 挂起，对应页面准备状态
+/// - [signalReady]：触发 onReady 回调（首段音频开始播放），准备状态解除
 /// - 阶段二（朗读期）：Future 继续挂起，对应页面朗读中状态
 /// - [signalFinish]：朗读 Future 完成，页面回到空闲
 class _SpeakScript {
@@ -189,20 +191,19 @@ Future<void> _pumpPage(WidgetTester tester, TtsService tts) async {
         isFavoriteProvider(_poemId).overrideWith((ref) => false),
         poemProgressProvider(_poemId).overrideWith((ref) => null),
       ],
-      child: const MaterialApp(home: PoemDetailPage(poemId: _poemId)),
+      child: const MaterialApp(
+        builder: appFeedbackTestBuilder,
+        home: PoemDetailPage(poemId: _poemId),
+      ),
     ),
   );
   // 等待 AnimatedPageBody 入场动画完成。
   await tester.pump(const Duration(milliseconds: 500));
 }
 
-/// 绕过遮罩的等价时序（AC5）：直接调用遮罩层下可点区域的 onTap 回调。
-///
-/// 遮罩 Container 在命中测试层拦截指针，tester 的手势永远送达遮罩——
-/// 这里取得目标文本最近的 InkWell 祖先并直接调用其 onTap，等价于
-/// 「遮罩不存在时用户再次点击」，用于验证 `_isPreparing` 代码守卫
-/// （删守卫此路径必须红：会发起第二次 stop / 新朗读）。
-Future<void> _tapUnderOverlay(WidgetTester tester, Finder textFinder) async {
+/// 直接调用目标 InkWell 的 onTap，验证 `_isPreparing` 自身能守住重复触发，
+/// 不依赖顶部提示拦截手势。
+Future<void> _invokeTapHandler(WidgetTester tester, Finder textFinder) async {
   final inkWell = tester.widget<InkWell>(
     find.ancestor(of: textFinder, matching: find.byType(InkWell)).first,
   );
@@ -323,7 +324,7 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('合成挂起期间遮罩可见且重复点击不二次请求', (tester) async {
+  testWidgets('合成挂起期间顶部状态可见且重复点击不二次请求', (tester) async {
     final script = _stubSpeakLines(tts, sessions, autoComplete: false);
 
     await _pumpPage(tester, tts);
@@ -331,12 +332,25 @@ void main() {
     await tester.tap(find.text('床前明月光，'));
     await tester.pump();
 
-    // 遮罩期：loading 可见。
-    expect(find.text('语音合成中…'), findsOneWidget);
+    // 与英语教材点读一致：顶部轻提示显示准备状态，不遮挡正文。
+    expect(find.text('正在准备朗读…'), findsOneWidget);
+    expect(find.byKey(const ValueKey('poem-audio-status')), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('床前明月光，'), findsOneWidget);
+    final statusRect = tester.getRect(
+      find.byKey(const ValueKey('poem-audio-status')),
+    );
+    expect(
+      statusRect.center.dx,
+      closeTo(
+        tester.view.physicalSize.width / tester.view.devicePixelRatio / 2,
+        1,
+      ),
+    );
+    expect(statusRect.top, lessThan(tester.view.physicalSize.height / 2));
 
-    // 遮罩层吸收点击（Container 命中测试拦截），正文不再收到手势。
-    await tester.tap(find.text('床前明月光，'), warnIfMissed: false);
+    // 提示可透传点击；页面状态守卫阻止重复请求。
+    await tester.tap(find.text('床前明月光，'));
     await tester.pump();
 
     verify(
@@ -348,10 +362,10 @@ void main() {
     ).called(1);
     verifyNever(() => tts.stop());
 
-    // 首段就绪 → 遮罩解除，但朗读仍在进行（_isSpeaking 保持）。
+    // 首段就绪 → 准备状态解除，但朗读仍在进行（_isSpeaking 保持）。
     script.signalReady();
     await tester.pump();
-    expect(find.text('语音合成中…'), findsNothing);
+    expect(find.text('正在准备朗读…'), findsNothing);
 
     script.signalFinish();
     await tester.pump();
@@ -368,10 +382,10 @@ void main() {
     await tester.tap(find.text('床前明月光，'));
     await tester.pump();
 
-    // 首段就绪：遮罩解除，speakLines 的 Future 仍挂起（朗读进行中）。
+    // 首段就绪：准备状态解除，speakLines 的 Future 仍挂起（朗读进行中）。
     script.signalReady();
     await tester.pump();
-    expect(find.text('语音合成中…'), findsNothing);
+    expect(find.text('正在准备朗读…'), findsNothing);
 
     // 朗读中点击正文 → stop 被调用。
     await tester.tap(find.text('床前明月光，'));
@@ -454,7 +468,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('停止朗读失败，请稍后重试'), findsOneWidget);
-    expect(find.text('语音合成中…'), findsNothing);
+    expect(find.text('正在准备朗读…'), findsNothing);
     // 新朗读未启动：speakSentences 零调用，speakLines 仍只有正文那一次。
     verifyNever(
       () => tts.speakSentences(any<String>(), onReady: any(named: 'onReady')),
@@ -483,7 +497,7 @@ void main() {
       sessions,
       autoComplete: false,
     );
-    // stop 挂起：制造「先置遮罩 → await stop」的切换窗口期（R3）。
+    // stop 挂起：制造「先显示停止状态 → await stop」的切换窗口期（R3）。
     final stopGate = Completer<void>();
     when(() => tts.stop()).thenAnswer((_) => stopGate.future);
 
@@ -500,22 +514,20 @@ void main() {
     contentScript.signalReady();
     await tester.pump();
 
-    // 第一次点击译文内容：进入切换窗口期，遮罩立即出现。
-    // 停止窗口期遮罩文案为停止语义（缺陷 7）。
+    // 第一次点击译文内容：进入切换窗口期，停止状态立即出现。
     await tester.tap(find.text(_poem.translation));
     await tester.pump();
     expect(find.text('正在停止…'), findsOneWidget);
-    expect(find.text('语音合成中…'), findsNothing);
+    expect(find.text('正在准备朗读…'), findsNothing);
 
-    // 窗口期第二次点击（遮罩吸收）：Container 命中测试拦截手势。
-    await tester.tap(find.text(_poem.translation), warnIfMissed: false);
+    // 状态提示透传点击，页面状态守卫拒绝第二次停止请求。
+    await tester.tap(find.text(_poem.translation));
     await tester.pump();
 
-    // 窗口期第三次点击（AC5 真覆盖）：绕过遮罩命中测试，直接调用遮罩
-    // 层下译文 InkWell 的 onTap——等价于遮罩不存在时的再次点击，
+    // 再直接调用译文 InkWell 的 onTap，确认守卫不依赖手势命中行为，
     // 验证 `if (_isPreparing) return` 代码守卫。临时删除该守卫时
     // 此用例必须红（第二次 stop + 第二次 speakSentences）。
-    await _tapUnderOverlay(tester, find.text(_poem.translation));
+    await _invokeTapHandler(tester, find.text(_poem.translation));
 
     // stop 放行 → 仅启动一次新朗读，stop 也只被调用一次。
     stopGate.complete();
@@ -555,8 +567,8 @@ void main() {
     await tester.pump();
 
     expect(find.text('停止朗读失败，请稍后重试'), findsOneWidget);
-    // 遮罩不挂死（R2：stop 失败也复位 _isPreparing）。
-    expect(find.text('语音合成中…'), findsNothing);
+    // 停止状态及时解除（R2：stop 失败也复位 _isPreparing）。
+    expect(find.text('正在准备朗读…'), findsNothing);
 
     // 再点同区域：_isSpeaking 保留 → 再次走停止路由，不直达新朗读。
     when(() => tts.stop()).thenAnswer((_) async {});
@@ -580,7 +592,7 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('同区停止挂起期连点：stop 恰好一次且遮罩及时解除（AC3）', (tester) async {
+  testWidgets('同区停止挂起期连点：stop 恰好一次且提示及时解除（AC3）', (tester) async {
     final script = _stubSpeakLines(tts, sessions, autoComplete: false);
     // stop 挂起：制造同区停止窗口期。
     final stopGate = Completer<void>();
@@ -593,23 +605,23 @@ void main() {
     script.signalReady();
     await tester.pump();
 
-    // 第一次点击同区域：进入停止窗口期，遮罩立即出现（R2：同区停止
+    // 第一次点击同区域：进入停止窗口期，状态提示立即出现（R2：同区停止
     // 分支与切换分支一致的重入守卫）；文案为停止语义（缺陷 7 / AC5）。
     await tester.tap(find.text('床前明月光，'));
     await tester.pump();
     expect(find.text('正在停止…'), findsOneWidget);
-    expect(find.text('语音合成中…'), findsNothing);
+    expect(find.text('正在准备朗读…'), findsNothing);
 
-    // 窗口期连点：遮罩吸收 + 绕过遮罩直接调用正文 InkWell onTap
-    // 验证 `_isPreparing` 代码守卫（缺陷 5：删守卫此用例必须红）。
-    await tester.tap(find.text('床前明月光，'), warnIfMissed: false);
-    await _tapUnderOverlay(tester, find.text('床前明月光，'));
+    // 窗口期连点会透传至正文；页面状态守卫必须拒绝第二次 stop。
+    await tester.tap(find.text('床前明月光，'));
+    await tester.pump();
+    await _invokeTapHandler(tester, find.text('床前明月光，'));
 
-    // stop 放行（成功）→ 恰好一次 stop，遮罩解除，页面回空闲。
+    // stop 放行（成功）→ 恰好一次 stop，状态提示解除，页面回空闲。
     stopGate.complete();
     await tester.pump();
     verify(() => tts.stop()).called(1);
-    expect(find.text('语音合成中…'), findsNothing);
+    expect(find.text('正在准备朗读…'), findsNothing);
     expect(find.text('正在停止…'), findsNothing);
 
     // 收尾：放行挂起的朗读 Future。
@@ -635,17 +647,17 @@ void main() {
     // 第一次点击同区域进入停止窗口期，连点被守卫拦截。
     await tester.tap(find.text('床前明月光，'));
     await tester.pump();
-    await _tapUnderOverlay(tester, find.text('床前明月光，'));
+    await _invokeTapHandler(tester, find.text('床前明月光，'));
 
-    // stop 以失败放行：恰一次 stop、恰一次 SnackBar——若 `_isPreparing`
+    // stop 以失败放行：恰一次 stop、恰一次错误反馈——若 `_isPreparing`
     // 守卫缺失，第二次 stop 也会触发提示（与事实相反的误报）。
     stopGate.completeError(const TtsException('停止失败'));
     await tester.pump();
 
     verify(() => tts.stop()).called(1);
     expect(find.text('停止朗读失败，请稍后重试'), findsOneWidget);
-    // 遮罩不挂死（R2），播放态由 R1 语义保留（_isSpeaking 不复位）。
-    expect(find.text('语音合成中…'), findsNothing);
+    // 提示不挂住（R2），播放态由 R1 语义保留（_isSpeaking 不复位）。
+    expect(find.text('正在准备朗读…'), findsNothing);
 
     // 收尾：恢复 stop stub 并放行挂起的朗读 Future。
     when(() => tts.stop()).thenAnswer((_) async {});
@@ -658,7 +670,7 @@ void main() {
 
   testWidgets('云端首行播放失败立即提示，恢复页面且不跳行', (tester) async {
     // 真实 TtsService 级联：HTTP 恒成功（合成成功）+ 播放器恒抛错
-    // → 首行失败立即上抛 → 页面现有 catch 走 SnackBar。
+    // → 首行失败立即上抛 → 页面现有 catch 显示错误反馈。
     final settings = _MockSettingsRepository();
     when(() => settings.ttsCloudEnabled).thenReturn(true);
     when(() => settings.ttsCloudVoice).thenReturn(kDefaultWorkerVoice);
@@ -689,10 +701,10 @@ void main() {
 
     expect(player.playFailures, 1);
     expect(engine.spokenTexts, isEmpty); // 不回退系统双读
-    // R2：服务文案（云端音频播放失败）透传到 SnackBar，不再被硬编码
+    // R2：服务文案（云端音频播放失败）透传，不再被硬编码
     // 「请检查系统语音服务」误导排查方向。
     expect(find.text('朗读失败：云端音频播放失败，请稍后重试'), findsOneWidget);
-    expect(find.text('语音合成中…'), findsNothing);
+    expect(find.text('正在准备朗读…'), findsNothing);
     expect(_highlightedLines(tester), isEmpty);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -706,7 +718,11 @@ void main() {
       when(() => settings.ttsVoice).thenReturn(null);
       final pending = Completer<dynamic>();
       final engine = _RecordingFlutterTts()..pending = pending;
-      final service = TtsService(settings, flutterTts: engine, allowSystemFallback: true);
+      final service = TtsService(
+        settings,
+        flutterTts: engine,
+        allowSystemFallback: true,
+      );
       await _pumpPage(tester, service);
       await tester.tap(find.text('床前明月光，'));
       await tester.pump();
@@ -720,7 +736,7 @@ void main() {
       await tester.pump();
       expect(pending.isCompleted, isFalse);
       expect(_highlightedLines(tester), isEmpty);
-      expect(find.text('语音合成中…'), findsNothing);
+      expect(find.text('正在准备朗读…'), findsNothing);
       if (callback == 'error') {
         expect(find.text('朗读失败：语音引擎异常：engine failed'), findsOneWidget);
       }
@@ -843,12 +859,12 @@ void main() {
     contentScript.signalReady();
     await tester.pump();
 
-    // 切到译文并让新会话进入「朗读中」（遮罩已解除）。
+    // 切到译文并让新会话进入「朗读中」（准备提示已解除）。
     await tester.tap(find.text(_poem.translation));
     await tester.pump();
     translationScript.signalReady();
     await tester.pump();
-    expect(find.text('语音合成中…'), findsNothing);
+    expect(find.text('正在准备朗读…'), findsNothing);
     expect(find.byIcon(Icons.graphic_eq), findsOneWidget);
 
     // 旧会话的 Future 此刻才终结：其 finally 携带旧 sessionId，不得把

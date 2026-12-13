@@ -76,14 +76,10 @@ class _TextbookCourseReviewPageState
       final path = await ref.read(textbookPathProvider(book.pdfSha256).future);
       if (!mounted) return;
       if (entry == null || path == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              path == null
-                  ? '请先下载或导入这本书的 PDF'
-                  : '此 PDF 尚无可核验的书目来源，可阅读原书或导入课程草稿',
-            ),
-          ),
+        AppFeedback.show(
+          context,
+          path == null ? '请先下载或导入这本书的 PDF' : '此 PDF 尚无可核验的书目来源，可阅读原书或导入课程草稿',
+          kind: AppFeedbackKind.info,
         );
         return;
       }
@@ -103,8 +99,11 @@ class _TextbookCourseReviewPageState
         stackTrace: stackTrace,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('原书或书目读取失败，请重试整理')));
+        AppFeedback.show(
+          context,
+          '原书或书目读取失败，请重试整理',
+          kind: AppFeedbackKind.error,
+        );
       }
     } finally {
       _starting = false;
@@ -130,8 +129,7 @@ class _TextbookCourseReviewPageState
       );
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('草稿导出失败，请重试')));
+        AppFeedback.show(context, '草稿导出失败，请重试', kind: AppFeedbackKind.error);
       }
     }
   }
@@ -285,8 +283,11 @@ class _TextbookCourseReviewPageState
       if (mounted) {
         ref.invalidate(textbookCourseProvider(book.pdfSha256));
         ref.invalidate(textbookCourseDocumentProvider(book.pdfSha256));
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('已导入课程草稿，可逐项编辑和审核')));
+        AppFeedback.show(
+          context,
+          '已导入课程草稿，可逐项编辑和审核',
+          kind: AppFeedbackKind.success,
+        );
       }
     } on Object catch (error, stackTrace) {
       AppLogger.e(
@@ -296,12 +297,10 @@ class _TextbookCourseReviewPageState
         stackTrace: stackTrace,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              error is FormatException ? error.message : '课程草稿导入失败，请重试',
-            ),
-          ),
+        AppFeedback.show(
+          context,
+          error is FormatException ? error.message : '课程草稿导入失败，请重试',
+          kind: AppFeedbackKind.error,
         );
       }
     } finally {
@@ -346,8 +345,7 @@ class _TextbookCourseReviewPageState
       }
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('课程读取失败，请重试打开')));
+        AppFeedback.show(context, '课程读取失败，请重试打开', kind: AppFeedbackKind.error);
       }
     }
   }
@@ -663,8 +661,11 @@ class _TextbookCourseLessonPageState
       if (mounted) await _reload();
     } on FormatException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(error.message.toString())));
+        AppFeedback.show(
+          context,
+          error.message.toString(),
+          kind: AppFeedbackKind.info,
+        );
       }
     }
   }
@@ -907,12 +908,10 @@ class _TextbookCoveragePageState extends ConsumerState<_TextbookCoveragePage> {
       if (mounted) Navigator.pop(context, pack);
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              error is FormatException ? error.message : '保存失败，请重试',
-            ),
-          ),
+        AppFeedback.show(
+          context,
+          error is FormatException ? error.message : '保存失败，请重试',
+          kind: AppFeedbackKind.error,
         );
       }
     } finally {

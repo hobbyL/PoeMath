@@ -118,14 +118,18 @@ class _TextbookCacheSheetState extends ConsumerState<TextbookCacheSheet> {
       assertParentAccess(context);
       await action();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(danger ? '已删除$label' : '已清理$label')),
+      AppFeedback.show(
+        context,
+        danger ? '已删除$label' : '已清理$label',
+        kind: AppFeedbackKind.success,
       );
       await _load();
     } on Object {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(danger ? '删除失败，请稍后重试' : '清理失败，请稍后重试')),
+      AppFeedback.show(
+        context,
+        danger ? '删除失败，请稍后重试' : '清理失败，请稍后重试',
+        kind: AppFeedbackKind.error,
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -226,8 +230,11 @@ class _TextbookCacheSheetState extends ConsumerState<TextbookCacheSheet> {
       ref.invalidate(englishProgressProvider(id));
     } on Object {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('删除失败，已删除的部分不会恢复，请稍后重试')));
+      AppFeedback.show(
+        context,
+        '删除失败，已删除的部分不会恢复，请稍后重试',
+        kind: AppFeedbackKind.warning,
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }

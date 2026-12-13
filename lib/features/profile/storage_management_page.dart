@@ -102,9 +102,12 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    final kind = message.startsWith('已清理')
+        ? AppFeedbackKind.success
+        : message.contains('正在使用') || message.contains('未完成')
+        ? AppFeedbackKind.warning
+        : AppFeedbackKind.error;
+    AppFeedback.show(context, message, kind: kind);
   }
 
   @override

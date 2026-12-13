@@ -14,6 +14,7 @@ import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/features/profile/image_generation_settings_page.dart';
 import 'package:poemath/features/profile/widgets/llm_provider_edit_dialog.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/hive_test_helper.dart';
 import '../../helpers/parent_access_test_helper.dart';
 import '../../helpers/picture_story_fixture.dart';
@@ -34,8 +35,8 @@ class _Store extends SecureCredentialStore {
 }
 
 Finder _field(String label) => find.byWidgetPredicate(
-      (widget) => widget is TextField && widget.decoration?.labelText == label,
-    );
+  (widget) => widget is TextField && widget.decoration?.labelText == label,
+);
 
 Future<void> _settle(WidgetTester tester, bool Function() condition) async {
   bool completed() =>
@@ -96,12 +97,14 @@ void main() {
         ],
         child: MaterialApp(
           home: const ImageGenerationSettingsPage(),
-          builder: (context, child) => PageAnimationScope(
-            enabled: false,
-            child: MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: TextScaler.linear(scale)),
-              child: child!,
+          builder: (context, child) => appFeedbackTestHost(
+            PageAnimationScope(
+              enabled: false,
+              child: MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
             ),
           ),
         ),
@@ -206,10 +209,10 @@ void main() {
       tester,
       () => settings.imageGenerationProviders.first.model == 'image-c',
     );
-    expect(
-      settings.imageGenerationProviders.first.models,
-      ['image-c', 'image-a'],
-    );
+    expect(settings.imageGenerationProviders.first.models, [
+      'image-c',
+      'image-a',
+    ]);
     expect(store.keys['a'], 'image-key-a');
     expect(requests.single.method, 'GET');
     expect(requests.single.url.path, '/v1/models');
@@ -275,9 +278,7 @@ void main() {
     await _settle(
       tester,
       () => find
-          .byKey(
-            const ValueKey('image-generation-test-preview'),
-          )
+          .byKey(const ValueKey('image-generation-test-preview'))
           .evaluate()
           .isNotEmpty,
     );

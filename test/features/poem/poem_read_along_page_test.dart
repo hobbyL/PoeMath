@@ -20,6 +20,7 @@ import 'package:poemath/features/poem/poem_read_along_page.dart';
 import 'package:poemath/features/poem/providers/poem_providers.dart';
 import 'package:poemath/features/poem/widgets/read_along_voice_status_button.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/hive_test_helper.dart';
 import '../../helpers/streaming_speech_fake.dart';
 
@@ -497,6 +498,7 @@ void main() {
   testWidgets('减少动画时状态按钮仍显示稳定的语义和图形', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
+        builder: appFeedbackTestBuilder,
         home: MediaQuery(
           data: MediaQueryData(
             disableAnimations: true,
@@ -545,6 +547,7 @@ Future<void> _pumpPage(
         speechRecognitionServiceFactoryProvider.overrideWithValue(() => speech),
       ],
       child: MaterialApp(
+        builder: appFeedbackTestBuilder,
         home: MediaQuery(
           data: const MediaQueryData(
             disableAnimations: true,

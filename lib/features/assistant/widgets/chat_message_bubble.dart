@@ -12,6 +12,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:poemath/core/widgets/app_feedback.dart';
 import 'package:poemath/core/services/llm/chat_message.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/widgets/colored_card.dart';
@@ -137,8 +138,11 @@ class ChatMessageBubble extends StatelessWidget {
 
   void _copy(BuildContext context) {
     Clipboard.setData(ClipboardData(text: text));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('已复制'), duration: Duration(seconds: 1)),
+    AppFeedback.show(
+      context,
+      '已复制',
+      kind: AppFeedbackKind.success,
+      duration: const Duration(seconds: 1),
     );
   }
 }

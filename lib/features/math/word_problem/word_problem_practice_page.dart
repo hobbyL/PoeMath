@@ -7,6 +7,7 @@
 
 import 'dart:async';
 
+import 'package:poemath/core/widgets/app_feedback.dart';
 import 'package:poemath/core/widgets/app_scaffold.dart';
 
 import 'dart:convert';
@@ -178,8 +179,11 @@ class _WordProblemPracticePageState
       if (!mounted) return;
       if (_ready) {
         // 快照解析完成后的落盘失败可在当前题重试，不能挡住结算按钮。
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('练习已恢复，进度或结算暂未保存，请重试')));
+        AppFeedback.show(
+          context,
+          '练习已恢复，进度或结算暂未保存，请重试',
+          kind: AppFeedbackKind.warning,
+        );
       } else {
         setState(() => _resumeError = '上次应用题暂时无法恢复，请返回首页放弃草稿后重试');
       }
@@ -378,8 +382,10 @@ class _WordProblemPracticePageState
         stackTrace: stackTrace,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('本题进度暂未保存，下一步会重试，请勿强制关闭应用')),
+        AppFeedback.show(
+          context,
+          '本题进度暂未保存，下一步会重试，请勿强制关闭应用',
+          kind: AppFeedbackKind.warning,
         );
       }
     } finally {
@@ -411,8 +417,11 @@ class _WordProblemPracticePageState
       await _saveDraft();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('答题进度或结算保存失败，请重试')));
+        AppFeedback.show(
+          context,
+          '答题进度或结算保存失败，请重试',
+          kind: AppFeedbackKind.error,
+        );
       }
     } finally {
       _submitting = false;
@@ -609,9 +618,11 @@ class _WordProblemPracticePageState
       ...candidates.where((p) => p.done),
     ].take(_problems.length).toList();
     if (nextProblems.isEmpty) {
-      ScaffoldMessenger.of(
+      AppFeedback.show(
         context,
-      ).showSnackBar(const SnackBar(content: Text('同类题目已练完，可以在题库选择其他题目或生成新题')));
+        '同类题目已练完，可以在题库选择其他题目或生成新题',
+        kind: AppFeedbackKind.success,
+      );
       _returnToLibrary();
       return;
     }

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:poemath/core/widgets/app_feedback.dart';
 import 'package:poemath/data/repositories/pet_settings_repository.dart';
 import 'package:poemath/domain/pet/pet_assets.dart';
 import 'package:poemath/features/pet/pet_animation_controller.dart';
@@ -20,7 +22,6 @@ void showPetActionFeedback(
     return;
   }
   final ownerContext = ref.context;
-  final messenger = ScaffoldMessenger.of(context);
   final download = ref.read(petDownloadProvider(identity.packId));
   final assets = ref.read(petAssetServiceProvider);
   final service = assets.valueOrNull;
@@ -60,31 +61,43 @@ void showPetActionFeedback(
       service?.canDownload == true &&
       (result == PetPlaybackResult.missingPack ||
           result == PetPlaybackResult.unavailable && updateAvailable);
-  messenger.showSnackBar(
-    SnackBar(
-      content: Text(message),
-      action: canDownload
-          ? SnackBarAction(
-              label: updateAvailable ? '更新' : '下载',
-              onPressed: () async {
-                if (!ownerContext.mounted) return;
-                await ref
-                    .read(petDownloadProvider(identity.packId).notifier)
-                    .start();
-                if (!context.mounted ||
-                    !ownerContext.mounted ||
-                    !messenger.mounted) {
-                  return;
-                }
-                final state = ref.read(petDownloadProvider(identity.packId));
-                if (state.error != null || state.progress == 1) {
-                  messenger.showSnackBar(
-                    SnackBar(content: Text(state.error ?? '动画已准备好，请再试一次')),
-                  );
-                }
-              },
-            )
-          : null,
-    ),
+  final kind = switch (result) {
+    PetPlaybackResult.failed => AppFeedbackKind.error,
+    PetPlaybackResult.unavailable => AppFeedbackKind.warning,
+    PetPlaybackResult.missingPack =>
+      assets.hasError ? AppFeedbackKind.warning : AppFeedbackKind.info,
+    PetPlaybackResult.disabled => AppFeedbackKind.info,
+    _ => AppFeedbackKind.info,
+  };
+  AppFeedback.show(
+    ownerContext,
+    message,
+    kind: kind,
+    action: canDownload
+        ? AppFeedbackAction(
+            label: updateAvailable ? '更新' : '下载',
+            onPressed: () async {
+              if (!ownerContext.mounted) return;
+              await ref
+                  .read(petDownloadProvider(identity.packId).notifier)
+                  .start();
+              if (!ownerContext.mounted) return;
+              final state = ref.read(petDownloadProvider(identity.packId));
+              if (state.error != null) {
+                AppFeedback.show(
+                  ownerContext,
+                  state.error!,
+                  kind: AppFeedbackKind.error,
+                );
+              } else if (state.progress == 1) {
+                AppFeedback.show(
+                  ownerContext,
+                  '动画已准备好，请再试一次',
+                  kind: AppFeedbackKind.success,
+                );
+              }
+            },
+          )
+        : null,
   );
 }
