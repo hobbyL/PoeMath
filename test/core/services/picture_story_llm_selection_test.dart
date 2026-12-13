@@ -120,6 +120,39 @@ void main() {
   var primaryHttpFailure = false;
   Future<void> Function()? beforeGoodPlan;
 
+  PictureStoryGenerationService createService() =>
+      PictureStoryGenerationService(
+        images: images,
+        repository: repository,
+        llmFactory: (active) => createRuntimeLlmClient(
+          httpClient: transport,
+          settings: settings,
+          isActive: active,
+          onSelectionChanged: () =>
+              container.read(llmSelectionVersionProvider.notifier).state++,
+        ),
+        imageFactory: (active) => ImageGenerationClient(
+          isActive: active,
+          httpClient: MockClient((request) async {
+            imageRequests++;
+            // 多题先保存规划成功模型；单题生图前不调用或回写大模型。
+            expect(
+              settings.providerIdForScenario(LlmScenario.pictureStory) ??
+                  settings.llmActiveProviderId,
+              singleQuestion ? 'p1' : 'p2',
+            );
+            return http.Response(
+              jsonEncode({
+                'data': [
+                  {'b64_json': base64Encode(png)},
+                ],
+              }),
+              200,
+            );
+          }),
+        ),
+      );
+
   setUp(() async {
     ProfileScope.reset();
     await setUpHiveForTesting();
@@ -252,37 +285,7 @@ void main() {
         pictureStoryRepositoryProvider.overrideWithValue(repository),
       ],
     );
-    service = PictureStoryGenerationService(
-      images: images,
-      repository: repository,
-      llmFactory: (active) => createRuntimeLlmClient(
-        httpClient: transport,
-        settings: settings,
-        isActive: active,
-        onSelectionChanged: () =>
-            container.read(llmSelectionVersionProvider.notifier).state++,
-      ),
-      imageFactory: (active) => ImageGenerationClient(
-        isActive: active,
-        httpClient: MockClient((request) async {
-          imageRequests++;
-          // 多题先保存规划成功模型；单题生图前不调用或回写大模型。
-          expect(
-            settings.providerIdForScenario(LlmScenario.pictureStory) ??
-                settings.llmActiveProviderId,
-            singleQuestion ? 'p1' : 'p2',
-          );
-          return http.Response(
-            jsonEncode({
-              'data': [
-                {'b64_json': base64Encode(png)},
-              ],
-            }),
-            200,
-          );
-        }),
-      ),
-    );
+    service = createService();
   });
 
   tearDown(() async {
@@ -378,6 +381,8 @@ void main() {
       await service.discardDraft(draft);
       await HiveBoxes.close();
       await HiveBoxes.init();
+      // 模拟进程重启：依赖 Hive Box 的服务也需重建，验证持久化后的选择。
+      service = createService();
       requests.clear();
       final next = await generate();
       expect(next.readyCount, 2);
