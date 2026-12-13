@@ -149,7 +149,11 @@ void main() {
     engine = _FakeFlutterTts();
     when(() => settings.ttsSpeed).thenReturn(0.5);
     when(() => settings.ttsVoice).thenReturn(null);
-    service = TtsService(settings, allowSystemFallback: true, flutterTts: engine);
+    service = TtsService(
+      settings,
+      allowSystemFallback: true,
+      flutterTts: engine,
+    );
   });
 
   test('首次 speak 前启用完成等待，且只初始化一次', () async {
@@ -162,6 +166,34 @@ void main() {
     expect(awaitIndex, lessThan(firstSpeakIndex));
     expect(engine.awaitCompletionCallCount, 1);
     expect(service.isSpeaking, isFalse);
+  });
+
+  test('朗读开始时发布系统状态，正常结束和停止时清除', () async {
+    final playbackStates = <bool>[];
+    service = TtsService(
+      settings,
+      allowSystemFallback: true,
+      flutterTts: engine,
+      onPlaybackStateChanged: (active) async => playbackStates.add(active),
+    );
+    final first = Completer<dynamic>();
+    final second = Completer<dynamic>();
+    engine.controlledSpeaks.addAll(<Completer<dynamic>>[first, second]);
+
+    final firstPlayback = service.speak('自然结束');
+    await _flushMicrotasks();
+    expect(playbackStates, const <bool>[true]);
+    first.complete(1);
+    await firstPlayback;
+    expect(playbackStates, const <bool>[true, false]);
+
+    final secondPlayback = service.speak('手动停止');
+    await _flushMicrotasks();
+    expect(playbackStates, const <bool>[true, false, true]);
+    await service.stop();
+    await secondPlayback;
+
+    expect(playbackStates, const <bool>[true, false, true, false]);
   });
 
   test('逐行朗读严格等待上一行完成', () async {

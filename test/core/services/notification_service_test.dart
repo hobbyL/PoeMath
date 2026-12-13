@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -9,6 +10,9 @@ import '../../helpers/hive_test_helper.dart';
 
 class _MockNotificationsPlugin extends Mock
     implements FlutterLocalNotificationsPlugin {}
+
+class _MockAndroidNotificationsPlugin extends Mock
+    implements AndroidFlutterLocalNotificationsPlugin {}
 
 _MockNotificationsPlugin _createPlugin() {
   final plugin = _MockNotificationsPlugin();
@@ -67,6 +71,121 @@ void main() {
         ),
       ),
     ).called(1);
+  });
+
+  test('朗读状态使用静音持续通知，并在停止后清除', () async {
+    final previousPlatform = debugDefaultTargetPlatformOverride;
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = previousPlatform;
+    });
+
+    final plugin = _createPlugin();
+    when(
+      () => plugin.initialize(
+        any(),
+        onDidReceiveNotificationResponse: any(
+          named: 'onDidReceiveNotificationResponse',
+        ),
+      ),
+    ).thenAnswer((_) async => true);
+    when(
+      () => plugin.show(
+        any(),
+        any(),
+        any(),
+        any(),
+        payload: any(named: 'payload'),
+      ),
+    ).thenAnswer((_) async {});
+    final service = NotificationService.forTesting(
+      plugin: plugin,
+      localTimeZoneIdentifierResolver: () async => 'Asia/Shanghai',
+    );
+    await service.initialize();
+    clearInteractions(plugin);
+
+    await service.setSpeechPlaybackActive(true);
+    await service.setSpeechPlaybackActive(true);
+    final captured = verify(
+      () => plugin.show(1003, '正在朗读', '韵算语音播放中', captureAny(), payload: null),
+    ).captured.single;
+    final notification = captured as NotificationDetails;
+    final androidDetails = notification.android!;
+    expect(androidDetails.channelId, 'speech_playback');
+    expect(androidDetails.icon, 'ic_stat_audio');
+    expect(androidDetails.ongoing, isTrue);
+    expect(androidDetails.silent, isTrue);
+    expect(androidDetails.playSound, isFalse);
+    expect(androidDetails.enableVibration, isFalse);
+    expect(androidDetails.channelShowBadge, isFalse);
+
+    await service.setSpeechPlaybackActive(false);
+
+    verify(() => plugin.cancel(1003)).called(1);
+  });
+
+  test('首次朗读通知被关闭时请求 Android 授权一次，拒绝不影响后续清理', () async {
+    final previousPlatform = debugDefaultTargetPlatformOverride;
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = previousPlatform;
+    });
+
+    final plugin = _createPlugin();
+    final android = _MockAndroidNotificationsPlugin();
+    when(
+      () => plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >(),
+    ).thenReturn(android);
+    when(
+      () => plugin.initialize(
+        any(),
+        onDidReceiveNotificationResponse: any(
+          named: 'onDidReceiveNotificationResponse',
+        ),
+      ),
+    ).thenAnswer((_) async => true);
+    when(() => android.areNotificationsEnabled())
+        .thenAnswer((_) async => false);
+    when(() => android.getNotificationChannels()).thenAnswer((_) async => []);
+    when(() => android.canScheduleExactNotifications())
+        .thenAnswer((_) async => true);
+    when(() => android.requestNotificationsPermission())
+        .thenAnswer((_) async => false);
+    when(
+      () => plugin.show(
+        any(),
+        any(),
+        any(),
+        any(),
+        payload: any(named: 'payload'),
+      ),
+    ).thenAnswer((_) async {});
+    final service = NotificationService.forTesting(
+      plugin: plugin,
+      localTimeZoneIdentifierResolver: () async => 'Asia/Shanghai',
+    );
+    await service.initialize();
+    clearInteractions(plugin);
+
+    await service.setSpeechPlaybackActive(true);
+    await service.setSpeechPlaybackActive(false);
+    await service.setSpeechPlaybackActive(true);
+
+    verify(() => android.requestNotificationsPermission()).called(1);
+    verifyNever(
+      () => plugin.show(
+        1003,
+        any(),
+        any(),
+        any(),
+        payload: any(named: 'payload'),
+      ),
+    );
+    verify(() => plugin.cancel(1003)).called(1);
   });
 
   test('设备返回无效时区时停止通知初始化并抛出明确错误', () async {

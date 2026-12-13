@@ -74,6 +74,10 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin _plugin;
   final LocalTimeZoneIdentifierResolver _localTimeZoneIdentifierResolver;
   Future<void>? _initializeFuture;
+  Future<void> _speechPlaybackUpdateQueue = Future<void>.value();
+  bool? _speechPlaybackActive;
+  int _speechPlaybackRevision = 0;
+  bool _speechPermissionRequestAttempted = false;
   bool _initialized = false;
   bool _lastReconciliationSucceeded = true;
   bool? _lastExactAlarmCapability;
@@ -108,6 +112,7 @@ class NotificationService {
 
   static const int _notificationId = 1001;
   static const int _weeklyReportId = 1002;
+  static const int _speechPlaybackNotificationId = 1003;
   static const int _testNotificationId = 1004;
   static const _settingsChannel = MethodChannel(
     'com.poemath.app/notifications',
@@ -119,6 +124,10 @@ class NotificationService {
   static const String _weeklyChannelId = 'weekly_report';
   static const String _weeklyChannelName = '每周学习周报';
   static const String _weeklyChannelDescription = '每周日推送本周学习数据汇总';
+
+  static const String _speechPlaybackChannelId = 'speech_playback';
+  static const String _speechPlaybackChannelName = '语音播放状态';
+  static const String _speechPlaybackChannelDescription = '朗读期间显示播放状态';
 
   static const String _keyWeeklyEnabled = 'weekly_report_enabled';
 
@@ -148,6 +157,26 @@ class NotificationService {
       number: 1,
     ),
     iOS: DarwinNotificationDetails(),
+  );
+
+  static const _speechPlaybackNotificationDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      _speechPlaybackChannelId,
+      _speechPlaybackChannelName,
+      channelDescription: _speechPlaybackChannelDescription,
+      importance: Importance.defaultImportance,
+      priority: Priority.defaultPriority,
+      icon: 'ic_stat_audio',
+      playSound: false,
+      enableVibration: false,
+      silent: true,
+      ongoing: true,
+      autoCancel: false,
+      onlyAlertOnce: true,
+      channelShowBadge: false,
+      visibility: NotificationVisibility.private,
+      category: AndroidNotificationCategory.status,
+    ),
   );
 
   // ============ 通知载荷契约 ============
@@ -215,9 +244,87 @@ class NotificationService {
       settings,
       onDidReceiveNotificationResponse: _onDidReceiveNotificationResponse,
     );
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        // A process may be killed while TTS is playing. Clear its stale
+        // ongoing notification before the user can start a new session.
+        await _plugin.cancel(_speechPlaybackNotificationId);
+        _speechPlaybackActive ??= false;
+      } on Object catch (error) {
+        AppLogger.w('清理上次语音播放状态失败：$error', tag: 'Notify');
+      }
+    }
     _lastReconciliationSucceeded = await _reconcileStoredSchedules();
     _initialized = true;
     await _capturePendingLaunchPayload();
+  }
+
+  /// 在 Android 状态栏显示或清除朗读状态。
+  ///
+  /// 状态通过静音的持续通知承载：状态栏显示小图标，下拉通知栏显示文字。
+  /// 首次实际开始朗读且通知未授权时请求一次 Android 通知权限；用户拒绝后，
+  /// 朗读仍照常进行。
+  Future<void> setSpeechPlaybackActive(bool active) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    if (_speechPlaybackActive == active) return;
+    _speechPlaybackActive = active;
+    final revision = ++_speechPlaybackRevision;
+    final requestedState = active;
+    final update = _speechPlaybackUpdateQueue.catchError((Object _) {}).then((
+      _,
+    ) async {
+      // Skip a stale show/cancel if a newer playback transition arrived
+      // while the previous platform call was still pending.
+      if (revision != _speechPlaybackRevision) return;
+      await _updateSpeechPlaybackNotification(requestedState, revision);
+    });
+    _speechPlaybackUpdateQueue = update;
+    try {
+      await update;
+    } on Object catch (error) {
+      AppLogger.w('更新语音播放状态失败：$error', tag: 'Notify');
+    }
+  }
+
+  Future<void> _updateSpeechPlaybackNotification(
+    bool active,
+    int revision,
+  ) async {
+    try {
+      await initialize();
+      if (revision != _speechPlaybackRevision) return;
+      if (!active) {
+        await _plugin.cancel(_speechPlaybackNotificationId);
+        return;
+      }
+
+      final android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      if (android != null) {
+        var notificationsEnabled =
+            await android.areNotificationsEnabled() ?? true;
+        if (!notificationsEnabled && !_speechPermissionRequestAttempted) {
+          _speechPermissionRequestAttempted = true;
+          final granted = await android.requestNotificationsPermission();
+          notificationsEnabled =
+              granted ?? await android.areNotificationsEnabled() ?? true;
+        }
+        if (!notificationsEnabled) return;
+      }
+      if (revision != _speechPlaybackRevision) return;
+
+      await _plugin.show(
+        _speechPlaybackNotificationId,
+        '正在朗读',
+        '韵算语音播放中',
+        _speechPlaybackNotificationDetails,
+      );
+    } on Object catch (error) {
+      // A platform notification failure must never interrupt audio playback.
+      AppLogger.w('更新语音播放状态失败：$error', tag: 'Notify');
+    }
   }
 
   /// 前台/后台点击通知：透传 payload 给注入的回调。

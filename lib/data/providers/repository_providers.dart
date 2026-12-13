@@ -44,6 +44,7 @@ import 'package:poemath/core/services/speech/rust_online_asr_native_bridge.dart'
 import 'package:poemath/core/services/speech/tencent_speech_recognition_service.dart';
 import 'package:poemath/core/services/sound_service.dart';
 import 'package:poemath/core/services/haptic_service.dart';
+import 'package:poemath/core/services/notification_service.dart';
 import 'package:poemath/core/services/tts/worker_tts_client.dart';
 import 'package:poemath/core/services/tts/mimo_tts_client.dart';
 import 'package:poemath/core/services/tts/fish_tts_client.dart';
@@ -193,6 +194,8 @@ final ttsServiceProvider = Provider<TtsService>((ref) {
     mimoClient: ref.watch(mimoTtsClientProvider),
     fishClient: ref.watch(fishTtsClientProvider),
     pcmPlayerFactory: AudioStreamPcmPlayer.new,
+    onPlaybackStateChanged:
+        NotificationService.instance.setSpeechPlaybackActive,
   );
   ref.onDispose(service.dispose);
   return service;

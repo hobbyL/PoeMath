@@ -495,6 +495,29 @@ void main() {
     expect(counter.value, 3);
   });
 
+  test('云端播放状态在首段播放期间保持，停止后发出清除状态', () async {
+    final counter = _RequestCounter();
+    final player = _FakeCloudAudioPlayer(holdPlayback: true);
+    final playbackStates = <bool>[];
+    final service = TtsService(
+      _stubSettings(cloudEnabled: true),
+      allowSystemFallback: true,
+      flutterTts: _FakeFlutterTts(),
+      cloudClient: _client(counter),
+      cloudPlayer: player,
+      onPlaybackStateChanged: (active) async => playbackStates.add(active),
+    );
+
+    final task = service.speakLines(['正在播放的一行']);
+    await Future<void>.delayed(Duration.zero);
+    expect(player.played, hasLength(1));
+    expect(playbackStates, [true]);
+
+    await service.stop();
+    await task;
+    expect(playbackStates, [true, false]);
+  });
+
   test('云端路径 onReady 在首段播放发起前触发一次', () async {
     final counter = _RequestCounter();
     final player = _FakeCloudAudioPlayer(holdPlayback: true);

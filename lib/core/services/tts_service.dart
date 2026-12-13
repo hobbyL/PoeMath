@@ -49,6 +49,7 @@ class TtsService {
   final MimoTtsClient? _mimoClient;
   final FishTtsClient? _fishClient;
   final PcmStreamPlayer Function()? _pcmPlayerFactory;
+  final Future<void> Function(bool active)? onPlaybackStateChanged;
 
   /// 旧系统引擎的兼容接口，仅显式启用时可用；应用使用默认服务模式。
   final bool allowSystemFallback;
@@ -72,6 +73,7 @@ class TtsService {
 
   bool _initialized = false;
   bool _isSpeaking = false;
+  int? _playbackStateSessionId;
   _SystemSpeech? _systemSpeech;
 
   /// 用户停止或当前系统语音取消/出错后终止序列，新会话入口复位。
@@ -99,6 +101,7 @@ class TtsService {
     this._cloudPlayer,
     this._fileSynthesizer,
     this._narrationPlayerFactory,
+    this.onPlaybackStateChanged,
     this.allowSystemFallback = false,
   }) : _systemTts = flutterTts;
 
@@ -527,6 +530,29 @@ class TtsService {
   bool _sessionCompleted(int generation) =>
       !_stopRequested && generation == _sessionGeneration;
 
+  void _setPlaybackState(int generation, bool active) {
+    if (active) {
+      if (!_sessionCompleted(generation)) return;
+      _playbackStateSessionId = generation;
+    } else {
+      if (_playbackStateSessionId != generation) return;
+      _playbackStateSessionId = null;
+    }
+    final callback = onPlaybackStateChanged;
+    if (callback == null) return;
+    unawaited(
+      Future<void>.sync(() async => callback(active))
+          .catchError((Object error) {
+            AppLogger.w('更新系统朗读状态失败：$error', tag: _logTag);
+          }),
+    );
+  }
+
+  void _clearPlaybackState() {
+    final generation = _playbackStateSessionId;
+    if (generation != null) _setPlaybackState(generation, false);
+  }
+
   _SystemSpeech? get _currentSystemSpeech {
     final speech = _systemSpeech;
     return speech != null &&
@@ -651,7 +677,12 @@ class TtsService {
     if (generation != _sessionGeneration) return;
     _stopRequested = false;
     _isSpeaking = true;
-    await _refreshCloudState(forProviderPreview: backend != null);
+    try {
+      await _refreshCloudState(forProviderPreview: backend != null);
+    } on Object {
+      if (generation == _sessionGeneration) _isSpeaking = false;
+      rethrow;
+    }
     if (generation != _sessionGeneration) return;
     if (_activeBackend == TtsBackend.mimo) {
       if (_mimoClient == null || _mimoConfig == null) {
@@ -662,9 +693,17 @@ class TtsService {
         );
       }
       try {
-        await _streamMimoSegment(text, generation: generation, voice: voice);
+        await _streamMimoSegment(
+          text,
+          generation: generation,
+          voice: voice,
+          onFirstReady: () => _setPlaybackState(generation, true),
+        );
       } finally {
-        if (generation == _sessionGeneration) _isSpeaking = false;
+        if (generation == _sessionGeneration) {
+          _isSpeaking = false;
+          _setPlaybackState(generation, false);
+        }
       }
       return;
     }
@@ -687,12 +726,16 @@ class TtsService {
     try {
       final bytes = await _synthesizeStrict(text, voice: voice);
       if (generation != _sessionGeneration) return;
+      _setPlaybackState(generation, true);
       await _cloudPlayerResolved.play(bytes);
     } on Object {
       if (generation != _sessionGeneration) return;
       rethrow;
     } finally {
-      if (generation == _sessionGeneration) _isSpeaking = false;
+      if (generation == _sessionGeneration) {
+        _isSpeaking = false;
+        _setPlaybackState(generation, false);
+      }
     }
   }
 
@@ -791,6 +834,7 @@ class TtsService {
     void Function(int sessionId)? onReady,
     bool systemOnly = false,
   }) async {
+    _clearPlaybackState();
     final retiring = _retireNarration();
     _finishSystemSpeech();
     // 会话令牌在入口同步段捕获（任何 await 之前，含引擎初始化与云端
@@ -821,12 +865,18 @@ class TtsService {
       await _speakSegmentBestEffort(
         text,
         generation: generation,
-        onFirstReady: onReady == null ? null : () => onReady(generation),
+        onFirstReady: () {
+          _setPlaybackState(generation, true);
+          onReady?.call(generation);
+        },
         systemOnly: systemOnly,
       );
     } finally {
       // 过期会话不清位（新会话正持有 _isSpeaking），仅当前会话清零。
-      if (generation == _sessionGeneration) _isSpeaking = false;
+      if (generation == _sessionGeneration) {
+        _isSpeaking = false;
+        _setPlaybackState(generation, false);
+      }
     }
   }
 
@@ -935,6 +985,7 @@ class TtsService {
     void Function(int sessionId)? onReady,
     void Function(int sessionId)? onComplete,
   }) async {
+    _clearPlaybackState();
     var completed = false;
     _isSpeaking = true;
     try {
@@ -952,15 +1003,21 @@ class TtsService {
         await _speakSegmentBestEffort(
           segments[i],
           generation: generation,
-          onFirstReady: i == 0 && onReady != null
-              ? () => onReady(generation)
+          onFirstReady: i == 0
+              ? () {
+                  _setPlaybackState(generation, true);
+                  onReady?.call(generation);
+                }
               : null,
         );
       }
       completed = _sessionCompleted(generation);
     } finally {
       // 过期会话不清位（新会话正持有 _isSpeaking），仅当前会话清零。
-      if (generation == _sessionGeneration) _isSpeaking = false;
+      if (generation == _sessionGeneration) {
+        _isSpeaking = false;
+        _setPlaybackState(generation, false);
+      }
     }
 
     if (completed) onComplete?.call(generation);
@@ -968,6 +1025,7 @@ class TtsService {
 
   /// 停止朗读（云端与系统引擎均停止）。
   Future<void> stop() async {
+    _clearPlaybackState();
     _stopRequested = true;
     _finishSystemSpeech();
     final cancelling = _retireNarration();
@@ -1013,6 +1071,7 @@ class TtsService {
 
   /// 释放资源。
   void dispose() {
+    _clearPlaybackState();
     _stopRequested = true;
     _finishSystemSpeech();
     _retireNarration();
@@ -1087,6 +1146,7 @@ class TtsService {
     void Function(int index, NarrationAudioIdentity identity, int sessionId)?
     onAudioReady,
   }) {
+    _clearPlaybackState();
     cloudOnly = cloudOnly || !allowSystemFallback;
     if (systemOnly && cloudOnly) {
       throw ArgumentError('朗读不能同时限定为系统音色和云端音色');
@@ -1401,7 +1461,23 @@ class TtsService {
       player: player,
       isCurrent: current,
       prepare: prepare,
-      onState: onState,
+      onState: (state, sessionId) {
+        switch (state.status) {
+          case NarrationStatus.playing:
+            _setPlaybackState(sessionId, true);
+            break;
+          case NarrationStatus.paused:
+          case NarrationStatus.failed:
+          case NarrationStatus.completed:
+          case NarrationStatus.stopped:
+            _setPlaybackState(sessionId, false);
+            break;
+          case NarrationStatus.preparing:
+          case NarrationStatus.buffering:
+            break;
+        }
+        onState?.call(state, sessionId);
+      },
       onSegmentStart: onSegmentStart,
       onAudioReady: onAudioReady,
       cancelPreparation: () {
@@ -1423,12 +1499,14 @@ class TtsService {
           if (generation == _sessionGeneration) {
             _isSpeaking = false;
             _narration = null;
+            _setPlaybackState(generation, false);
           }
         },
         onError: (Object _, StackTrace __) {
           if (generation == _sessionGeneration) {
             _isSpeaking = false;
             _narration = null;
+            _setPlaybackState(generation, false);
           }
         },
       ),
