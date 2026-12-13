@@ -364,9 +364,35 @@ void main() {
       {MathSection.textbook},
     );
 
-    // 数学末尾进入英语，再从我的页反向回到英语和数学课本。
+    // 数学末尾进入英语；英语先经过课本、练习、复习，再进入我的页。
     await swipe(find.byType(MathHomePage), -120);
     expect(find.byType(EnglishTabPage), findsOneWidget);
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      3,
+    );
+    await swipe(find.byType(EnglishTabPage), -120);
+    expect(
+      tester
+          .widget<SegmentedButton<EnglishSection>>(
+            find.byType(SegmentedButton<EnglishSection>),
+          )
+          .selected,
+      {EnglishSection.practice},
+    );
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      3,
+    );
+    await swipe(find.byType(EnglishTabPage), -120);
+    expect(
+      tester
+          .widget<SegmentedButton<EnglishSection>>(
+            find.byType(SegmentedButton<EnglishSection>),
+          )
+          .selected,
+      {EnglishSection.review},
+    );
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       3,
@@ -376,7 +402,7 @@ void main() {
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       4,
     );
-    // 反向手指右划依次返回英语、数学课本、数学练习和语文诗词。
+    // 反向手指右划返回英语课本，再回到数学课本、数学练习和语文诗词。
     await swipe(find.byType(ProfilePage), 120);
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
