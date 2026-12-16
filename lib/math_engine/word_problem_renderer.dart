@@ -74,6 +74,7 @@ class WordProblemRenderer {
             : '$prefix甲组原有$a$unit$object。乙组把$b$unit$object平均分成${values[2]}份，'
                   '甲组取出与一份同样多的$object；甲组又取出${values[3]}$unit$object，'
                   '最后还剩多少$unit$object？',
+      WordProblemRelation.buyNGetM => _promotionText(plan, scene, prefix),
     };
     final quantities = {
       for (final q in WordProblemPlanRules.quantities(plan)) q.id: q,
@@ -83,9 +84,12 @@ class WordProblemRenderer {
     final steps = WordProblemPlanRules.steps(plan);
     for (var i = 0; i < steps.length; i++) {
       final step = steps[i];
+      final remainderText = step.remainder == null
+          ? ''
+          : '（余${step.remainder}）';
       lines.add(
         '${reasons[i]}${quantities[step.inputs[0]]!.value} ${step.operator.symbol} '
-        '${quantities[step.inputs[1]]!.value} = ${step.value}。',
+        '${quantities[step.inputs[1]]!.value} = ${step.value}$remainderText。',
       );
     }
     lines.add('答：${plan.skeleton.answer}${plan.skeleton.unitHint}。');
@@ -109,6 +113,18 @@ class WordProblemRenderer {
     }
     return '$prefix${scene.place}原有${values[0]}${scene.unit}${scene.object}，'
         '${phrases.join('，又')}，最后有多少${scene.unit}${scene.object}？';
+  }
+
+  static String _promotionText(
+    WordProblemPlan plan,
+    WordProblemScene scene,
+    String prefix,
+  ) {
+    final promotion = plan.promotionTerms!;
+    final item = '${scene.group}${scene.object}';
+    return '$prefix${scene.place}里每$item${promotion.unitPrice}元，妈妈花了${promotion.totalCost}元。'
+        '店内活动，每买${promotion.buyCount}$item赠${promotion.giftCount}$item，'
+        '妈妈最终一共有多少$item？';
   }
 
   static List<String> _reasons(WordProblemPlan plan) => switch (plan.relation) {
@@ -160,6 +176,12 @@ class WordProblemRenderer {
       plan.skeleton.operators.last == Operator.add
           ? '最后加上后来添的数量。'
           : '最后减去后来取出的数量。',
+    ],
+    WordProblemRelation.buyNGetM => [
+      '先求实际购买的数量。',
+      '再求完整促销组数和余数。',
+      '用完整组数乘每组赠送数量，求赠品数量。',
+      '把实购数量和赠品数量相加。',
     ],
   };
 }

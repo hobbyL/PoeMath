@@ -22,6 +22,7 @@ enum WordProblemRelation {
   sequentialThree,
   groupedChangeThree,
   sharedChangeThree,
+  buyNGetM,
 }
 
 enum WordProblemSource { aiScene, localTemplate }
@@ -84,18 +85,49 @@ class WordProblemPlanStep {
     required this.output,
     required this.operator,
     required this.value,
+    this.remainder,
   }) : inputs = List.unmodifiable(inputs);
 
   final List<String> inputs;
   final String output;
   final Operator operator;
   final int value;
+  final int? remainder;
 
   Map<String, Object?> toJson() => {
     'inputs': inputs,
     'output': output,
     'operator': operator.symbol,
     'value': value,
+    if (remainder != null) 'remainder': remainder,
+  };
+}
+
+/// 买赠促销题的已知条件。计算结果从原始条件派生，不单独存储。
+class WordProblemPromotionTerms {
+  const WordProblemPromotionTerms({
+    required this.totalCost,
+    required this.unitPrice,
+    required this.buyCount,
+    required this.giftCount,
+  });
+
+  final int totalCost;
+  final int unitPrice;
+  final int buyCount;
+  final int giftCount;
+
+  int get purchasedCount => totalCost ~/ unitPrice;
+  int get completeGroups => purchasedCount ~/ buyCount;
+  int get remainder => purchasedCount % buyCount;
+  int get giftQuantity => completeGroups * giftCount;
+  int get totalQuantity => purchasedCount + giftQuantity;
+
+  Map<String, Object?> toJson() => {
+    'totalCost': totalCost,
+    'unitPrice': unitPrice,
+    'buyCount': buyCount,
+    'giftCount': giftCount,
   };
 }
 
@@ -107,6 +139,7 @@ class WordProblemPlan {
     required this.relation,
     required this.sceneId,
     this.variantId = 'standard',
+    this.promotionTerms,
     int? version,
   }) : version =
            version ??
@@ -118,6 +151,7 @@ class WordProblemPlan {
              WordProblemRelation.sequentialThree ||
              WordProblemRelation.groupedChangeThree ||
              WordProblemRelation.sharedChangeThree => 3,
+             WordProblemRelation.buyNGetM => 4,
              _ => 1,
            },
        skeleton = ProblemSkeleton(
@@ -132,7 +166,10 @@ class WordProblemPlan {
   final WordProblemRelation relation;
   final String sceneId;
   final String variantId;
+  final WordProblemPromotionTerms? promotionTerms;
   final int version;
   String get templateId => '${relation.name}:$variantId';
   String get targetQuantityId => 'target';
+  int get operationCount =>
+      relation == WordProblemRelation.buyNGetM ? 4 : skeleton.operators.length;
 }

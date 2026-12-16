@@ -462,7 +462,7 @@ class _MathPracticeSettingsPageState
                   _reconcileSelection();
                 }),
               ),
-              for (final count in [1, 2, 3].where(supported.contains))
+              for (final count in [1, 2, 3, 4].where(supported.contains))
                 FilterChip(
                   label: Text('$count 步'),
                   selected: _operationCounts?.contains(count) ?? false,
@@ -500,7 +500,7 @@ class _MathPracticeSettingsPageState
           ),
           const SizedBox(height: SpacingTokens.xs),
           Text(
-            '2 步：8 + 5 − 3\n3 步：8 + 5 − 3 + 2',
+            '2 步：8 + 5 − 3\n3 步：8 + 5 − 3 + 2\n4 步：8 + 5 − 3 + 2 × 2',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),

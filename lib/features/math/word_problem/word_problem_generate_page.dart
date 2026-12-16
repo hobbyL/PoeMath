@@ -31,7 +31,9 @@ class _WordProblemGeneratePageState
     extends ConsumerState<WordProblemGeneratePage> {
   int _grade = 2;
   String _semester = '上';
-  final Set<WordProblemTopic> _topics = {WordProblemTopic.addition};
+  // Prefer the richer mixed-problem path when this curriculum exposes it.
+  // _ensureTopicsAvailable falls back to addition in grades/levels without it.
+  final Set<WordProblemTopic> _topics = {WordProblemTopic.mixed};
 
   /// 生成数量：PRD 约定默认 10，范围 5–20。
   int _count = 10;
@@ -186,6 +188,7 @@ class _WordProblemGeneratePageState
                   _buildSemesterSelector(theme),
                   const SizedBox(height: SpacingTokens.md),
                   _buildTopicSelector(theme),
+                  _buildDifficultyHint(theme),
                   const SizedBox(height: SpacingTokens.md),
                   _buildCountSelector(theme),
                   const SizedBox(height: SpacingTokens.lg),
@@ -320,6 +323,48 @@ class _WordProblemGeneratePageState
           ],
         ),
       ],
+    );
+  }
+
+  Widget _buildDifficultyHint(ThemeData theme) {
+    if (_difficulty != DifficultyLevel.hard) return const SizedBox.shrink();
+
+    final settings = ref.read(settingsRepositoryProvider);
+    final mixedSelected = _topics.contains(WordProblemTopic.mixed);
+    final promotionAvailable = WordProblemPlanRules.supportsPromotionCurriculum(
+      _grade,
+      _semester,
+    );
+    final configuredCounts = settings.mathOperationCounts;
+    final String message;
+    if (configuredCounts != null) {
+      if (mixedSelected &&
+          !configuredCounts.values.any((count) => count >= 2 && count <= 4)) {
+        message = '当前难度：困难。共享口算设置仅选了 1 步，混合题至少需要 2 步。请在口算设置中增加 2、3 或 4 步。';
+      } else if (mixedSelected &&
+          configuredCounts.contains(4) &&
+          !promotionAvailable) {
+        message = '困难档的计算步数由共享口算设置控制。二年级上学期尚未学习有余数除法，暂不支持四步买赠题。';
+      } else {
+        message =
+            '当前难度：困难。计算步数按共享口算设置的 ${configuredCounts.values.join('、')} 步分配。';
+      }
+    } else if (mixedSelected && promotionAvailable) {
+      message = '当前难度：困难。自动优先生成 3、4 步混合题，包含买赠题。';
+    } else if (mixedSelected) {
+      message = '当前难度：困难。自动生成 3 步混合题。二年级上学期尚未学习有余数除法，买赠题需切换到二年级下学期。';
+    } else {
+      message = '当前难度：困难。自动优先生成 2、3 步题。选择混合运算可生成买赠题，二年级需在下学期选择。';
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: SpacingTokens.xs),
+      child: Text(
+        message,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
     );
   }
 

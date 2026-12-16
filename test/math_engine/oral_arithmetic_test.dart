@@ -172,9 +172,12 @@ bool _hasOnlyNonUnitDivisionSteps(
     bracketRange: bracketRange,
   );
   return trace != null &&
-      trace.steps.where((step) => step.operator == _div).every(
-        (step) => step.right != const Fraction(1) && step.left != step.right,
-      );
+      trace.steps
+          .where((step) => step.operator == _div)
+          .every(
+            (step) =>
+                step.right != const Fraction(1) && step.left != step.right,
+          );
 }
 
 bool _generatedProblemHasOnlyNonUnitDivisions(MathProblem problem) {
@@ -491,7 +494,12 @@ void main() {
         _verify(p, config);
       }
       if (mode.isMixedArithmetic) {
-        expect(problems.where((p) => p.operationCount == 2), hasLength(15));
+        for (final count in [2, 3, 4]) {
+          expect(
+            problems.where((p) => p.operationCount == count),
+            hasLength(10),
+          );
+        }
       }
       if (mode == ProblemMode.tableCompare) {
         for (final relation in CompareRelation.values) {

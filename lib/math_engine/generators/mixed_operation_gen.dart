@@ -14,7 +14,7 @@ import '../validators/expression_evaluator.dart';
 import '../validators/constraint_checker.dart';
 import 'base_generator.dart';
 
-/// 混合运算生成器（两到三步运算）。
+/// 混合运算生成器（两到四步运算）。
 class MixedOperationGen extends BaseGenerator {
   MixedOperationGen(
     super.config, {
@@ -36,13 +36,17 @@ class MixedOperationGen extends BaseGenerator {
   @override
   MathProblem generate() {
     if (operationCount != null) return _exactSteps(operationCount!);
-    final stepCount = randomInt(2, config.maxOperands.clamp(2, 3));
-    return stepCount == 2 ? _twoStep() : _threeStep();
+    final stepCount = randomInt(2, config.maxOperands.clamp(2, 4));
+    return switch (stepCount) {
+      2 => _twoStep(),
+      3 => _threeStep(),
+      _ => _exactSteps(stepCount),
+    };
   }
 
   MathProblem _exactSteps(int count) {
-    if (count < 2 || count > 3) {
-      throw ArgumentError.value(count, 'operationCount', '组合题须为 2 或 3 次');
+    if (count < 2 || count > 4) {
+      throw ArgumentError.value(count, 'operationCount', '组合题须为 2、3 或 4 次');
     }
     final brackets =
         requestedMode == ProblemMode.withBrackets ||

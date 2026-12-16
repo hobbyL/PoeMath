@@ -142,9 +142,10 @@ void main() {
         semester: '上',
         topic: i == 0 ? 'addition' : 'mixed',
         difficulty: plan.skeleton.difficulty,
-        generationMetadataJson:
-            WordProblemMetadata(plan: plan, source: WordProblemSource.aiScene)
-                .encode(),
+        generationMetadataJson: WordProblemMetadata(
+          plan: plan,
+          source: WordProblemSource.aiScene,
+        ).encode(),
       );
       await repository.addAll([item]);
       await repository.recordAttempt(
@@ -204,8 +205,9 @@ void main() {
 
   test('未知未来版本备份原样恢复，不能作为新版已校验题入库', () async {
     final snapshot = problem().toSnapshot();
-    final metadata = jsonDecode(snapshot['generationMetadataJson'] as String)
-        as Map<String, dynamic>;
+    final metadata = jsonDecode(
+      snapshot['generationMetadataJson'] as String,
+    ) as Map<String, dynamic>;
     metadata['schemaVersion'] = 2;
     snapshot['generationMetadataJson'] = jsonEncode(metadata);
     await BackupService().restoreFromJson(
@@ -281,6 +283,83 @@ void main() {
     expect(repository.getById('p1')!.toSnapshot(), snapshot);
   });
 
+  test('买赠四步题及余数经Hive关闭重开和备份恢复保留', () async {
+    const terms = WordProblemPromotionTerms(
+      totalCost: 24,
+      unitPrice: 3,
+      buyCount: 3,
+      giftCount: 1,
+    );
+    final plan = WordProblemPlanGenerator.withScene(
+      const ProblemSkeleton(
+        operands: [8, 2],
+        operators: [Operator.add],
+        answer: 10,
+        unitHint: '个',
+        difficulty: 2,
+      ),
+      WordProblemRelation.buyNGetM,
+      'breadPrice',
+      version: 4,
+      promotionTerms: terms,
+    );
+    final rendered = WordProblemRenderer.render(plan);
+    final original = LlmProblem(
+      id: 'promotion',
+      profileId: 'default',
+      questionText: rendered.text,
+      unit: plan.skeleton.unitHint,
+      operands: plan.skeleton.operands,
+      operators: plan.skeleton.operators
+          .map((operator) => operator.symbol)
+          .toList(),
+      answer: plan.skeleton.answer,
+      explanation: rendered.explanation,
+      batchId: 'promotion_batch',
+      createdAt: DateTime(2026, 10, 23),
+      grade: 2,
+      semester: '下',
+      topic: 'mixed',
+      difficulty: plan.skeleton.difficulty,
+      generationMetadataJson: WordProblemMetadata(
+        plan: plan,
+        source: WordProblemSource.localTemplate,
+      ).encode(),
+    );
+
+    final repository = LlmProblemRepository();
+    await repository.addAll([original]);
+    await HiveBoxes.close();
+    await HiveBoxes.init();
+
+    final reloaded = repository.getById('promotion')!;
+    final metadata = WordProblemMetadata.decode(
+      reloaded.generationMetadataJson,
+    )!;
+    expect(metadata.plan.version, 4);
+    expect(metadata.plan.operationCount, 4);
+    expect(metadata.plan.promotionTerms!.remainder, 2);
+    expect(WordProblemPlanRules.steps(metadata.plan)[1].remainder, 2);
+    expect(reloaded.questionText, contains('每买3个面包赠1个面包'));
+    expect(reloaded.explanation, contains('8 ÷ 3 = 2（余2）'));
+
+    final snapshot = reloaded.toSnapshot();
+    final backup = BackupService();
+    final exported = await backup.exportToJson(includeCredentials: false);
+    await backup.restoreFromJson(exported);
+    expect(repository.getById('promotion')!.toSnapshot(), snapshot);
+
+    await HiveBoxes.close();
+    await HiveBoxes.init();
+    final restored = repository.getById('promotion')!;
+    expect(restored.toSnapshot(), snapshot);
+    final restoredMetadata = WordProblemMetadata.decode(
+      restored.generationMetadataJson,
+    )!;
+    expect(restoredMetadata.plan.promotionTerms!.totalCost, 24);
+    expect(restoredMetadata.plan.promotionTerms!.remainder, 2);
+  });
+
   test('旧题缺少元数据可恢复且保持历史题面', () async {
     final old = problem(legacy: true).toSnapshot()
       ..remove('generationMetadataJson');
@@ -308,8 +387,8 @@ void main() {
       invalid[field] = field == 'unit'
           ? '朵'
           : field == 'generationMetadataJson'
-              ? '{broken'
-              : '被更改的文本';
+          ? '{broken'
+          : '被更改的文本';
       await expectLater(
         BackupService().restoreFromJson(
           jsonEncode({

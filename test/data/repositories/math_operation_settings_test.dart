@@ -21,11 +21,14 @@ void main() {
       '',
       '0',
       '2,2',
-      '1,4',
+      '1,5',
       [2, 3],
     ]) {
       await HiveBoxes.settings.put('math_operation_counts', bad);
       expect(SettingsRepository().mathOperationCounts, isNull);
     }
+    await repository.setMathOperationCounts(OperationCounts([1, 4]));
+    expect(HiveBoxes.settings.get('math_operation_counts'), '1,4');
+    expect(SettingsRepository().mathOperationCounts?.values, [1, 4]);
   });
 }

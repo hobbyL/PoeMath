@@ -34,7 +34,7 @@ void main() {
     for (final counts in <Object>[
       [],
       [1, 1],
-      [4],
+      [5],
       ['2'],
       [2.0],
     ]) {
@@ -79,6 +79,17 @@ void main() {
     expect(
       MathPracticeRequest.fromJson(request.toJson()).toJson(),
       request.toJson(),
+    );
+    final fourStep = MathPracticeRequest(
+      grade: 3,
+      semester: '下',
+      count: 10,
+      difficulty: DifficultyLevel.medium,
+      operationCounts: OperationCounts([4]),
+    );
+    expect(
+      MathPracticeRequest.fromJson(fourStep.toJson()).operationCounts?.values,
+      [4],
     );
     for (final extra in <Map<String, dynamic>>[
       {'mode': 'compare'},

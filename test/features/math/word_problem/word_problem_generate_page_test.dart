@@ -539,6 +539,11 @@ void main() {
     try {
       expect(find.textContaining('出题难度'), findsNothing);
       expect(find.widgetWithText(FilterChip, '混合运算'), findsOneWidget);
+      // 此用例验证普通两步加法计划的配置快照，显式切回加法。
+      await tester.tap(find.widgetWithText(FilterChip, '加法'));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilterChip, '混合运算'));
+      await tester.pump();
       expect(find.widgetWithText(ChoiceChip, '困难'), findsNothing);
       await tester.runAsync(() => tester.tap(find.text('生成 10 题')));
       await tester.pump();
@@ -615,6 +620,39 @@ void main() {
     // 不显示生成表单
     expect(find.text('知识点（可多选）'), findsNothing);
     expect(find.text('生成 5 题'), findsNothing);
+  });
+
+  testWidgets('困难档默认选择混合运算并说明二年级上暂不支持买赠题', (tester) async {
+    final settings = SettingsRepository();
+    await tester.runAsync(() => settings.setMathDifficulty('hard'));
+    await _pumpDelayedGenerator(tester, settings);
+
+    FilterChip chip(String label) =>
+        tester.widget<FilterChip>(find.widgetWithText(FilterChip, label));
+
+    expect(chip('混合运算').selected, isTrue);
+    expect(chip('加法').selected, isFalse);
+    expect(find.textContaining('二年级上学期尚未学习有余数除法'), findsOneWidget);
+
+    await tester.tap(find.text('下学期'));
+    await tester.pumpAndSettle();
+    expect(chip('混合运算').selected, isTrue);
+    expect(find.textContaining('包含买赠题'), findsOneWidget);
+
+    await drainHiveWritesForTesting(tester);
+  });
+
+  testWidgets('共享设置仅有一步时说明困难混合题不兼容', (tester) async {
+    final settings = SettingsRepository();
+    await tester.runAsync(() async {
+      await settings.setMathDifficulty('hard');
+      await settings.setMathOperationCounts(OperationCounts([1]));
+    });
+    await _pumpDelayedGenerator(tester, settings);
+
+    expect(find.textContaining('混合题至少需要 2 步'), findsOneWidget);
+    expect(find.textContaining('请在口算设置中增加 2、3 或 4 步'), findsOneWidget);
+    await drainHiveWritesForTesting(tester);
   });
 
   testWidgets('骨架生成失败（StateError）展示中文提示，不出现英文堆栈', (tester) async {

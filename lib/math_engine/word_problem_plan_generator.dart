@@ -77,10 +77,22 @@ class WordProblemPlanGenerator {
             requiredMixedOperator: requiredMixedOperator,
           );
 
-    final operationCountChoices = WordProblemOperationPolicy.countsForTopic(
-      operationCounts,
-      parsed,
-    );
+    final requestedOperationCountChoices =
+        WordProblemOperationPolicy.countsForTopic(
+          operationCounts,
+          parsed,
+          difficulty: difficulty,
+        );
+    final promotionCurriculumAvailable =
+        WordProblemPlanRules.supportsPromotionCurriculum(grade, semester);
+    if (parsed == WordProblemTopic.mixed &&
+        operationCounts?.contains(4) == true &&
+        !promotionCurriculumAvailable) {
+      throw ArgumentError('当前年级或学期尚不支持四步买赠应用题');
+    }
+    final operationCountChoices = requestedOperationCountChoices
+        .where((count) => count != 4 || promotionCurriculumAvailable)
+        .toList(growable: false);
     if (operationCountChoices.isEmpty) {
       throw ArgumentError(
         WordProblemOperationPolicy.incompatibilityMessage(
@@ -90,12 +102,23 @@ class WordProblemPlanGenerator {
             '当前知识点没有兼容的计算步数',
       );
     }
+    // Multi-topic generation calls this once per topic after dividing the
+    // batch quota. If the mixed topic receives fewer plans than there are
+    // supported step counts, start at the tail so a small mixed quota still
+    // gets the newly available four-step promotion path.
+    final operationCountStart =
+        parsed == WordProblemTopic.mixed && operationCountChoices.length > count
+        ? operationCountChoices.length - count
+        : 0;
     final assignedOperationCounts = List.generate(
       count,
-      (index) => operationCountChoices[index % operationCountChoices.length],
+      (index) =>
+          operationCountChoices[(index + operationCountStart) %
+              operationCountChoices.length],
     );
     final byOperationCount = <int, List<ProblemSkeleton>>{};
     for (final operationCount in assignedOperationCounts.toSet()) {
+      if (operationCount == 4) continue;
       final quota = assignedOperationCounts
           .where((count) => count == operationCount)
           .length;
@@ -105,26 +128,62 @@ class WordProblemPlanGenerator {
       );
     }
     final offsets = <int, int>{};
-    final initial = [
+    final initial = <ProblemSkeleton?>[
       for (final operationCount in assignedOperationCounts)
-        byOperationCount[operationCount]![offsets.update(
-          operationCount,
-          (value) => value + 1,
-          ifAbsent: () => 0,
-        )],
+        if (operationCount == 4)
+          null
+        else
+          byOperationCount[operationCount]![offsets.update(
+            operationCount,
+            (value) => value + 1,
+            ifAbsent: () => 0,
+          )],
     ];
-    if (initial.length != count) throw StateError('题目结构生成数量不足');
-    if (initial.asMap().entries.any(
-      (entry) =>
-          entry.value.operators.length != assignedOperationCounts[entry.key],
-    )) {
+    if (initial.length != count ||
+        initial.asMap().entries.any(
+          (entry) =>
+              entry.value != null &&
+              entry.value!.operators.length !=
+                  assignedOperationCounts[entry.key],
+        )) {
       throw StateError('未能按所选计算步数生成应用题结构');
     }
     final plans = <WordProblemPlan>[];
     final used = <String>{};
     for (var i = 0; i < count; i++) {
-      var candidate = initial[i];
+      final initialCandidate = initial[i];
       final operationCount = assignedOperationCounts[i];
+      if (operationCount == 4) {
+        WordProblemPlan? promotion;
+        WordProblemPlan? duplicatePromotion;
+        for (var attempt = 0; attempt < maxSkeletonCallsPerProblem; attempt++) {
+          final candidatePlan = _generatePromotionPlan(
+            grade: grade,
+            semester: semester,
+            difficulty: difficulty,
+            random: r,
+          );
+          final terms = candidatePlan.promotionTerms!;
+          final key =
+              '${candidatePlan.sceneId}|${terms.totalCost}|${terms.unitPrice}|'
+              '${terms.buyCount}|${terms.giftCount}';
+          if (used.add(key)) {
+            promotion = candidatePlan;
+            break;
+          }
+          duplicatePromotion ??= candidatePlan;
+        }
+        promotion ??= duplicatePromotion;
+        if (promotion == null) {
+          throw StateError('无法生成可执行的买赠促销题');
+        }
+        plans.add(promotion);
+        continue;
+      }
+      if (initialCandidate == null) {
+        throw StateError('所选计算步数缺少对应的应用题结构');
+      }
+      var candidate = initialCandidate;
       // 去重重选时保留初始批次分配的乘除类型。
       final mixedOperator = parsed == WordProblemTopic.mixed
           ? candidate.operators
@@ -222,6 +281,7 @@ class WordProblemPlanGenerator {
     String sceneId, {
     String variantId = 'standard',
     int? version,
+    WordProblemPromotionTerms? promotionTerms,
   }) {
     final scene = WordProblemCatalog.find(sceneId);
     if (scene == null) throw ArgumentError('未知情境素材');
@@ -236,7 +296,73 @@ class WordProblemPlanGenerator {
       relation: relation,
       sceneId: sceneId,
       variantId: variantId,
+      promotionTerms: promotionTerms,
       version: version,
     );
+  }
+
+  static WordProblemPlan _generatePromotionPlan({
+    required int grade,
+    required String semester,
+    required DifficultyLevel difficulty,
+    required Random random,
+  }) {
+    if (!WordProblemPlanRules.supportsPromotionCurriculum(grade, semester)) {
+      throw ArgumentError('当前年级或学期尚未学习买赠题所需的余数除法');
+    }
+    final config = WordProblemSkeletonGenerator.configuration(
+      grade: grade,
+      semester: semester,
+      difficulty: difficulty,
+    );
+    final scenes = WordProblemCatalog.forRelation(WordProblemRelation.buyNGetM);
+    if (scenes.isEmpty) throw StateError('买赠题缺少可用商品情境');
+    for (var attempt = 0; attempt < maxSkeletonCallsPerProblem * 8; attempt++) {
+      final scene = scenes[random.nextInt(scenes.length)];
+      final unitPrice = random.nextInt(8) + 2;
+      final buyCount = random.nextInt(4) + 2;
+      final giftCount = random.nextInt(3) + 1;
+      final completeGroups = random.nextInt(7);
+      final remainder = random.nextInt(buyCount);
+      final purchasedCount = completeGroups * buyCount + remainder;
+      if (purchasedCount == 0) continue;
+      final terms = WordProblemPromotionTerms(
+        totalCost: purchasedCount * unitPrice,
+        unitPrice: unitPrice,
+        buyCount: buyCount,
+        giftCount: giftCount,
+      );
+      if (terms.totalCost > config.maxOperand ||
+          terms.totalCost > config.maxDividend ||
+          terms.totalQuantity > config.maxResult) {
+        continue;
+      }
+      final skeleton = ProblemSkeleton(
+        operands: [terms.purchasedCount, terms.giftQuantity],
+        operators: const [Operator.add],
+        answer: terms.totalQuantity,
+        unitHint: WordProblemPlanRules.answerUnit(
+          WordProblemRelation.buyNGetM,
+          scene,
+        ),
+        difficulty: 2,
+      );
+      final plan = WordProblemPlan(
+        skeleton: skeleton,
+        relation: WordProblemRelation.buyNGetM,
+        sceneId: scene.id,
+        promotionTerms: terms,
+        version: 4,
+      );
+      if (WordProblemPlanRules.validateContext(
+        plan,
+        grade: grade,
+        semester: semester,
+        topic: WordProblemTopic.mixed.name,
+      ).canSave) {
+        return plan;
+      }
+    }
+    throw StateError('无法生成满足本学期约束的买赠促销题');
   }
 }

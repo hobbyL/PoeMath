@@ -30,6 +30,33 @@ WordProblemPlan plan(
   );
 }
 
+WordProblemPlan promotionPlan({
+  int totalCost = 24,
+  int unitPrice = 3,
+  int buyCount = 3,
+  int giftCount = 1,
+}) {
+  final terms = WordProblemPromotionTerms(
+    totalCost: totalCost,
+    unitPrice: unitPrice,
+    buyCount: buyCount,
+    giftCount: giftCount,
+  );
+  return WordProblemPlan(
+    skeleton: ProblemSkeleton(
+      operands: [terms.purchasedCount, terms.giftQuantity],
+      operators: const [Operator.add],
+      answer: terms.totalQuantity,
+      unitHint: '个',
+      difficulty: 2,
+    ),
+    relation: WordProblemRelation.buyNGetM,
+    sceneId: 'breadPrice',
+    promotionTerms: terms,
+    version: 4,
+  );
+}
+
 void main() {
   test('逆向数量关系题面、所求及实际求解算式一致', () {
     final cases = [
@@ -91,7 +118,7 @@ void main() {
     final rendered = WordProblemRenderer.render(metadata.plan);
     expect(rendered.text, '一共有36瓶水，平均分给4个小组，每组分到多少瓶水？');
     expect(rendered.explanation, '求每组数量，用总量除以组数。36 ÷ 4 = 9。\n答：9瓶。');
-    final future = metadata.toJson()..['planVersion'] = 4;
+    final future = metadata.toJson()..['planVersion'] = 5;
     expect(WordProblemMetadata.decode(jsonEncode(future)), isNull);
   });
 
@@ -200,6 +227,53 @@ void main() {
     }
   });
 
+  test('二年级上困难混合应用题不得生成千位或超出100的中间值', () {
+    const maxValue = 100;
+    for (final operationCount in [2, 3]) {
+      for (var seed = 0; seed < 100; seed++) {
+        final generated = WordProblemPlanGenerator.generate(
+          grade: 2,
+          semester: '上',
+          topic: 'mixed',
+          count: 1,
+          difficulty: DifficultyLevel.hard,
+          random: Random(seed),
+          operationCounts: OperationCounts([operationCount]),
+        ).single;
+        expect(
+          generated.skeleton.operands,
+          everyElement(lessThanOrEqualTo(maxValue)),
+          reason: '二上/$operationCount步/seed=$seed 的操作数超出100',
+        );
+        expect(
+          generated.skeleton.answer,
+          lessThanOrEqualTo(maxValue),
+          reason: '二上/$operationCount步/seed=$seed 的答案超出100',
+        );
+        final trace = ExpressionEvaluator.evaluateWithSteps(
+          generated.skeleton.operands.map(NumberValue.fromInt).toList(),
+          generated.skeleton.operators,
+        );
+        expect(trace, isNotNull);
+        expect(
+          trace!.steps.map((step) => step.value.asInteger),
+          everyElement(inInclusiveRange(0, maxValue)),
+          reason: '二上/$operationCount步/seed=$seed 的中间值超出范围',
+        );
+        expect(
+          WordProblemPlanRules.validateContext(
+            generated,
+            grade: 2,
+            semester: '上',
+            topic: 'mixed',
+          ).canSave,
+          isTrue,
+          reason: '二上/$operationCount步/seed=$seed 应通过课程校验',
+        );
+      }
+    }
+  });
+
   test('步数批次均匀分配，混合题剔除一步并拒绝仅一步配置', () {
     final addition = WordProblemPlanGenerator.generate(
       grade: 3,
@@ -241,7 +315,7 @@ void main() {
     );
   });
 
-  test('未配置步数时自动均匀生成知识点支持的多种步数', () {
+  test('未配置步数时普通题自动生成1至3步，混合题生成2至4步', () {
     final addition = WordProblemPlanGenerator.generate(
       grade: 3,
       semester: '上',
@@ -267,12 +341,221 @@ void main() {
       count: 20,
       random: Random(21),
     );
-    final mixedCounts = mixed
-        .map((plan) => plan.skeleton.operators.length)
-        .toList();
-    expect(mixedCounts.where((count) => count == 2), hasLength(10));
-    expect(mixedCounts.where((count) => count == 3), hasLength(10));
-    expect(mixedCounts, everyElement(anyOf(2, 3)));
+    final mixedCounts = mixed.map((plan) => plan.operationCount).toList();
+    expect(mixedCounts.where((count) => count == 2), hasLength(7));
+    expect(mixedCounts.where((count) => count == 3), hasLength(7));
+    expect(mixedCounts.where((count) => count == 4), hasLength(6));
+    expect(mixedCounts.toSet(), {2, 3, 4});
+  });
+
+  test('困难档自动提升步数并在支持的学期生成买赠题', () {
+    final regular = WordProblemPlanGenerator.generate(
+      grade: 3,
+      semester: '上',
+      topic: 'addition',
+      count: 10,
+      difficulty: DifficultyLevel.hard,
+      random: Random(31),
+    );
+    expect(regular.map((plan) => plan.operationCount).toSet(), {2, 3});
+    expect(regular.any((plan) => plan.operationCount == 1), isFalse);
+
+    final mixed = WordProblemPlanGenerator.generate(
+      grade: 3,
+      semester: '上',
+      topic: 'mixed',
+      count: 10,
+      difficulty: DifficultyLevel.hard,
+      random: Random(32),
+    );
+    expect(mixed.map((plan) => plan.operationCount).toSet(), {3, 4});
+    expect(
+      mixed.where((plan) => plan.relation == WordProblemRelation.buyNGetM),
+      hasLength(5),
+    );
+
+    final gradeTwoUpper = WordProblemPlanGenerator.generate(
+      grade: 2,
+      semester: '上',
+      topic: 'mixed',
+      count: 5,
+      difficulty: DifficultyLevel.hard,
+      random: Random(33),
+    );
+    expect(gradeTwoUpper.map((plan) => plan.operationCount), everyElement(3));
+    expect(
+      gradeTwoUpper.any(
+        (plan) => plan.relation == WordProblemRelation.buyNGetM,
+      ),
+      isFalse,
+    );
+  });
+
+  test('买3赠1示例按实购、余数组数、赠品和总数逐步计算', () {
+    final p = promotionPlan();
+    expect(p.operationCount, 4);
+    expect(WordProblemPlanRules.validate(p).canSave, isTrue);
+    expect(
+      WordProblemPlanRules.validateContext(
+        p,
+        grade: 2,
+        semester: '下',
+        topic: 'mixed',
+      ).canSave,
+      isTrue,
+    );
+
+    final dependencies = WordProblemPlanRules.steps(p);
+    expect(dependencies, hasLength(4));
+    expect(dependencies.map((step) => step.value), [8, 2, 2, 10]);
+    expect(dependencies[1].remainder, 2);
+    final rendered = WordProblemRenderer.render(p);
+    expect(rendered.text, '面包店里每个面包3元，妈妈花了24元。店内活动，每买3个面包赠1个面包，妈妈最终一共有多少个面包？');
+    expect(rendered.explanation, contains('24 ÷ 3 = 8'));
+    expect(rendered.explanation, contains('8 ÷ 3 = 2（余2）'));
+    expect(rendered.explanation, contains('2 × 1 = 2'));
+    expect(rendered.explanation, contains('8 + 2 = 10'));
+    expect(rendered.explanation, endsWith('答：10个。'));
+
+    final metadata = WordProblemMetadata(
+      plan: p,
+      source: WordProblemSource.localTemplate,
+    );
+    expect(metadata.toJson()['planVersion'], 4);
+    expect(metadata.toJson()['templateVersion'], 3);
+    expect(
+      (metadata.toJson()['steps']! as List<Object?>)[1],
+      containsPair('remainder', 2),
+    );
+    expect(
+      WordProblemMetadata.decode(metadata.encode())!.encode(),
+      metadata.encode(),
+    );
+  });
+
+  test('买赠计划支持整除与零个完整促销组边界', () {
+    final exactGroups = promotionPlan(totalCost: 27);
+    final exactSecondStep = WordProblemPlanRules.steps(exactGroups)[1];
+    expect(exactSecondStep.value, 3);
+    expect(exactSecondStep.remainder, 0);
+    expect(WordProblemPlanRules.validate(exactGroups).canSave, isTrue);
+
+    final noFullGroup = promotionPlan(totalCost: 6);
+    final noFullGroupSteps = WordProblemPlanRules.steps(noFullGroup);
+    expect(noFullGroupSteps.map((step) => step.value), [2, 0, 0, 2]);
+    expect(noFullGroupSteps[1].remainder, 2);
+    expect(WordProblemPlanRules.validate(noFullGroup).canSave, isTrue);
+    expect(
+      WordProblemPlanRules.validateContext(
+        noFullGroup,
+        grade: 2,
+        semester: '下',
+        topic: 'mixed',
+      ).canSave,
+      isTrue,
+    );
+  });
+
+  test('买赠计划仅在已学余数除法的混合运算范围开放', () {
+    final p = promotionPlan();
+    for (final context in [
+      (grade: 2, semester: '上', topic: 'mixed'),
+      (grade: 4, semester: '下', topic: 'mixed'),
+      (grade: 3, semester: '上', topic: 'addition'),
+    ]) {
+      expect(
+        WordProblemPlanRules.validateContext(
+          p,
+          grade: context.grade,
+          semester: context.semester,
+          topic: context.topic,
+        ).canSave,
+        isFalse,
+        reason: '${context.grade}${context.semester}/${context.topic}',
+      );
+    }
+
+    for (final context in [
+      (grade: 2, semester: '下'),
+      (grade: 3, semester: '上'),
+    ]) {
+      final generated = WordProblemPlanGenerator.generate(
+        grade: context.grade,
+        semester: context.semester,
+        topic: 'mixed',
+        count: 1,
+        difficulty: DifficultyLevel.hard,
+        random: Random(context.grade),
+        operationCounts: OperationCounts([4]),
+      ).single;
+      expect(generated.operationCount, 4);
+      expect(generated.relation, WordProblemRelation.buyNGetM);
+      expect(
+        WordProblemPlanRules.validateContext(
+          generated,
+          grade: context.grade,
+          semester: context.semester,
+          topic: 'mixed',
+        ).canSave,
+        isTrue,
+      );
+    }
+    expect(
+      () => WordProblemPlanGenerator.generate(
+        grade: 2,
+        semester: '上',
+        topic: 'mixed',
+        count: 1,
+        difficulty: DifficultyLevel.hard,
+        operationCounts: OperationCounts([4]),
+      ),
+      throwsArgumentError,
+    );
+    expect(
+      () => WordProblemPlanGenerator.generate(
+        grade: 3,
+        semester: '上',
+        topic: 'addition',
+        count: 1,
+        operationCounts: OperationCounts([4]),
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test('买赠条件、算式或余数快照被改写时拒绝保存', () {
+    final p = promotionPlan();
+    final wrongCondition = WordProblemPlan(
+      skeleton: p.skeleton,
+      relation: p.relation,
+      sceneId: p.sceneId,
+      promotionTerms: const WordProblemPromotionTerms(
+        totalCost: 24,
+        unitPrice: 3,
+        buyCount: 4,
+        giftCount: 2,
+      ),
+      version: 4,
+    );
+    expect(WordProblemPlanRules.validate(wrongCondition).canSave, isFalse);
+
+    final metadata = WordProblemMetadata(
+      plan: p,
+      source: WordProblemSource.localTemplate,
+    );
+    final changedTerms = metadata.toJson();
+    (changedTerms['promotion']! as Map<String, Object?>)['giftCount'] = 2;
+    expect(
+      () => WordProblemMetadata.decode(jsonEncode(changedTerms)),
+      throwsFormatException,
+    );
+    final changedRemainder = metadata.toJson();
+    final steps = changedRemainder['steps']! as List<Object?>;
+    (steps[1]! as Map<String, Object?>)['remainder'] = 1;
+    expect(
+      () => WordProblemMetadata.decode(jsonEncode(changedRemainder)),
+      throwsFormatException,
+    );
   });
 
   test('全部学期三档均能生成，困难加减使用逆向关系，二年级困难开放两步', () {
@@ -802,7 +1085,7 @@ void main() {
             final right = known[step.inputs[1]]!;
             if (step.operator == Operator.divide) {
               expect(right, greaterThan(0));
-              expect(left % right, 0);
+              expect(left % right, step.remainder ?? 0);
             }
             final computed = switch (step.operator) {
               Operator.add => left + right,

@@ -11,8 +11,11 @@ class WordProblemMetadata {
   WordProblemMetadata({required this.plan, required this.source});
 
   static const schemaVersion = 1;
-  static int templateVersionFor(WordProblemPlan plan) =>
-      plan.version >= 3 ? 2 : 1;
+  static int templateVersionFor(WordProblemPlan plan) => plan.version >= 4
+      ? 3
+      : plan.version >= 3
+      ? 2
+      : 1;
   final WordProblemPlan plan;
   final WordProblemSource source;
 
@@ -31,6 +34,7 @@ class WordProblemMetadata {
     'unit': plan.skeleton.unitHint,
     'difficulty': plan.skeleton.difficulty,
     'targetQuantityId': plan.targetQuantityId,
+    if (plan.promotionTerms != null) 'promotion': plan.promotionTerms!.toJson(),
     'quantities': WordProblemPlanRules.quantities(plan)
         .map((q) => q.toJson())
         .toList(),
@@ -50,9 +54,9 @@ class WordProblemMetadata {
       }
       if ((decoded['schemaVersion'] as int) > schemaVersion ||
           decoded['planVersion'] is int &&
-              (decoded['planVersion'] as int) > 3 ||
+              (decoded['planVersion'] as int) > 4 ||
           decoded['templateVersion'] is int &&
-              (decoded['templateVersion'] as int) > 2) {
+              (decoded['templateVersion'] as int) > 3) {
         return null;
       }
       final numbers = decoded['operands'];
@@ -65,6 +69,23 @@ class WordProblemMetadata {
           decoded['unit'] is! String ||
           decoded['difficulty'] is! int) {
         throw const FormatException('题意快照数量格式无效');
+      }
+      final rawPromotion = decoded['promotion'];
+      WordProblemPromotionTerms? promotionTerms;
+      if (rawPromotion != null) {
+        if (rawPromotion is! Map<String, dynamic> ||
+            rawPromotion['totalCost'] is! int ||
+            rawPromotion['unitPrice'] is! int ||
+            rawPromotion['buyCount'] is! int ||
+            rawPromotion['giftCount'] is! int) {
+          throw const FormatException('买赠题条件格式无效');
+        }
+        promotionTerms = WordProblemPromotionTerms(
+          totalCost: rawPromotion['totalCost'] as int,
+          unitPrice: rawPromotion['unitPrice'] as int,
+          buyCount: rawPromotion['buyCount'] as int,
+          giftCount: rawPromotion['giftCount'] as int,
+        );
       }
       final plan = WordProblemPlan(
         skeleton: ProblemSkeleton(
@@ -84,6 +105,7 @@ class WordProblemMetadata {
         ),
         sceneId: decoded['sceneId'] as String,
         variantId: decoded['variantId'] as String,
+        promotionTerms: promotionTerms,
         version: decoded['planVersion'] as int,
       );
       if (!WordProblemPlanRules.validate(plan).canSave) {

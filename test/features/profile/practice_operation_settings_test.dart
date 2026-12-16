@@ -251,9 +251,13 @@ void main() {
         );
       } else {
         await tester.scrollUntilVisible(find.text('计算步数'), 200);
-        for (final count in [1, 2, 3]) {
+        for (final count in [1, 2, 3, 4]) {
           final finder = find.widgetWithText(FilterChip, '$count 步');
           if (supported.contains(count)) {
+            if (count == 4) {
+              await tester.tap(finder);
+              await tester.pump();
+            }
             expect(tester.widget<FilterChip>(finder).selected, isTrue);
           } else {
             expect(finder, findsNothing);
@@ -378,7 +382,7 @@ void main() {
           .selected,
       isTrue,
     );
-    expect(find.text('当前题型支持2、3步计算，已调整为2步'), findsOneWidget);
+    expect(find.text('当前题型支持2、3、4步计算，已调整为2步'), findsOneWidget);
     await Scrollable.ensureVisible(
       tester.element(find.widgetWithText(FilterChip, '3 步')),
       alignment: 0.5,

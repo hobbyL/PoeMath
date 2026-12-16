@@ -302,6 +302,21 @@ void main() {
     }
   });
 
+  test('四步共享设置经真实备份导出恢复', () async {
+    final settings = SettingsRepository();
+    final counts = OperationCounts([4]);
+    await settings.setMathOperationCounts(counts);
+    final exported = await backupService.exportToJson();
+    expect(
+      (jsonDecode(exported)['settings'] as Map)['math_operation_counts'],
+      '4',
+    );
+    await settings.setMathOperationCounts(null);
+    await backupService.restoreFromJson(exported);
+    expect(settings.mathOperationCounts, counts);
+    expect(settings.mathOperationCounts!.values, [4]);
+  });
+
   test('童趣主题经真实备份导出恢复，未知主题保留已有选择', () async {
     final settings = SettingsRepository();
     for (final id in ['candy', 'space', 'poem', 'math']) {
@@ -720,7 +735,7 @@ void main() {
       for (final value in <Object>[
         '',
         '2,2',
-        '1,4',
+        '1,5',
         '1,,3',
         [2, 3],
         2,
@@ -731,9 +746,9 @@ void main() {
       expect(HiveBoxes.settings.get('math_operation_counts'), '2,3');
     }
     await backupService.restoreFromJson(
-      await backupWithSettings({'math_operation_counts': '1,3'}),
+      await backupWithSettings({'math_operation_counts': '1,4'}),
     );
-    expect(HiveBoxes.settings.get('math_operation_counts'), '1,3');
+    expect(HiveBoxes.settings.get('math_operation_counts'), '1,4');
   });
 
   test('完成音效备份缺键或坏值保留本机选择，有效值覆盖', () async {

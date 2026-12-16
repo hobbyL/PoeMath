@@ -53,8 +53,8 @@ void main() {
       ProblemMode.tableFill,
       ProblemMode.bracketArithmetic,
     ]);
-    expect(OperationCounts.supportedForModes(modes), {1, 2, 3});
-    expect(OperationCounts.configurableForModes(modes), {2, 3});
+    expect(OperationCounts.supportedForModes(modes), {1, 2, 3, 4});
+    expect(OperationCounts.configurableForModes(modes), {2, 3, 4});
     expect(OperationCounts([3]).forModes(modes).values, [3]);
     expect(OperationCounts([1]).forModes(modes).values, [2]);
     expect(OperationCounts([3]).isCompatibleWithModes(modes), isTrue);
@@ -73,7 +73,7 @@ void main() {
       OperationCounts.configurableForModes(
         PracticeModes([ProblemMode.findResult, ProblemMode.bracketArithmetic]),
       ),
-      {2, 3},
+      {2, 3, 4},
     );
   });
 

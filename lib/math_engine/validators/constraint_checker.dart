@@ -178,7 +178,7 @@ class ConstraintChecker {
         !p.result.isInteger ||
         p.result.isNegative ||
         p.operands.length < 2 ||
-        p.operands.length > 4 ||
+        p.operands.length > 5 ||
         p.operators.length != p.operands.length - 1 ||
         p.operands.any((n) => !n.isInteger || n.isNegative) ||
         p.operators.any((op) => !config.allowedOperators.contains(op))) {
@@ -250,7 +250,7 @@ class ConstraintChecker {
       if (!low ||
           !high ||
           p.operationCount < 2 ||
-          p.operationCount > 3 ||
+          p.operationCount > 4 ||
           p.missingIndex != null ||
           p.compareTarget != null ||
           p.compareRelation != null ||

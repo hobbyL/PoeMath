@@ -12,10 +12,10 @@ class OperationCounts {
   factory OperationCounts.fromJson(Object? value) {
     if (value is! List ||
         value.isEmpty ||
-        value.length > 3 ||
-        value.any((v) => v is! int || v < 1 || v > 3) ||
+        value.length > 4 ||
+        value.any((v) => v is! int || v < 1 || v > 4) ||
         value.toSet().length != value.length) {
-      throw const FormatException('运算次数须为 1、2、3 中的不重复选项');
+      throw const FormatException('运算次数须为 1、2、3、4 中的不重复选项');
     }
     return OperationCounts._(
       List<int>.unmodifiable(List<int>.from(value)..sort()),
@@ -23,7 +23,7 @@ class OperationCounts {
   }
 
   factory OperationCounts.decode(String raw) {
-    if (!RegExp(r'^[123](,[123])*$').hasMatch(raw)) {
+    if (!RegExp(r'^[1234](,[1234])*$').hasMatch(raw)) {
       throw const FormatException('运算次数格式无效');
     }
     return OperationCounts(raw.split(',').map(int.parse));
@@ -39,13 +39,13 @@ class OperationCounts {
     ProblemMode.chain ||
     ProblemMode.withBrackets ||
     ProblemMode.mixedArithmetic ||
-    ProblemMode.bracketArithmetic => const {2, 3},
+    ProblemMode.bracketArithmetic => const {2, 3, 4},
     ProblemMode.tableCompare => const {2},
     ProblemMode.vertical ||
     ProblemMode.tableFill ||
     ProblemMode.maxMissing ||
     ProblemMode.minMissing => const {1},
-    _ => const {1, 2, 3},
+    _ => const {1, 2, 3, 4},
   };
 
   /// 切换题型保留交集；无交集时选择最小可用次数，调用方须显示调整。

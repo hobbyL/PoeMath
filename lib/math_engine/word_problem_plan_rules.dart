@@ -77,7 +77,33 @@ class WordProblemPlanRules {
   static String answerUnit(
     WordProblemRelation relation,
     WordProblemScene scene,
-  ) => relation == WordProblemRelation.groupCount ? scene.group : scene.unit;
+  ) =>
+      relation == WordProblemRelation.groupCount ||
+          relation == WordProblemRelation.buyNGetM
+      ? scene.group
+      : scene.unit;
+
+  static bool supportsPromotionCurriculum(int grade, String semester) {
+    if (grade < 2 || grade > 6 || !['上', '下'].contains(semester)) {
+      return false;
+    }
+    final config = WordProblemSkeletonGenerator.configuration(
+      grade: grade,
+      semester: semester,
+    );
+    final remainderLearned = grade > 2 || semester == '下';
+    return remainderLearned &&
+        WordProblemSkeletonGenerator.isTopicAvailable(
+          config,
+          WordProblemTopic.mixed,
+          difficulty: DifficultyLevel.hard,
+        ) &&
+        config.allowedOperators.containsAll({
+          Operator.add,
+          Operator.multiply,
+          Operator.divide,
+        });
+  }
 
   /// 生成、确认和恢复共用学期合同，避免正确题意挂到错误知识点。
   static WordProblemValidationResult validateContext(
@@ -132,7 +158,8 @@ class WordProblemPlanRules {
           Operator.divide,
         ),
         WordProblemTopic.mixed =>
-          hasAddSub && (hasMulDiv || legacyGradeTwoAddSubMixed),
+          plan.relation == WordProblemRelation.buyNGetM ||
+              hasAddSub && (hasMulDiv || legacyGradeTwoAddSubMixed),
       };
       // 存储校验依据实际课程结构，不依赖家长之后可能修改的难度设置。
       if (!WordProblemSkeletonGenerator.isTopicAvailable(
@@ -147,6 +174,26 @@ class WordProblemPlanRules {
           skeleton.operators.length > 3 ||
           !containsTopicOperator) {
         fail('数量关系与本学期知识点不一致');
+      }
+      if (plan.relation == WordProblemRelation.buyNGetM &&
+          (parsed != WordProblemTopic.mixed ||
+              !supportsPromotionCurriculum(grade, semester))) {
+        fail('本学期尚未开放买赠题所需的混合运算或余数除法');
+      }
+      if (plan.relation == WordProblemRelation.buyNGetM) {
+        final promotion = plan.promotionTerms!;
+        final factorLimit = grade == 2 || semester == '上' ? 9 : 99;
+        if (promotion.totalCost > config.maxOperand ||
+            promotion.totalCost > config.maxDividend ||
+            promotion.unitPrice > factorLimit ||
+            promotion.buyCount > factorLimit ||
+            promotion.giftCount > factorLimit ||
+            promotion.purchasedCount > config.maxResult ||
+            promotion.completeGroups > config.maxMultiplier ||
+            promotion.giftQuantity > config.maxResult ||
+            promotion.totalQuantity > config.maxResult) {
+          fail('买赠题数量超出本学期范围');
+        }
       }
       final violation = ConstraintChecker.check(
         MathProblem(
@@ -215,10 +262,13 @@ class WordProblemPlanRules {
     void fail(String code, String message, String field) =>
         issues.add(WordProblemIssue(code, message, field: field));
     final skeleton = plan.skeleton;
+    final isPromotion = plan.relation == WordProblemRelation.buyNGetM;
     if (plan.version < 1 ||
-        plan.version > 3 ||
+        plan.version > 4 ||
         (skeleton.operators.length == 3 && plan.version < 3) ||
         (plan.version == 3 && skeleton.operators.length != 3) ||
+        (plan.version == 4 && !isPromotion) ||
+        (isPromotion && plan.version != 4) ||
         isInverse(plan.relation) && plan.version < 2) {
       fail('version', '题目计划版本无效', 'planVersion');
     }
@@ -230,8 +280,29 @@ class WordProblemPlanRules {
     if (!WordProblemCatalog.variantIds.contains(plan.variantId)) {
       fail('variant', '题目句式无效', 'variantId');
     }
-    if (!relationsFor(skeleton.operators).contains(plan.relation) ||
-        skeleton.operands.length != skeleton.operators.length + 1) {
+    final promotionTerms = plan.promotionTerms;
+    final validPromotionTerms =
+        promotionTerms != null &&
+        promotionTerms.totalCost > 0 &&
+        promotionTerms.unitPrice > 0 &&
+        promotionTerms.buyCount > 0 &&
+        promotionTerms.giftCount > 0 &&
+        promotionTerms.totalCost % promotionTerms.unitPrice == 0 &&
+        promotionTerms.purchasedCount > 0;
+    final validPromotionSkeleton =
+        isPromotion &&
+        validPromotionTerms &&
+        skeleton.operands.length == 2 &&
+        skeleton.operators.length == 1 &&
+        skeleton.operators.single == Operator.add &&
+        skeleton.operands[0] == promotionTerms.purchasedCount &&
+        skeleton.operands[1] == promotionTerms.giftQuantity &&
+        skeleton.answer == promotionTerms.totalQuantity;
+    if ((isPromotion
+            ? !validPromotionSkeleton
+            : !relationsFor(skeleton.operators).contains(plan.relation)) ||
+        skeleton.operands.length != skeleton.operators.length + 1 ||
+        (!isPromotion && plan.promotionTerms != null)) {
       fail('relation', '数量关系与算式结构不一致', 'relation');
     }
     if (skeleton.operands.any((n) => n < 0) || skeleton.answer < 0) {
@@ -293,6 +364,83 @@ class WordProblemPlanRules {
 
   static List<WordProblemQuantity> quantities(WordProblemPlan plan) {
     final scene = WordProblemCatalog.find(plan.sceneId)!;
+    if (plan.relation == WordProblemRelation.buyNGetM) {
+      final promotion = plan.promotionTerms!;
+      final itemUnit = scene.group;
+      return List.unmodifiable([
+        WordProblemQuantity(
+          id: 'q0',
+          role: 'totalCost',
+          entity: 'money',
+          unit: '元',
+          value: promotion.totalCost,
+        ),
+        WordProblemQuantity(
+          id: 'q1',
+          role: 'unitPrice',
+          entity: 'money',
+          unit: '元',
+          perUnit: scene.unit,
+          value: promotion.unitPrice,
+        ),
+        WordProblemQuantity(
+          id: 'q2',
+          role: 'buyCount',
+          entity: scene.id,
+          unit: itemUnit,
+          perUnit: '组',
+          value: promotion.buyCount,
+        ),
+        WordProblemQuantity(
+          id: 'q3',
+          role: 'giftCount',
+          entity: scene.id,
+          unit: itemUnit,
+          perUnit: '组',
+          value: promotion.giftCount,
+        ),
+        WordProblemQuantity(
+          id: 'paidCount',
+          role: 'intermediate',
+          entity: scene.id,
+          unit: itemUnit,
+          value: promotion.purchasedCount,
+          known: false,
+        ),
+        WordProblemQuantity(
+          id: 'completeGroups',
+          role: 'intermediate',
+          entity: 'groups',
+          unit: '组',
+          value: promotion.completeGroups,
+          known: false,
+        ),
+        WordProblemQuantity(
+          id: 'promotionRemainder',
+          role: 'remainder',
+          entity: scene.id,
+          unit: itemUnit,
+          value: promotion.remainder,
+          known: false,
+        ),
+        WordProblemQuantity(
+          id: 'giftQuantity',
+          role: 'intermediate',
+          entity: scene.id,
+          unit: itemUnit,
+          value: promotion.giftQuantity,
+          known: false,
+        ),
+        WordProblemQuantity(
+          id: 'target',
+          role: 'target',
+          entity: scene.id,
+          unit: plan.skeleton.unitHint,
+          value: promotion.totalQuantity,
+          known: false,
+        ),
+      ]);
+    }
     final values = plan.skeleton.operands;
     final relation = plan.relation;
     final roles = switch (relation) {
@@ -342,6 +490,7 @@ class WordProblemPlanRules {
         'groupCount',
         'finalChange',
       ],
+      WordProblemRelation.buyNGetM => throw StateError('买赠关系数量由促销条件绑定'),
     };
     final groupUnit = switch (relation) {
       WordProblemRelation.equalShare => '组',
@@ -394,6 +543,36 @@ class WordProblemPlanRules {
   }
 
   static List<WordProblemPlanStep> steps(WordProblemPlan plan) {
+    if (plan.relation == WordProblemRelation.buyNGetM) {
+      final promotion = plan.promotionTerms!;
+      return List.unmodifiable([
+        WordProblemPlanStep(
+          inputs: const ['q0', 'q1'],
+          output: 'paidCount',
+          operator: Operator.divide,
+          value: promotion.purchasedCount,
+        ),
+        WordProblemPlanStep(
+          inputs: const ['paidCount', 'q2'],
+          output: 'completeGroups',
+          operator: Operator.divide,
+          value: promotion.completeGroups,
+          remainder: promotion.remainder,
+        ),
+        WordProblemPlanStep(
+          inputs: const ['completeGroups', 'q3'],
+          output: 'giftQuantity',
+          operator: Operator.multiply,
+          value: promotion.giftQuantity,
+        ),
+        WordProblemPlanStep(
+          inputs: const ['paidCount', 'giftQuantity'],
+          output: 'target',
+          operator: Operator.add,
+          value: promotion.totalQuantity,
+        ),
+      ]);
+    }
     final skeleton = plan.skeleton;
     final operators = skeleton.operators;
     final values = skeleton.operands;

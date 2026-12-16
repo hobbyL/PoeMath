@@ -34,6 +34,14 @@ class WordProblemCatalog {
     WordProblemScene('rice', '大米', '千克', '粮店', group: '袋'),
     WordProblemScene('money', '活动经费', '元', '活动小组', group: '份'),
     WordProblemScene('bookPrice', '图书', '元', '书店', group: '本', purchase: true),
+    WordProblemScene(
+      'breadPrice',
+      '面包',
+      '个',
+      '面包店',
+      group: '个',
+      purchase: true,
+    ),
     WordProblemScene('petals', '花瓣', '片', '花艺教室', group: '朵'),
   ];
 
@@ -47,11 +55,16 @@ class WordProblemCatalog {
   }
 
   static List<WordProblemScene> forRelation(WordProblemRelation relation) =>
-      scenes.where((scene) {
-        if (scene.purchase) return relation == WordProblemRelation.equalGroups;
-        if (scene.id == 'petals') {
-          return relation == WordProblemRelation.equalGroups;
-        }
-        return true;
-      }).toList(growable: false);
+      scenes
+          .where((scene) {
+            if (scene.purchase) {
+              return relation == WordProblemRelation.equalGroups ||
+                  relation == WordProblemRelation.buyNGetM;
+            }
+            if (scene.id == 'petals') {
+              return relation == WordProblemRelation.equalGroups;
+            }
+            return true;
+          })
+          .toList(growable: false);
 }

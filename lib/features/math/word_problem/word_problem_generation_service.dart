@@ -191,6 +191,7 @@ class WordProblemGenerationService {
       initial.relation,
       sceneId,
       variantId: variantId,
+      promotionTerms: initial.promotionTerms,
       version: initial.version,
     );
     final validation = WordProblemPlanRules.validate(plan);

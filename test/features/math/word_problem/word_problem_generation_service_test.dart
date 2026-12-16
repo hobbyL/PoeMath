@@ -193,7 +193,92 @@ void main() {
     }
   });
 
-  test('未保存步数选择时，普通题自动均匀分配1至3步，混合题分配2至3步', () async {
+  test('显式四步买赠题请求只包含关系与素材候选，数字由本地计划保留', () async {
+    late List<dynamic> requested;
+    final generation = service(
+      MockClient((request) async {
+        final body = jsonDecode(request.body) as Map;
+        final prompt = body['messages'].last['content'] as String;
+        requested = jsonDecode(prompt.substring(prompt.indexOf('['))) as List;
+        return response([
+          for (final item in requested)
+            {
+              'index': item['index'],
+              'sceneId': item['choiceCandidates'].first['sceneId'],
+              'variantId': item['choiceCandidates'].first['variantId'],
+            },
+        ]);
+      }),
+    );
+    addTearDown(generation.client.close);
+
+    final items = await generation.generate(
+      config: config,
+      grade: 3,
+      semester: '上',
+      topics: const [WordProblemTopic.mixed],
+      count: 1,
+      difficulty: DifficultyLevel.hard,
+      operationCounts: OperationCounts([4]),
+      isActive: () => true,
+    );
+
+    expect(requested, hasLength(1));
+    expect(requested.single['relation'], 'buyNGetM');
+    final candidates = requested.single['choiceCandidates'] as List<dynamic>;
+    expect(candidates, isNotEmpty);
+    for (final candidate in candidates) {
+      expect((candidate as Map).keys.toSet(), {
+        'sceneId',
+        'object',
+        'unit',
+        'variantId',
+      });
+    }
+    expect(items.single.plan.operationCount, 4);
+    expect(items.single.plan.relation, WordProblemRelation.buyNGetM);
+    expect(items.single.plan.promotionTerms, isNotNull);
+    expect(items.single.plan.version, 4);
+    expect(items.single.validation.canSave, isTrue);
+    expect(
+      WordProblemMetadata.decode(items.single.metadataJson)!
+          .matchesContext(grade: 3, semester: '上', topic: 'mixed'),
+      isTrue,
+    );
+  });
+
+  test('仅选择四步时非混合应用题在请求LLM前明确拒绝', () async {
+    var requests = 0;
+    final generation = service(
+      MockClient((_) async {
+        requests++;
+        return response(const []);
+      }),
+    );
+    addTearDown(generation.client.close);
+
+    await expectLater(
+      generation.generate(
+        config: config,
+        grade: 3,
+        semester: '上',
+        topics: const [WordProblemTopic.addition],
+        count: 1,
+        operationCounts: OperationCounts([4]),
+        isActive: () => true,
+      ),
+      throwsA(
+        isA<ArgumentError>().having(
+          (error) => error.message,
+          'message',
+          contains('四步设置时，应用题仅支持混合运算买赠题'),
+        ),
+      ),
+    );
+    expect(requests, 0);
+  });
+
+  test('未保存步数选择时，普通题自动均匀分配1至3步，混合题分配2至4步', () async {
     final client = LlmClient(
       httpClient: MockClient((request) async {
         final body = jsonDecode(request.body) as Map;
@@ -243,23 +328,24 @@ void main() {
       count: 20,
       isActive: () => true,
     );
-    expect(mixed.map((item) => item.plan.skeleton.operators.length).toSet(), {
-      2,
-      3,
-    });
+    expect(mixed.map((item) => item.plan.operationCount).toSet(), {2, 3, 4});
     expect(
-      mixed
-          .map((item) => item.plan.skeleton.operators.length)
-          .where((n) => n == 2),
-      hasLength(10),
+      mixed.map((item) => item.plan.operationCount).where((n) => n == 2),
+      hasLength(7),
     );
     expect(
-      mixed
-          .map((item) => item.plan.skeleton.operators.length)
-          .where((n) => n == 3),
-      hasLength(10),
+      mixed.map((item) => item.plan.operationCount).where((n) => n == 3),
+      hasLength(7),
+    );
+    expect(
+      mixed.map((item) => item.plan.operationCount).where((n) => n == 4),
+      hasLength(6),
     );
     for (final item in mixed) {
+      if (item.plan.operationCount == 4) {
+        expect(item.plan.relation, WordProblemRelation.buyNGetM);
+        continue;
+      }
       final operators = item.plan.skeleton.operators;
       expect(
         operators.any(
@@ -381,6 +467,13 @@ void main() {
     expect(requests, 1);
     expect(capturedPrompt, startsWith('小学3年级上学期，加法、减法、乘法、除法、混合运算。'));
     expect(items, hasLength(7));
+    expect(
+      items
+          .where((item) => item.plan.operationCount == 4)
+          .map((item) => item.topic),
+      [WordProblemTopic.mixed],
+      reason: '多知识点均分后混合主题只分到一题，也应保留四步买赠题',
+    );
     expect(items.map((item) => item.topic), [
       WordProblemTopic.addition,
       WordProblemTopic.subtraction,

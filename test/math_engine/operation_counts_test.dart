@@ -104,7 +104,8 @@ void main() {
     expect(counts.encode(), '1,3');
     expect(OperationCounts.decode(counts.encode()), counts);
     expect(() => counts.values.add(2), throwsUnsupportedError);
-    for (final value in <Object>['', '1,,2', '2,2', '0', '4', '1.0', 'auto']) {
+    expect(OperationCounts.decode('1,2,3,4').values, [1, 2, 3, 4]);
+    for (final value in <Object>['', '1,,2', '2,2', '0', '5', '1.0', 'auto']) {
       expect(
         () => OperationCounts.decode(value as String),
         throwsFormatException,
@@ -114,7 +115,7 @@ void main() {
       [],
       [1, 1],
       [0],
-      [4],
+      [5],
       [1.0],
       ['2'],
     ]) {
@@ -130,10 +131,10 @@ void main() {
           ProblemMode.chain,
         },
       );
-      test('${base.label}/${level.name} 七种次数组合均匀、合法且判分一致', () {
-        for (var mask = 1; mask <= 7; mask++) {
+      test('${base.label}/${level.name} 十五种次数组合均匀、合法且判分一致', () {
+        for (var mask = 1; mask <= 15; mask++) {
           final counts = OperationCounts([
-            for (var n = 1; n <= 3; n++)
+            for (var n = 1; n <= 4; n++)
               if (mask & (1 << (n - 1)) != 0) n,
           ]);
           final problems = MathEngine.generateBatch(
@@ -159,7 +160,7 @@ void main() {
         }
       });
 
-      test('${base.label}/${level.name} 显式题型与两三步一致', () {
+      test('${base.label}/${level.name} 显式题型与两到四步一致', () {
         for (final mode
             in MathEngine.supportedModes(
               grade: base.grade,
@@ -169,19 +170,23 @@ void main() {
             ).where(
               (m) =>
                   m != ProblemMode.vertical &&
-                  OperationCounts.supportedForMode(m).containsAll({2, 3}),
+                  OperationCounts.supportedForMode(m).containsAll({2, 3, 4}),
             )) {
           final problems = MathEngine.generateBatch(
             grade: base.grade,
             semester: base.semester,
             difficulty: level,
-            count: 6,
+            count: 9,
             mode: mode,
-            operationCounts: OperationCounts([2, 3]),
+            operationCounts: OperationCounts([2, 3, 4]),
             random: Random(3400 + mode.index),
           );
-          expect(problems.where((p) => p.operators.length == 2), hasLength(3));
-          expect(problems.where((p) => p.operators.length == 3), hasLength(3));
+          for (final count in [2, 3, 4]) {
+            expect(
+              problems.where((p) => p.operators.length == count),
+              hasLength(3),
+            );
+          }
           for (final p in problems) {
             expect(p.mode, mode);
             if (mode == ProblemMode.withBrackets) {
