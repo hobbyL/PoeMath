@@ -54,4 +54,64 @@ void main() {
       );
     }
   });
+
+  test('手写未核验字位可往返保存，旧诗句明细默认为空列表', () {
+    const details = PoemPracticeDetails(
+      mode: 'dictation',
+      lines: [
+        PoemLineResult(
+          lineIndex: 2,
+          lineText: '床前明月光',
+          expected: '床前明月光',
+          answer: '',
+          passed: false,
+          unverifiedCharacterIndices: [0, 4],
+        ),
+      ],
+    );
+
+    final decoded = PoemPracticeDetails.decode(details.encode())!;
+    expect(decoded.lines.single.answer, isEmpty);
+    expect(decoded.lines.single.passed, isFalse);
+    expect(decoded.lines.single.unverifiedCharacterIndices, [0, 4]);
+
+    final oldLine = PoemLineResult.fromJson({
+      'lineIndex': 0,
+      'lineText': '床前明月光',
+      'expected': '床前明月光',
+      'answer': '床前明月光',
+      'passed': true,
+      'wholeLine': true,
+      'hintUsed': false,
+      'wrongAttempts': 0,
+      'wrongAnswers': <String>[],
+    });
+    expect(oldLine.unverifiedCharacterIndices, isEmpty);
+  });
+
+  test('手写未核验字位拒绝负数和重复项', () {
+    final line = {
+      'lineIndex': 0,
+      'lineText': '床前',
+      'expected': '床前',
+      'answer': '',
+      'passed': false,
+      'wholeLine': true,
+      'hintUsed': false,
+      'wrongAttempts': 0,
+      'wrongAnswers': <String>[],
+    };
+    for (final indices in [
+      [-1],
+      [0, 0],
+    ]) {
+      expect(
+        () => PoemLineResult.fromJson({
+          ...line,
+          'unverifiedCharacterIndices': indices,
+        }),
+        throwsFormatException,
+      );
+    }
+  });
 }

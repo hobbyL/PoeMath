@@ -417,8 +417,14 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
     _handwritten.add(result);
     final target = _targetCharsOf(_lines[_currentLineIndex]);
     if (_handwritten.length >= target.length) {
-      // 整句写满：按笔迹序拼出作答走既有判定（对/错由判定给出）。
-      _judgeCurrentLine([for (final c in _handwritten) c.character]);
+      // character 是目标格位，不是 OCR 结果。只把通过笔迹核验的整句计为正确。
+      final unverified = [
+        for (var i = 0; i < _handwritten.length; i++)
+          if (!_handwritten[i].passed) i,
+      ];
+      _judgeCurrentLine([
+        for (final c in _handwritten) c.character,
+      ], unverifiedCharacterIndices: unverified);
       return;
     }
     // 预载下一个待手写字的笔顺。
@@ -543,18 +549,24 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
   }
 
   /// 逐句判定：去标点后逐字全对才计通过。
-  void _judgeCurrentLine(List<String> answer) {
+  void _judgeCurrentLine(
+    List<String> answer, {
+    List<int> unverifiedCharacterIndices = const [],
+  }) {
     final target = _targetCharsOf(_lines[_currentLineIndex]);
     final isCorrect =
-        answer.length == target.length && _listEquals(answer, target);
+        answer.length == target.length &&
+        _listEquals(answer, target) &&
+        unverifiedCharacterIndices.isEmpty;
 
     _snapshots.add(
       PoemLineResult(
         lineIndex: _sourceIndices[_currentLineIndex],
         lineText: _lines[_currentLineIndex],
         expected: target.join(),
-        answer: answer.join(),
+        answer: unverifiedCharacterIndices.isEmpty ? answer.join() : '',
         passed: isCorrect,
+        unverifiedCharacterIndices: unverifiedCharacterIndices,
       ),
     );
     _lineResults.add(isCorrect);
@@ -1109,6 +1121,8 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
                           child: PoemAnswerDifference(
                             expected: snapshot.expected,
                             answer: snapshot.answer,
+                            unverifiedCharacterIndices:
+                                snapshot.unverifiedCharacterIndices,
                           ),
                         ),
                       const SizedBox(height: SpacingTokens.lg),

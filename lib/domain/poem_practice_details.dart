@@ -83,6 +83,7 @@ class PoemLineResult {
     this.hintUsed = false,
     this.wrongAttempts = 0,
     this.wrongAnswers = const [],
+    this.unverifiedCharacterIndices = const [],
   });
 
   final int lineIndex;
@@ -95,6 +96,10 @@ class PoemLineResult {
   final int wrongAttempts;
   final List<String> wrongAnswers;
 
+  /// Handwritten character slots that could not be verified from their strokes.
+  /// The answer string is empty for these snapshots because no OCR result exists.
+  final List<int> unverifiedCharacterIndices;
+
   Map<String, dynamic> toJson() => {
     'lineIndex': lineIndex,
     'lineText': lineText,
@@ -105,9 +110,15 @@ class PoemLineResult {
     'hintUsed': hintUsed,
     'wrongAttempts': wrongAttempts,
     'wrongAnswers': wrongAnswers,
+    'unverifiedCharacterIndices': unverifiedCharacterIndices,
   };
 
   factory PoemLineResult.fromJson(Map<String, dynamic> json) {
+    final unverifiedCharacterIndices = json.containsKey(
+      'unverifiedCharacterIndices',
+    )
+        ? json['unverifiedCharacterIndices']
+        : const <int>[];
     if (json['lineIndex'] is! int ||
         (json['lineIndex'] as int) < 0 ||
         json['lineText'] is! String ||
@@ -121,7 +132,13 @@ class PoemLineResult {
         json['wrongAnswers'] is! List ||
         !(json['wrongAnswers'] as List<dynamic>).every(
           (value) => value is String,
-        )) {
+        ) ||
+        unverifiedCharacterIndices is! List ||
+        !unverifiedCharacterIndices.every(
+          (value) => value is int && value >= 0,
+        ) ||
+        unverifiedCharacterIndices.toSet().length !=
+            unverifiedCharacterIndices.length) {
       throw const FormatException('无效的诗句作答');
     }
     return PoemLineResult(
@@ -134,6 +151,7 @@ class PoemLineResult {
       hintUsed: json['hintUsed'] as bool,
       wrongAttempts: json['wrongAttempts'] as int,
       wrongAnswers: (json['wrongAnswers'] as List<dynamic>).cast<String>(),
+      unverifiedCharacterIndices: unverifiedCharacterIndices.cast<int>(),
     );
   }
 }

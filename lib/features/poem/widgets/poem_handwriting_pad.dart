@@ -2,10 +2,9 @@
 //
 // 诗词默写手写板：单字田字格手写 + 笔顺几何核对。
 //
-// 判定哲学与教材「写一写」一致：几何比对只作教练提示，不设通过门槛——
-// 核对不过可无限重写，也可「就这样」带错推进（记为未写出，由整句/
-// 整诗判定与结果页纠正）。默写场景全程不展示参考字形，避免泄露答案；
-// 无笔顺数据的字降级为自由书写「下一个」直通。
+// 笔顺几何比对用于核验当前字。默写场景不展示参考字形，避免泄露答案；
+// 核对不过可重写或「就这样」继续，但该字会使整句不计正确。无笔顺数据时
+// 允许自由书写并继续，结果仍按未核验处理。几何比对不等同于通用字形识别。
 
 import 'dart:math' as math;
 
@@ -33,10 +32,10 @@ class PoemHandwrittenChar {
   /// 孩子笔迹（板内局部坐标，side 见 [PoemHandwritingPad.side]）。
   final List<List<Offset>> strokes;
 
-  /// 几何核对通过 / 自由书写直通为 true；「就这样」带错推进为 false。
+  /// 通过笔迹核验为 true；核验失败或没有笔顺数据时为 false。
   final bool passed;
 
-  /// 是否经过几何核对（false = 无数据降级直通或带错推进）。
+  /// 是否得到笔顺几何核验的肯定结果（无数据或选择带错推进时为 false）。
   final bool checked;
   final double side;
 
@@ -81,7 +80,7 @@ class PoemHandwrittenChar {
 
 /// 单字手写默写板。
 ///
-/// [strokeData] 为 null 时走降级路径：自由书写后「下一个」直通。
+/// [strokeData] 为 null 时允许自由书写并按「下一个」继续，结果按未核验处理。
 /// [onConfirmed] 保证每个字只回调一次；父组件据此推进并换新目标字
 /// （用新 key 重建本组件，内部状态随之重置）。
 class PoemHandwritingPad extends StatefulWidget {
@@ -178,11 +177,11 @@ class _PoemHandwritingPadState extends State<PoemHandwritingPad> {
     widget.onConfirmed(_emit(passed: false, checked: false));
   }
 
-  /// 无笔顺数据：自由书写直通（诚实自负，与写一写家长确认同哲学）。
+  /// 无笔顺数据：允许自由书写继续，但不把目标格占位字符记作正确。
   void _nextFreeform() {
     if (_answered || _strokes.isEmpty) return;
     _answered = true;
-    widget.onConfirmed(_emit(passed: true, checked: false));
+    widget.onConfirmed(_emit(passed: false, checked: false));
   }
 
   PoemHandwrittenChar _emit({required bool passed, bool? checked}) =>

@@ -8,6 +8,7 @@ import 'package:poemath/features/poem/poem_practice_draft.dart';
 // 得分两分支的 pop 值与侧信道分数、退出停播。
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +24,7 @@ import 'package:poemath/data/repositories/user_stats_repository.dart';
 import 'package:poemath/data/repositories/check_in_repository.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
 import 'package:poemath/domain/poem_practice_details.dart';
+import 'package:poemath/domain/writing_stroke_data.dart';
 import 'package:poemath/domain/pet/pet_reward_policy.dart';
 
 import '../../helpers/hive_test_helper.dart';
@@ -116,18 +118,26 @@ class _CheckIn extends CheckInRepository {
 
 const _poemId = 'dictation-test-poem';
 
-Poem _makePoem() {
+Poem _makePoem({String content = '床前明月光，\n疑是地上霜。'}) {
   return Poem(
     id: _poemId,
     title: '静夜思',
     author: '李白',
     dynasty: '唐',
-    content: '床前明月光，\n疑是地上霜。',
+    content: content,
     pinyin: '',
     layer: 'core',
     grade: 1,
   );
 }
+
+const _singleStrokeData = CharacterStrokeData(
+  character: '床',
+  strokes: ['M 256 512 L 768 512'],
+  medians: [
+    [math.Point<double>(256, 512), math.Point<double>(768, 512)],
+  ],
+);
 
 void main() {
   late RecordingSoundService sound;
@@ -162,6 +172,9 @@ void main() {
     WidgetTester tester, {
     Poem? poem,
     List<int>? targetLineIndices,
+    WritingStrokeAsset? strokeAsset,
+    bool pushPage = false,
+    List<PoemPracticeResult?>? popResults,
   }) async {
     final container = ProviderContainer(
       overrides: [
@@ -175,9 +188,9 @@ void main() {
         userStatsRepoProvider.overrideWithValue(_Stats()),
         checkInRepoProvider.overrideWithValue(checkIn),
         poemByIdProvider(_poemId).overrideWith((ref) => poem ?? _makePoem()),
-        // 手写默写用空笔顺资产：全部走自由书写降级（「下一个」直通）。
+        // 手写默写用空笔顺资产：允许自由书写继续，但不会核验得分。
         writingStrokeDataProvider.overrideWith(
-          (ref) => const WritingStrokeAsset({}),
+          (ref) => strokeAsset ?? const WritingStrokeAsset({}),
         ),
       ],
     );
@@ -187,14 +200,42 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
-          home: PoemDictationPage(
-            poemId: _poemId,
-            targetLineIndices: targetLineIndices,
-          ),
+          home: pushPage
+              ? Builder(
+                  builder: (context) => Scaffold(
+                    body: Center(
+                      child: TextButton(
+                        onPressed: () {
+                          unawaited(
+                            Navigator.of(context)
+                                .push<PoemPracticeResult>(
+                                  MaterialPageRoute(
+                                    builder: (_) => PoemDictationPage(
+                                      poemId: _poemId,
+                                      targetLineIndices: targetLineIndices,
+                                    ),
+                                  ),
+                                )
+                                .then((result) => popResults?.add(result)),
+                          );
+                        },
+                        child: const Text('开始听写'),
+                      ),
+                    ),
+                  ),
+                )
+              : PoemDictationPage(
+                  poemId: _poemId,
+                  targetLineIndices: targetLineIndices,
+                ),
         ),
       ),
     );
     await tester.pump();
+    if (pushPage) {
+      await tester.tap(find.text('开始听写'));
+      await tester.pump();
+    }
     // postFrameCallback 触发 _initPoem 与首句朗读。
     await tester.pump(const Duration(milliseconds: 100));
     return container;
@@ -409,7 +450,7 @@ void main() {
     expect(container.read(lastPracticeScoreProvider), 0.5);
   });
 
-  testWidgets('默写（手写）模式：整句逐字写完判定通过并推进下一句', (tester) async {
+  testWidgets('默写模式无笔顺数据时仍可逐字完成并推进下一句', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -443,6 +484,120 @@ void main() {
     // 整句判定反馈期 900ms 后进入第 2 句（进度 1/2）。
     await tester.pump(const Duration(milliseconds: 950));
     expect(find.text('1/2'), findsOneWidget);
+  });
+
+  testWidgets('无笔顺数据仍可完成书写，但整句不计正确且不伪报作答', (tester) async {
+    final container = await pumpPage(tester, targetLineIndices: [1]);
+    await tester.tap(find.text('默写'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    for (var i = 0; i < '疑是地上霜'.length; i++) {
+      final boards = find.descendant(
+        of: find.byType(PoemSentenceWritingSheet),
+        matching: find.byType(WritingCanvas),
+      );
+      final board = boards.at(boards.evaluate().length - 1);
+      await tester.ensureVisible(board);
+      await tester.drag(board, const Offset(20, 20));
+      await tester.pump();
+      final next = find.text('下一个');
+      await tester.ensureVisible(next);
+      await tester.tap(next);
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    await tester.pump(const Duration(milliseconds: 950));
+    await tester.pump();
+
+    expect(find.text('总得分 0%（0/1 句）'), findsOneWidget);
+    expect(find.textContaining('手写笔迹未获系统确认'), findsOneWidget);
+    expect(find.textContaining('我的作答'), findsNothing);
+    final details = PoemPracticeDetails.decode(activities.details)!;
+    expect(details.lines.single.passed, isFalse);
+    expect(details.lines.single.answer, isEmpty);
+    expect(details.lines.single.unverifiedCharacterIndices, [0, 1, 2, 3, 4]);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 2));
+    expect(container.read(lastPracticeScoreProvider), isNull);
+  });
+
+  testWidgets('有笔顺数据时写错并选择就这样，本句判错', (tester) async {
+    final container = await pumpPage(
+      tester,
+      poem: _makePoem(content: '床'),
+      targetLineIndices: [0],
+      strokeAsset: const WritingStrokeAsset({'床': _singleStrokeData}),
+    );
+    await tester.tap(find.text('默写'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final boards = find.descendant(
+      of: find.byType(PoemSentenceWritingSheet),
+      matching: find.byType(WritingCanvas),
+    );
+    final board = boards.last;
+    await tester.ensureVisible(board);
+    await tester.drag(board, const Offset(20, 20));
+    await tester.drag(board, const Offset(20, 20));
+    await tester.pump();
+    await tester.ensureVisible(find.text('核对'));
+    await tester.tap(find.text('核对'));
+    await tester.pump();
+    expect(find.text('就这样'), findsOneWidget);
+    await tester.ensureVisible(find.text('就这样'));
+    await tester.pump();
+    await tester.tap(find.text('就这样'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 950));
+    await tester.pump();
+
+    expect(find.text('总得分 0%（0/1 句）'), findsOneWidget);
+    final details = PoemPracticeDetails.decode(activities.details)!;
+    expect(details.lines.single.passed, isFalse);
+    expect(details.lines.single.answer, isEmpty);
+    expect(details.lines.single.unverifiedCharacterIndices, [0]);
+    expect(container.read(lastPracticeScoreProvider), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('无笔顺字符仍可完成，成绩和返回结果均按未通过处理', (tester) async {
+    final results = <PoemPracticeResult?>[];
+    final container = await pumpPage(
+      tester,
+      poem: _makePoem(content: '疑'),
+      pushPage: true,
+      popResults: results,
+    );
+    await tester.tap(find.text('默写'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final board = find.descendant(
+      of: find.byType(PoemSentenceWritingSheet),
+      matching: find.byType(WritingCanvas),
+    );
+    await tester.drag(board, const Offset(20, 20));
+    await tester.pump();
+    await tester.ensureVisible(find.text('下一个'));
+    await tester.tap(find.text('下一个'));
+    await tester.pump(const Duration(milliseconds: 950));
+    await tester.pump();
+
+    expect(find.text('总得分 0%（0/1 句）'), findsOneWidget);
+    final details = PoemPracticeDetails.decode(activities.details)!;
+    expect(details.targeted, isFalse);
+    expect(details.lines.single.passed, isFalse);
+    expect(details.lines.single.unverifiedCharacterIndices, [0]);
+
+    await tester.tap(find.text('完成'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(results, [PoemPracticeResult.quizFailed]);
+    expect(container.read(lastPracticeScoreProvider), 0.0);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 2));
   });
 
   testWidgets('退出页面调用 TTS 停播', (tester) async {

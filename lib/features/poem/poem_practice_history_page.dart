@@ -116,6 +116,8 @@ class _PoemPracticeHistoryPageState
                                 PoemAnswerDifference(
                                   expected: line.expected,
                                   answer: line.answer,
+                                  unverifiedCharacterIndices:
+                                      line.unverifiedCharacterIndices,
                                 ),
                                 if (line.hintUsed) const Text('本句使用了提示'),
                                 if (line.wrongAttempts > 0)

@@ -4,7 +4,7 @@
 // - 有笔顺数据：写对自动回调通过（每字只回调一次）；
 // - 几何错误逐笔标红，笔数不符只给笔数提示，可重写；
 // - 核对不过可「就这样」带错推进；
-// - 无笔顺数据：降级「下一个」直通；
+// - 无笔顺数据：允许「下一个」继续，但结果不能计为已核验；
 // - 空笔迹不可提交。
 
 import 'dart:math' as math;
@@ -372,7 +372,7 @@ void main() {
     expect(result?.checked, isFalse);
   });
 
-  testWidgets('无笔顺数据：写一笔后「下一个」直通（checked=false）', (tester) async {
+  testWidgets('无笔顺数据：写一笔后「下一个」继续但不算核验通过', (tester) async {
     PoemHandwrittenChar? result;
     await pumpPad(tester, strokeData: null, onConfirmed: (r) => result = r);
 
@@ -388,7 +388,7 @@ void main() {
     await dragHeng(tester);
     await tester.tap(find.text('下一个'));
     await tester.pumpAndSettle();
-    expect(result?.passed, isTrue);
+    expect(result?.passed, isFalse, reason: '没有笔顺数据时不能确认实际字形');
     expect(result?.checked, isFalse);
   });
 }
