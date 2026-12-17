@@ -224,7 +224,7 @@ class _MathPracticeViewState extends State<MathPracticeView> {
             ],
           ),
           ConfettiOverlay(controller: widget.confettiController),
-          if (widget.adventureNode == null && _state.currentProblem != null)
+          if (_state.currentProblem != null)
             Positioned.fill(
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -604,7 +604,7 @@ class _MathPracticeViewState extends State<MathPracticeView> {
                   const SizedBox(width: SpacingTokens.sm),
                 ],
                 _buildNextProblemButton(),
-                if (widget.adventureNode == null && !_scratchpadOpen) ...[
+                if (!_scratchpadOpen) ...[
                   const SizedBox(width: SpacingTokens.sm),
                   _buildScratchpadButton(),
                 ],
@@ -783,7 +783,7 @@ class _MathPracticeViewState extends State<MathPracticeView> {
             Row(
                   children: [
                     Expanded(child: _buildNextProblemButton()),
-                    if (widget.adventureNode == null && !_scratchpadOpen) ...[
+                    if (!_scratchpadOpen) ...[
                       const SizedBox(width: SpacingTokens.sm),
                       _buildScratchpadButton(),
                     ],

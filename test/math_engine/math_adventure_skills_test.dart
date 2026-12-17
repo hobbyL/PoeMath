@@ -14,6 +14,50 @@ void main() {
       MathAdventureRegion.forest,
     });
   });
+  test('探险困难设置会在同一知识点和教材范围内选择更复杂题目', () {
+    List<MathProblem> generate(DifficultyLevel difficulty) =>
+        MathEngine.generateBatch(
+          grade: 5,
+          semester: '上',
+          difficulty: difficulty,
+          skillId: MathSkill.addition.id,
+          count: 60,
+          random: Random(123),
+        );
+
+    int medianSelectionScore(List<MathProblem> problems) {
+      final scores = problems.map(DifficultyScorer.selectionScore).toList()
+        ..sort();
+      return scores[scores.length ~/ 2];
+    }
+
+    final easy = generate(DifficultyLevel.easy);
+    final hard = generate(DifficultyLevel.hard);
+    final curriculum = GradePresets.get(5, '上');
+
+    expect(medianSelectionScore(hard), greaterThan(medianSelectionScore(easy)));
+
+    void expectWithinCurriculum(
+      List<MathProblem> problems,
+      DifficultyLevel difficulty,
+    ) {
+      for (final problem in problems) {
+        expect(problem.grade, 5);
+        expect(problem.semester, '上');
+        expect(problem.skillId, MathSkill.addition.id);
+        expect(
+          ConstraintChecker.check(
+            problem,
+            DifficultyAdjuster.adjust(curriculum, difficulty),
+          ),
+          isNull,
+        );
+      }
+    }
+
+    expectWithinCurriculum(easy, DifficultyLevel.easy);
+    expectWithinCurriculum(hard, DifficultyLevel.hard);
+  });
   for (final preset in GradePresets.all) {
     for (final difficulty in DifficultyLevel.values) {
       test('${preset.label}/${difficulty.name} 确定性能力与真实专项批量一致', () {

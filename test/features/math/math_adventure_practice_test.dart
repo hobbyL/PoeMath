@@ -10,6 +10,7 @@ import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/features/home/practice_resume_section.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/math_session.dart';
+import 'package:poemath/data/models/math_scratchpad.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/repositories/math_adventure_repository.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
@@ -20,6 +21,8 @@ import 'package:poemath/features/math/adventure/math_adventure_providers.dart';
 import 'package:poemath/features/math/math_practice_request.dart';
 import 'package:poemath/features/math/math_practice_page.dart';
 import 'package:poemath/features/math/widgets/math_practice_view.dart';
+import 'package:poemath/features/math/widgets/infinite_scratch_canvas.dart';
+import 'package:poemath/features/math/widgets/math_scratchpad_floating_panel.dart';
 import 'package:poemath/features/math/providers/math_providers.dart';
 import 'package:poemath/features/math/widgets/session_result_dialog.dart';
 import 'package:poemath/features/math/widgets/number_keypad.dart';
@@ -131,6 +134,8 @@ void main() {
     WidgetTester tester, {
     MathAdventureRepository? repository,
     PracticeDraftRepository? drafts,
+    MathAdventureNode node = _node,
+    bool resume = true,
   }) async {
     await tester.runAsync(() async {
       await tester.pumpWidget(
@@ -144,9 +149,9 @@ void main() {
                 () => drafts,
               ),
           ],
-          child: const MaterialApp(
+          child: MaterialApp(
             builder: appFeedbackTestBuilder,
-            home: MathAdventurePracticePage(node: _node, resume: true),
+            home: MathAdventurePracticePage(node: node, resume: resume),
           ),
         ),
       );
@@ -353,14 +358,14 @@ void main() {
     );
   });
 
-  testWidgets('新开使用持久设置，不消耗普通入口的临时题量与专项', (tester) async {
+  testWidgets('新开使用持久难度与题量，不消耗普通入口的临时题量与专项', (tester) async {
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
       await drainHiveWritesForTesting(tester);
     });
     await tester.runAsync(() async {
       await SettingsRepository().setMathBatchSize(3);
-      await SettingsRepository().setMathDifficulty('easy');
+      await SettingsRepository().setMathDifficulty('hard');
       await SettingsRepository().setMathPracticeMode('vertical');
     });
     final container = ProviderContainer();
@@ -394,14 +399,126 @@ void main() {
       draft['request'] as Map<String, dynamic>,
     );
     expect(request.count, 3);
-    expect(request.difficulty, DifficultyLevel.easy);
+    expect(request.difficulty, DifficultyLevel.hard);
     expect(request.mode, isNull);
-    expect((draft['problems'] as List).length, 3);
+    final generatedProblems = (draft['problems'] as List<dynamic>)
+        .map((problem) => MathProblem.fromJson(problem as Map<String, dynamic>))
+        .toList();
+    expect(generatedProblems, hasLength(3));
+    expect(
+      generatedProblems.every(
+        (problem) =>
+            problem.skillId == _node.skillId &&
+            problem.grade == _node.grade &&
+            problem.semester == _node.semester,
+      ),
+      isTrue,
+    );
     expect(
       container.read(nextMathPracticeRequestProvider.notifier).peek(),
       same(ordinary),
     );
     expect(container.read(mathBatchSizeOverrideProvider), 7);
+  });
+
+  testWidgets('地图新练习沿用持久简单难度', (tester) async {
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await drainHiveWritesForTesting(tester);
+    });
+    await tester.runAsync(() async {
+      await SettingsRepository().setMathBatchSize(2);
+      await SettingsRepository().setMathDifficulty('easy');
+    });
+
+    await mount(tester, node: _node, resume: false);
+    final state = mathPracticeStateOf(tester);
+    expect(state.request!.difficulty, DifficultyLevel.easy);
+    expect(state.request!.count, 2);
+    expect(state.problems, hasLength(2));
+    expect(
+      state.problems.every(
+        (problem) =>
+            problem.skillId == _node.skillId &&
+            problem.grade == _node.grade &&
+            problem.semester == _node.semester,
+      ),
+      isTrue,
+    );
+  });
+
+  testWidgets('地图练习草稿画布保存到节点并在续练时恢复', (tester) async {
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await drainHiveWritesForTesting(tester);
+    });
+    await tester.runAsync(() async {
+      await SettingsRepository().setMathBatchSize(2);
+      await SettingsRepository().setMathDifficulty('hard');
+      await SettingsRepository().setSoundEnabled(false);
+      await SettingsRepository().setHapticEnabled(false);
+      await PracticeDraftRepository().save('math', {
+        'sessionId': 'ordinary-draft',
+        'problems': <dynamic>[],
+        'records': <dynamic>[],
+      });
+    });
+
+    await mount(tester, node: _node, resume: false);
+    expect(find.byKey(const ValueKey('math-scratchpad-open')), findsOneWidget);
+    expect(
+      mathPracticeStateOf(tester).request!.difficulty,
+      DifficultyLevel.hard,
+    );
+    await tester.tap(find.byKey(const ValueKey('math-scratchpad-open')));
+    await tester.pump();
+
+    final canvas = find.byType(InfiniteScratchCanvas);
+    expect(find.byType(MathScratchpadFloatingPanel), findsOneWidget);
+    final stroke = await tester.startGesture(tester.getCenter(canvas));
+    await stroke.moveBy(const Offset(20, 20));
+    await stroke.up();
+    await tester.pump();
+    expect(
+      tester.widget<InfiniteScratchCanvas>(canvas).document.strokes,
+      hasLength(1),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    await drainHiveWritesForTesting(tester);
+
+    final stored = PracticeDraftRepository().get(
+      MathAdventureNode.draftKind,
+      scope: _node.scope,
+    )!;
+    final savedScratchpads = stored['scratchpads'] as Map<String, dynamic>;
+    final savedDocument = MathScratchpadDocument.fromJson(
+      savedScratchpads['0'],
+    );
+    expect(savedDocument.strokes, hasLength(1));
+    expect(
+      PracticeDraftRepository().get('math')!['sessionId'],
+      'ordinary-draft',
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await drainHiveWritesForTesting(tester);
+    await mount(tester, node: _node, resume: true);
+    expect(
+      mathPracticeStateOf(tester).request!.difficulty,
+      DifficultyLevel.hard,
+    );
+    await tester.tap(find.byKey(const ValueKey('math-scratchpad-open')));
+    await tester.pump();
+    final restoredCanvas = tester.widget<InfiniteScratchCanvas>(
+      find.byType(InfiniteScratchCanvas),
+    );
+    expect(restoredCanvas.document.strokes, hasLength(1));
+    expect(restoredCanvas.document.strokes.single.points, isNotEmpty);
+    expect(
+      PracticeDraftRepository().get('math')!['sessionId'],
+      'ordinary-draft',
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('续练保留原组难度题量；切档再切回令旧页失效', (tester) async {
@@ -418,6 +535,12 @@ void main() {
     });
     await mount(tester);
     expect(find.text('1 / 1'), findsOneWidget);
+    expect(
+      mathPracticeStateOf(tester).request!.difficulty,
+      DifficultyLevel.medium,
+    );
+    expect(mathPracticeStateOf(tester).request!.count, 1);
+    expect(mathPracticeStateOf(tester).problems, hasLength(1));
     expect(find.textContaining('无法恢复'), findsNothing);
     ProfileScope.switchTo('child2');
     ProfileScope.reset();
