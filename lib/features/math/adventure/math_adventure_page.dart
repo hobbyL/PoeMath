@@ -350,140 +350,134 @@ class _MathAdventurePageState extends ConsumerState<MathAdventurePage> {
     return AppScaffold(
       extendBodyBehindAppBar: true,
       appBar: navigation,
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: SizedBox.expand(
-            child: Stack(
-              key: _viewportKey,
-              children: [
-                NotificationListener<ScrollNotification>(
-                  onNotification: (notification) {
-                    if (notification.depth == 0) _scheduleRegionSync();
-                    return false;
-                  },
-                  child: SingleChildScrollView(
-                    controller: _scrollController,
-                    key: PageStorageKey(
-                      'adventure:$profile:${settings.grade}:${settings.semester}',
-                    ),
-                    padding: const EdgeInsets.only(bottom: SpacingTokens.xxl),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (route.isEmpty)
-                          Padding(
-                            padding: EdgeInsets.only(top: _navigationExtent),
-                            child: Column(
-                              children: [
-                                if (collection != null) collection,
-                                const AppEmptyState(
-                                  icon: Icons.explore_outlined,
-                                  title: '这片小路正在准备',
-                                  description: '当前学习背景暂时没有可探索的知识点。',
-                                ),
-                              ],
-                            ),
-                          ),
-                        for (final (index, entry) in regions.entries.indexed)
-                          AdventureRegionScene(
-                            key: _regionAnchors.putIfAbsent(
-                              entry.key,
-                              GlobalKey.new,
-                            ),
-                            foregroundClipper: _foregroundClipper(
-                              _regionAnchors[entry.key]!,
-                            ),
-                            topInset: index == 0 ? _navigationExtent : 0,
-                            leading: index == 0 ? collection : null,
-                            region: entry.key,
-                            skills: entry.value,
-                            current: current,
-                            completed: progress.completedSkillIds,
-                            collected: progress.collectedRegionIds.contains(
-                              entry.key.id,
-                            ),
-                            busy: _opening,
-                            startIndex: route.indexOf(entry.value.first),
-                            anchorFor: (skill) =>
-                                _anchors.putIfAbsent(skill.id, GlobalKey.new),
-                            onSelect: _open,
-                            onAlbum: () =>
-                                context.push(AppRoutes.mathAdventureAlbum),
-                          ),
-                        if (current == null && route.isNotEmpty)
-                          ClipRect(
-                            key: _completionKey,
-                            clipper: _foregroundClipper(_completionKey),
-                            child: ColoredCard(
-                              color: theme.colorScheme.primary,
-                              child: Column(
-                                children: [
-                                  Icon(
-                                    Icons.flag_rounded,
-                                    size: SpacingTokens.xxl,
-                                    color: theme.colorScheme.primary,
-                                  ),
-                                  const SizedBox(height: SpacingTokens.sm),
-                                  Text(
-                                    '本册探索完成！',
-                                    style: theme.textTheme.titleLarge,
-                                  ),
-                                  const SizedBox(height: SpacingTokens.sm),
-                                  const Text(
-                                    '每一站都留下了你的脚印。点亮的小路，随时欢迎你再来。',
-                                    textAlign: TextAlign.center,
-                                  ),
-                                  const SizedBox(height: SpacingTokens.md),
-                                  FilledButton.tonal(
-                                    onPressed: () => context.push(
-                                      AppRoutes.mathAdventureAlbum,
-                                    ),
-                                    child: const Text('翻开纪念册'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
+      body: SizedBox.expand(
+        child: Stack(
+          key: _viewportKey,
+          children: [
+            NotificationListener<ScrollNotification>(
+              onNotification: (notification) {
+                if (notification.depth == 0) _scheduleRegionSync();
+                return false;
+              },
+              child: SingleChildScrollView(
+                controller: _scrollController,
+                key: PageStorageKey(
+                  'adventure:$profile:${settings.grade}:${settings.semester}',
                 ),
-                // A soft wash preserves contrast while the terrain remains
-                // visible through the transparent navigation, with no hard edge.
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: _navigationExtent + SpacingTokens.xxl,
-                  child: IgnorePointer(
-                    child: ExcludeSemantics(
-                      child: ColoredCard(
-                        borderRadius: BorderRadius.zero,
-                        padding: EdgeInsets.zero,
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            theme.colorScheme.surface.withValues(alpha: .8),
-                            theme.colorScheme.surface.withValues(alpha: .8),
-                            theme.colorScheme.surface.withValues(alpha: 0),
-                          ],
-                          stops: [
-                            0,
-                            _navigationExtent /
-                                (_navigationExtent + SpacingTokens.xxl),
-                            1,
+                padding: const EdgeInsets.only(bottom: SpacingTokens.xxl),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (route.isEmpty)
+                      Padding(
+                        padding: EdgeInsets.only(top: _navigationExtent),
+                        child: Column(
+                          children: [
+                            if (collection != null) collection,
+                            const AppEmptyState(
+                              icon: Icons.explore_outlined,
+                              title: '这片小路正在准备',
+                              description: '当前学习背景暂时没有可探索的知识点。',
+                            ),
                           ],
                         ),
-                        child: const SizedBox.expand(),
                       ),
+                    for (final (index, entry) in regions.entries.indexed)
+                      AdventureRegionScene(
+                        key: _regionAnchors.putIfAbsent(
+                          entry.key,
+                          GlobalKey.new,
+                        ),
+                        foregroundClipper: _foregroundClipper(
+                          _regionAnchors[entry.key]!,
+                        ),
+                        topInset: index == 0 ? _navigationExtent : 0,
+                        leading: index == 0 ? collection : null,
+                        region: entry.key,
+                        skills: entry.value,
+                        current: current,
+                        completed: progress.completedSkillIds,
+                        collected: progress.collectedRegionIds.contains(
+                          entry.key.id,
+                        ),
+                        busy: _opening,
+                        startIndex: route.indexOf(entry.value.first),
+                        anchorFor: (skill) =>
+                            _anchors.putIfAbsent(skill.id, GlobalKey.new),
+                        onSelect: _open,
+                        onAlbum: () =>
+                            context.push(AppRoutes.mathAdventureAlbum),
+                      ),
+                    if (current == null && route.isNotEmpty)
+                      ClipRect(
+                        key: _completionKey,
+                        clipper: _foregroundClipper(_completionKey),
+                        child: ColoredCard(
+                          color: theme.colorScheme.primary,
+                          child: Column(
+                            children: [
+                              Icon(
+                                Icons.flag_rounded,
+                                size: SpacingTokens.xxl,
+                                color: theme.colorScheme.primary,
+                              ),
+                              const SizedBox(height: SpacingTokens.sm),
+                              Text(
+                                '本册探索完成！',
+                                style: theme.textTheme.titleLarge,
+                              ),
+                              const SizedBox(height: SpacingTokens.sm),
+                              const Text(
+                                '每一站都留下了你的脚印。点亮的小路，随时欢迎你再来。',
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: SpacingTokens.md),
+                              FilledButton.tonal(
+                                onPressed: () =>
+                                    context.push(AppRoutes.mathAdventureAlbum),
+                                child: const Text('翻开纪念册'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            // A soft wash preserves contrast while the terrain remains
+            // visible through the transparent navigation, with no hard edge.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: _navigationExtent + SpacingTokens.xxl,
+              child: IgnorePointer(
+                child: ExcludeSemantics(
+                  child: ColoredCard(
+                    borderRadius: BorderRadius.zero,
+                    padding: EdgeInsets.zero,
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        theme.colorScheme.surface.withValues(alpha: .8),
+                        theme.colorScheme.surface.withValues(alpha: .8),
+                        theme.colorScheme.surface.withValues(alpha: 0),
+                      ],
+                      stops: [
+                        0,
+                        _navigationExtent /
+                            (_navigationExtent + SpacingTokens.xxl),
+                        1,
+                      ],
                     ),
+                    child: const SizedBox.expand(),
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );

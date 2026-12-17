@@ -167,9 +167,7 @@ void main() {
 
   for (final subject in AppSubject.values) {
     for (final brightness in Brightness.values) {
-      testWidgets('$subject/$brightness 横屏地图和纪念册可浏览', (
-        tester,
-      ) async {
+      testWidgets('$subject/$brightness 横屏地图铺满宽度且纪念册可浏览', (tester) async {
         tester.view.physicalSize = const Size(914, 411);
         tester.view.devicePixelRatio = 1;
         tester.platformDispatcher.textScaleFactorTestValue = 2;
@@ -189,12 +187,13 @@ void main() {
           subject: subject,
           brightness: brightness,
         );
+        expect(
+          tester.getSize(find.byType(AdventureRegionScene).first).width,
+          tester.view.physicalSize.width / tester.view.devicePixelRatio,
+        );
         await tester.tap(find.byTooltip('找到当前关卡'));
         await tester.pumpAndSettle();
-        expect(
-          find.text('当前关卡 · 整组全对过关').hitTestable(),
-          findsOneWidget,
-        );
+        expect(find.text('当前关卡 · 整组全对过关').hitTestable(), findsOneWidget);
         final mapScroll = tester
             .state<ScrollableState>(find.byType(Scrollable).first)
             .position;
