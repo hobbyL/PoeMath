@@ -86,12 +86,51 @@ void main() {
     final body = utf8.decode(upload.bodyBytes, allowMalformed: true);
     expect(body, contains('PaddleOCR-VL-1.8'));
     expect(body, contains('optionalPayload'));
+    expect(body, isNot(contains('useLayoutDetection')));
+    expect(body, isNot(contains('promptLabel')));
     expect(body, contains('filename="sentence.png"'));
     expect(client.requests[1].headers['authorization'], 'Bearer family-token');
     expect(client.requests[2].headers.containsKey('authorization'), isFalse);
   });
 
   for (final model in PaddleOcrModel.values) {
+    test('单字核对仅对支持的模型关闭版面检测 $model', () async {
+      final client = _completedJob({
+        if (model == PaddleOcrModel.ppOcrV5)
+          'ocrResults': [
+            {
+              'prunedResult': {
+                'rec_texts': ['知'],
+              },
+            },
+          ]
+        else
+          'layoutParsingResults': [
+            {
+              'markdown': {'text': '知'},
+            },
+          ],
+      });
+      final api = PaddleOcrClient(httpClient: client);
+      addTearDown(api.close);
+      final result = await api.recognizeSentence(
+        imageBytes: Uint8List.fromList([1]),
+        token: 'test-token',
+        model: model,
+        singleCharacter: true,
+        cancelToken: PaddleOcrCancelToken(),
+      );
+      expect(result, '知');
+      expect(client.requests.where((r) => r.method == 'POST'), hasLength(1));
+      final body = utf8.decode(
+        (client.requests.first as http.Request).bodyBytes,
+      );
+      final isVl = model.id.startsWith('PaddleOCR-VL');
+      expect(body.contains('"useLayoutDetection":false'), isVl);
+      expect(body.contains('"promptLabel":"ocr"'), isVl);
+      expect(body, isNot(contains('知')));
+    });
+
     test('${model.id} 提交所选模型和对应参数，按返回顺序读取文字', () async {
       final isOcr = model == PaddleOcrModel.ppOcrV5;
       final client = _completedJob({
@@ -180,11 +219,20 @@ void main() {
         cancelToken: PaddleOcrCancelToken(),
       ),
       throwsA(
-        isA<PaddleOcrException>().having(
-          (error) => error.toString(),
-          'safe error text',
-          allOf(isNot(contains('family-token')), isNot(contains('invalid'))),
-        ),
+        isA<PaddleOcrException>()
+            .having(
+              (error) => error.failure,
+              'failure',
+              PaddleOcrFailure.credentials,
+            )
+            .having(
+              (error) => error.toString(),
+              'safe error text',
+              allOf(
+                isNot(contains('family-token')),
+                isNot(contains('invalid')),
+              ),
+            ),
       ),
     );
   });

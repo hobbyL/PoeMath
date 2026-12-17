@@ -4,6 +4,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:poemath/domain/poem_practice_details.dart';
 
 void main() {
+  test('单字识别允许完整的排版标记，保留多字和相互矛盾的答案', () {
+    for (final text in [
+      '知。',
+      '**知**',
+      r'$$ 知 $$',
+      r'$\text{知}$',
+      r'\mathrm{知}',
+    ]) {
+      expect(normalizePoemOcrText(text), '知');
+    }
+    for (final text in ['知。知', r'$$ 知道 $$', '知\n日', '识别为知', '知 + 1']) {
+      expect(normalizePoemOcrText(text).length, greaterThan(1));
+    }
+  });
+
   test('诗词听写仅精确答案且所有手写字均已核验时通过', () {
     expect(
       poemDictationLinePasses(

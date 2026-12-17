@@ -182,6 +182,24 @@ List<String> poemPracticeLines(String content) => content
 String normalizePoemAnswer(String text) =>
     text.replaceAll(RegExp(r'[\s\p{P}]', unicode: true), '');
 
+/// 仅去掉包围整个识别结果的排版标记，不提取候选字或猜测答案。
+String normalizePoemOcrText(String raw) {
+  var text = raw.trim();
+  for (final delimiter in [r'$$', r'$', '\x60']) {
+    if (text.length >= delimiter.length * 2 &&
+        text.startsWith(delimiter) &&
+        text.endsWith(delimiter)) {
+      text = text
+          .substring(delimiter.length, text.length - delimiter.length)
+          .trim();
+      break;
+    }
+  }
+  final wrapper = RegExp(r'^\\(?:text|mathrm|mathbf|textbf)\{([^{}]*)\}$')
+      .firstMatch(text);
+  return normalizePoemAnswer(wrapper?.group(1) ?? text);
+}
+
 /// A dictation line passes only on an exact answer with no unverified ink or
 /// manually continued character.
 bool poemDictationLinePasses({

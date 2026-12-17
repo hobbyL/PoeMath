@@ -196,7 +196,8 @@ void main() {
 
     expect(find.byType(AppEmptyState), findsNothing);
     expect(find.text('上传本句手写图片进行识别'), findsNothing);
-    expect(find.text('启用句级 OCR 识别'), findsOneWidget);
+    expect(find.text('启用逐字 OCR 识别'), findsOneWidget);
+    expect(find.textContaining('每次核对都会将当前字的笔迹'), findsOneWidget);
     expect(find.text('PaddleOCR-VL-1.8'), findsOneWidget);
     expect(find.text('默认关闭，需家长同意后启用'), findsNothing);
     expect(find.text('AI Studio Token'), findsNothing);

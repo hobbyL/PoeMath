@@ -1,10 +1,9 @@
 // lib/features/poem/widgets/poem_handwriting_pad.dart
 //
-// 诗词默写手写板：单字田字格手写 + 笔顺几何核对。
+// 诗词默写手写板：单字田字格手写、笔顺几何核对及可选的单字识别。
 //
 // 笔顺几何比对用于核验当前字。默写场景不展示参考字形，避免泄露答案；
-// 核对不过可重写或「就这样」继续，但该字会使整句不计正确。无笔顺数据时
-// 允许自由书写并继续，结果仍按未核验处理。几何比对不等同于通用字形识别。
+// 核对不过可重写或「就这样」继续，但该字会使整句不计正确。
 
 import 'dart:math' as math;
 
@@ -24,6 +23,7 @@ class PoemHandwrittenChar {
     required this.passed,
     this.checked = false,
     this.forcedIncorrect = false,
+    this.recognizedCharacter,
     this.side = 240,
   });
 
@@ -33,14 +33,17 @@ class PoemHandwrittenChar {
   /// 孩子笔迹（板内局部坐标，side 见 [PoemHandwritingPad.side]）。
   final List<List<Offset>> strokes;
 
-  /// 通过笔迹核验为 true；核验失败或没有笔顺数据时为 false。
+  /// 当前字通过所有启用的核对。
   final bool passed;
 
-  /// 是否得到笔顺几何核验的肯定结果（无数据或选择带错推进时为 false）。
+  /// 核对通过时为 true，自由书写和主动跳过时为 false。
   final bool checked;
 
-  /// Explicitly continued after failing geometric stroke verification.
+  /// 选择「就这样」继续。
   final bool forcedIncorrect;
+
+  /// 核对得到的实际单字，和格位目标字分开保存。
+  final String? recognizedCharacter;
   final double side;
 
   Map<String, dynamic> toJson() => {
@@ -48,6 +51,7 @@ class PoemHandwrittenChar {
     'passed': passed,
     'checked': checked,
     'forcedIncorrect': forcedIncorrect,
+    if (recognizedCharacter != null) 'recognizedCharacter': recognizedCharacter,
     'side': side,
     'strokes': [
       for (final stroke in strokes)
@@ -61,6 +65,10 @@ class PoemHandwrittenChar {
     final forcedIncorrect = json['forcedIncorrect'] ?? false;
     if (forcedIncorrect is! bool) {
       throw const FormatException('手写字跳过状态无效');
+    }
+    final recognized = json['recognizedCharacter'] as String?;
+    if (recognized != null && recognized.characters.length != 1) {
+      throw const FormatException('手写字识别结果无效');
     }
     final side = (json['side'] as num).toDouble();
     if (!side.isFinite || side <= 0) throw const FormatException('手写画布尺寸无效');
@@ -83,14 +91,27 @@ class PoemHandwrittenChar {
       passed: json['passed'] as bool,
       checked: json['checked'] as bool,
       forcedIncorrect: forcedIncorrect,
+      recognizedCharacter: recognized,
       side: side,
     );
   }
 }
 
+/// 核对只展示本地定义的提示，不展示接口返回的错误正文。
+final class HandwritingRecognitionFailure implements Exception {
+  const HandwritingRecognitionFailure(this.message);
+
+  final String message;
+}
+
+/// 返回一个识别出的字，用户取消时返回 null。
+typedef RecognizeHandwrittenChar = Future<String?> Function(
+  PoemHandwrittenChar ink,
+);
+
 /// 单字手写默写板。
 ///
-/// [strokeData] 为 null 时允许自由书写并按「下一个」继续，结果按未核验处理。
+/// 笔顺和识别都不可用时允许自由书写并按「下一个」继续，结果按未核验处理。
 /// [onConfirmed] 保证每个字只回调一次；父组件据此推进并换新目标字
 /// （用新 key 重建本组件，内部状态随之重置）。
 class PoemHandwritingPad extends StatefulWidget {
@@ -102,6 +123,8 @@ class PoemHandwritingPad extends StatefulWidget {
     this.side = 240,
     this.initialInk,
     this.onInkChanged,
+    this.recognizeCharacter,
+    this.onCancelRecognition,
   });
 
   final String character;
@@ -110,6 +133,8 @@ class PoemHandwritingPad extends StatefulWidget {
   final double side;
   final PoemHandwrittenChar? initialInk;
   final ValueChanged<PoemHandwrittenChar>? onInkChanged;
+  final RecognizeHandwrittenChar? recognizeCharacter;
+  final VoidCallback? onCancelRecognition;
 
   @override
   State<PoemHandwritingPad> createState() => _PoemHandwritingPadState();
@@ -118,6 +143,9 @@ class PoemHandwritingPad extends StatefulWidget {
 class _PoemHandwritingPadState extends State<PoemHandwritingPad> {
   List<List<Offset>> _strokes = [];
   WritingCheckResult? _result;
+  String? _recognized;
+  bool _checking = false;
+  String? _recognitionIssue;
   bool _answered = false; // 防重入：每字只回调一次
 
   @override
@@ -144,19 +172,20 @@ class _PoemHandwritingPadState extends State<PoemHandwritingPad> {
   }
 
   void _changeInk(List<List<Offset>> strokes) {
+    if (_checking || _answered) return;
     setState(() {
       _strokes = strokes;
       _result = null;
+      _recognized = null;
+      _recognitionIssue = null;
     });
     widget.onInkChanged?.call(_emit(passed: false, checked: false));
   }
 
   /// medians（1024 字体画布坐标）缩放到格内像素坐标后比对，口径同写一写。
-  void _runCheck() {
-    final data = widget.strokeData;
-    if (data == null || _answered || _strokes.isEmpty) return;
+  WritingCheckResult _checkStrokes(CharacterStrokeData data) {
     final scale = widget.side / 1024;
-    final result = checkWriting(
+    return checkWriting(
       userStrokes: [
         for (final stroke in _strokes)
           if (stroke.length > 1)
@@ -173,16 +202,49 @@ class _PoemHandwritingPadState extends State<PoemHandwritingPad> {
           ],
       ],
     );
-    setState(() => _result = result);
-    if (result.allPassed) {
-      _answered = true;
-      widget.onConfirmed(_emit(passed: true));
+  }
+
+  Future<void> _runCheck() async {
+    if (_checking || _answered || _strokes.isEmpty) return;
+    final data = widget.strokeData;
+    final recognize = widget.recognizeCharacter;
+    if (data == null && recognize == null) {
+      _nextFreeform();
+      return;
     }
+    final result = data == null ? null : _checkStrokes(data);
+    String? recognized;
+    String? issue;
+    if (recognize != null) {
+      setState(() => _checking = true);
+      try {
+        recognized = await recognize(_emit(passed: false));
+        if (recognized == null) issue = '已取消识别，可以重试。';
+      } on HandwritingRecognitionFailure catch (error) {
+        issue = error.message;
+      } on Object {
+        issue = '识别暂时不可用，请稍后重试。';
+      }
+      if (!mounted) return;
+    }
+    setState(() {
+      _checking = false;
+      _result = result;
+      _recognized = recognized;
+      _recognitionIssue = issue;
+    });
+    if (result?.allPassed == false ||
+        issue != null ||
+        (recognized != null && recognized != widget.character)) {
+      return;
+    }
+    _answered = true;
+    widget.onConfirmed(_emit(passed: true));
   }
 
   /// 核对不过：放弃当前字，带错推进。
   void _giveUp() {
-    if (_answered) return;
+    if (_answered || _checking) return;
     _answered = true;
     widget.onConfirmed(
       _emit(passed: false, checked: false, forcedIncorrect: true),
@@ -207,6 +269,7 @@ class _PoemHandwritingPadState extends State<PoemHandwritingPad> {
     passed: passed,
     checked: checked ?? passed,
     forcedIncorrect: forcedIncorrect,
+    recognizedCharacter: _recognized,
     side: widget.side,
   );
 
@@ -230,7 +293,12 @@ class _PoemHandwritingPadState extends State<PoemHandwritingPad> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final data = widget.strokeData;
-    final failed = _result != null && !_result!.allPassed;
+    final strokeIssue = _result?.allPassed == false;
+    final problem =
+        _recognitionIssue ??
+        (_recognized != null && _recognized != widget.character
+            ? '识别为「$_recognized」，和这一格的字不一致。'
+            : null);
     final strokeNumbers = _strokeNumbers;
 
     return Column(
@@ -240,6 +308,7 @@ class _PoemHandwritingPadState extends State<PoemHandwritingPad> {
           children: [
             WritingCanvas(
               strokes: _strokes,
+              enabled: !_checking && !_answered,
               onStrokesChanged: _changeInk,
               highlightStrokes: strokeNumbers.keys.toSet(),
               side: widget.side,
@@ -254,54 +323,79 @@ class _PoemHandwritingPadState extends State<PoemHandwritingPad> {
           ],
         ),
         const SizedBox(height: SpacingTokens.sm),
-        if (!failed)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+        if (_checking)
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: SpacingTokens.sm,
+            children: [
+              const SizedBox.square(
+                dimension: SpacingTokens.md,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const Text('正在识别这个字…'),
+              if (widget.onCancelRecognition != null)
+                TextButton(
+                  onPressed: widget.onCancelRecognition,
+                  child: const Text('取消'),
+                ),
+            ],
+          )
+        else if (problem == null && !strokeIssue)
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: SpacingTokens.sm,
             children: [
               TextButton(
                 onPressed: _strokes.isEmpty ? null : _undoStroke,
                 child: const Text('撤销一笔'),
               ),
-              const SizedBox(width: SpacingTokens.sm),
               TextButton(
                 onPressed: _strokes.isEmpty ? null : () => _changeInk([]),
                 child: const Text('清空'),
               ),
-              const SizedBox(width: SpacingTokens.sm),
               FilledButton(
-                onPressed: _strokes.isEmpty
-                    ? null
-                    : data == null
-                    ? _nextFreeform
-                    : _runCheck,
-                child: Text(data == null ? '下一个' : '核对'),
+                onPressed: _strokes.isEmpty ? null : _runCheck,
+                child: Text(
+                  data == null && widget.recognizeCharacter == null
+                      ? '下一个'
+                      : '核对',
+                ),
               ),
             ],
-          ),
-        if (failed) ...[
-          Text(
-            _faultMessage(_result!),
-            textAlign: TextAlign.start,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.error,
+          )
+        else ...[
+          if (problem != null || _recognized != null)
+            Text(
+              problem ?? '识别的字与原文一致，请检查笔画。',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: problem == null
+                    ? theme.colorScheme.onSurface
+                    : theme.colorScheme.error,
+              ),
             ),
-          ),
+          if (strokeIssue)
+            Text(
+              _faultMessage(_result!),
+              textAlign: TextAlign.start,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
           const SizedBox(height: SpacingTokens.sm),
-          Row(
+          Wrap(
+            spacing: SpacingTokens.sm,
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => _changeInk([]),
-                  child: const Text('重写'),
-                ),
+              if (_recognitionIssue != null)
+                TextButton(onPressed: _runCheck, child: const Text('重试')),
+              OutlinedButton(
+                onPressed: () => _changeInk([]),
+                child: const Text('重写'),
               ),
-              const SizedBox(width: SpacingTokens.md),
-              Expanded(
-                child: FilledButton(
-                  onPressed: _giveUp,
-                  child: const Text('就这样'),
-                ),
-              ),
+              FilledButton(onPressed: _giveUp, child: const Text('就这样')),
             ],
           ),
         ],

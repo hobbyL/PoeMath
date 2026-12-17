@@ -69,11 +69,25 @@ PaddleOcrSentenceRecognizer _recognizedText(String text) =>
       required cancelToken,
     }) async => text;
 
-Future<void> settlePaddleOcr(WidgetTester tester) async {
-  await tester.runAsync(() async {
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-  });
-  await tester.pumpAndSettle();
+Future<void> _tapAction(WidgetTester tester, String label) async {
+  final action = find.text(label);
+  await tester.ensureVisible(action);
+  await tester.pump();
+  await tester.tap(action);
+  await tester.pump();
+}
+
+Future<void> _writeCharacter(WidgetTester tester) async {
+  final canvas = find.byType(WritingCanvas).last;
+  await tester.ensureVisible(canvas);
+  await tester.drag(canvas, const Offset(20, 20));
+  await tester.pump();
+}
+
+Future<void> _enterHandwriting(WidgetTester tester) async {
+  await _tapAction(tester, '默写');
+  await tester.pump(const Duration(milliseconds: 100));
+  await _writeCharacter(tester);
 }
 
 class _Progress extends PoemProgressRepository {
@@ -209,6 +223,7 @@ void main() {
     WritingStrokeAsset? strokeAsset,
     bool enablePaddleOcr = false,
     PaddleOcrSentenceRecognizer? ocrRecognizer,
+    PoemHandwritingImageRenderer? renderInk,
     bool pushPage = false,
     List<PoemPracticeResult?>? popResults,
   }) async {
@@ -224,10 +239,10 @@ void main() {
             _EnabledPaddleOcrSettings(),
           ),
         if (ocrRecognizer != null)
-          paddleOcrSentenceRecognizerProvider.overrideWithValue(ocrRecognizer),
+          paddleOcrCharacterRecognizerProvider.overrideWithValue(ocrRecognizer),
         if (enablePaddleOcr)
           poemHandwritingImageRendererProvider.overrideWithValue(
-            (_) async => Uint8List.fromList([137, 80, 78, 71]),
+            renderInk ?? (_) async => Uint8List.fromList([137, 80, 78, 71]),
           ),
         poemProgressRepoProvider.overrideWithValue(progress),
         learningActivityRepositoryProvider.overrideWithValue(activities),
@@ -593,12 +608,12 @@ void main() {
     await tester.ensureVisible(find.text('核对'));
     await tester.tap(find.text('核对'));
     await tester.pump();
+    expect(find.textContaining('识别的字与原文一致'), findsOneWidget);
     expect(find.text('就这样'), findsOneWidget);
     await tester.ensureVisible(find.text('就这样'));
     await tester.pump();
     await tester.tap(find.text('就这样'));
     await tester.pump();
-    await settlePaddleOcr(tester);
     await tester.pump(const Duration(milliseconds: 950));
     await tester.pump();
 
@@ -650,40 +665,60 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
-  testWidgets('PaddleOCR 识别不一致时覆盖笔顺结果并保存识别答案', (tester) async {
+  testWidgets('核对时单独提交当前字，错字可带错继续，句末不再识别', (tester) async {
+    final rendered = <String>[];
+    final requests = <int>[];
     await pumpPage(
       tester,
-      poem: _makePoem(content: '床'),
+      poem: _makePoem(content: '床前。'),
       targetLineIndices: [0],
       enablePaddleOcr: true,
-      ocrRecognizer: _recognizedText('疑'),
+      renderInk: (ink) async {
+        rendered.add(ink.character);
+        return Uint8List.fromList([rendered.length]);
+      },
+      ocrRecognizer:
+          ({
+            required imageBytes,
+            required token,
+            required model,
+            required cancelToken,
+          }) async {
+            requests.add(imageBytes.single);
+            return requests.length == 1 ? '疑' : '前';
+          },
     );
-    await tester.tap(find.text('默写'));
+    await _enterHandwriting(tester);
+    expect(rendered, isEmpty);
+    expect(requests, isEmpty);
+    await _tapAction(tester, '核对');
+    expect(rendered, ['床']);
+    expect(requests, [1]);
+    expect(find.textContaining('识别为「疑」'), findsOneWidget);
+    expect(find.textContaining('床'), findsNothing);
+    expect(activities.details, isNull);
+    await _tapAction(tester, '就这样');
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    final board = find.descendant(
-      of: find.byType(PoemSentenceWritingSheet),
-      matching: find.byType(WritingCanvas),
-    );
-    await tester.drag(board, const Offset(20, 20));
-    await tester.pump();
-    await tester.tap(find.text('下一个'));
-    await tester.pump();
-    await settlePaddleOcr(tester);
+    expect(requests, [1]);
+    await _writeCharacter(tester);
+    await _tapAction(tester, '核对');
     await tester.pump(const Duration(milliseconds: 950));
     await tester.pump();
 
+    expect(rendered, ['床', '前']);
+    expect(requests, [1, 2]);
     expect(find.text('总得分 0%（0/1 句）'), findsOneWidget);
     final details = PoemPracticeDetails.decode(activities.details)!;
-    expect(details.lines.single.answer, '疑');
+    expect(details.lines.single.answer, '疑前');
     expect(details.lines.single.unverifiedCharacterIndices, isEmpty);
+    expect(details.lines.single.manuallyContinuedCharacterIndices, [0]);
     expect(details.lines.single.passed, isFalse);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 2));
   });
 
-  testWidgets('默写使用配置的 OCR 模型，识别整句正确时整句计正确', (tester) async {
-    PaddleOcrModel? requestedModel;
+  testWidgets('没有笔顺数据也能核对，写错后重写正确可计分', (tester) async {
+    final models = <PaddleOcrModel>[];
     await pumpPage(
       tester,
       poem: _makePoem(content: '疑'),
@@ -696,26 +731,24 @@ void main() {
             required model,
             required cancelToken,
           }) async {
-            requestedModel = model;
-            return '疑。';
+            models.add(model);
+            return models.length == 1 ? '日' : ' 疑。';
           },
     );
-    await tester.tap(find.text('默写'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    final board = find.descendant(
-      of: find.byType(PoemSentenceWritingSheet),
-      matching: find.byType(WritingCanvas),
+    await _enterHandwriting(tester);
+    expect(find.text('下一个'), findsNothing);
+    await _tapAction(tester, '核对');
+    await _tapAction(tester, '重写');
+    expect(
+      tester.widget<WritingCanvas>(find.byType(WritingCanvas)).strokes,
+      isEmpty,
     );
-    await tester.drag(board, const Offset(20, 20));
-    await tester.pump();
-    await tester.tap(find.text('下一个'));
-    await tester.pump();
-    await settlePaddleOcr(tester);
+    await _writeCharacter(tester);
+    await _tapAction(tester, '核对');
     await tester.pump(const Duration(milliseconds: 950));
     await tester.pump();
 
-    expect(requestedModel, PaddleOcrModel.ppOcrV5);
+    expect(models, [PaddleOcrModel.ppOcrV5, PaddleOcrModel.ppOcrV5]);
     expect(find.text('总得分 100%（1/1 句）'), findsOneWidget);
     final details = PoemPracticeDetails.decode(activities.details)!;
     expect(details.lines.single.answer, '疑');
@@ -725,40 +758,111 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
-  testWidgets('PaddleOCR 请求失败时整句记为未核验，不保存占位目标字', (tester) async {
+  testWidgets('单字识别失败可原笔迹重试，跳过只标记当前字未核验', (tester) async {
+    var attempts = 0;
     await pumpPage(
       tester,
-      poem: _makePoem(content: '疑'),
+      poem: _makePoem(content: '疑是'),
       targetLineIndices: [0],
       enablePaddleOcr: true,
-      ocrRecognizer: ({
-        required imageBytes,
-        required token,
-        required model,
-        required cancelToken,
-      }) async => throw const PaddleOcrException('request failed'),
+      ocrRecognizer:
+          ({
+            required imageBytes,
+            required token,
+            required model,
+            required cancelToken,
+          }) async => switch (++attempts) {
+            1 => throw const PaddleOcrException(
+              'request failed',
+              PaddleOcrFailure.network,
+            ),
+            2 => '疑',
+            3 => '疑是',
+            _ => ' 。 ',
+          },
     );
-    await tester.tap(find.text('默写'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    final board = find.descendant(
-      of: find.byType(PoemSentenceWritingSheet),
-      matching: find.byType(WritingCanvas),
+    await _enterHandwriting(tester);
+    await _tapAction(tester, '核对');
+    expect(find.textContaining('请检查网络'), findsOneWidget);
+    expect(find.textContaining('request failed'), findsNothing);
+    expect(
+      tester.widget<WritingCanvas>(find.byType(WritingCanvas)).strokes,
+      hasLength(1),
     );
-    await tester.drag(board, const Offset(20, 20));
+    await _tapAction(tester, '重试');
     await tester.pump();
-    await tester.tap(find.text('下一个'));
-    await tester.pump();
-    await settlePaddleOcr(tester);
+    await _writeCharacter(tester);
+    await _tapAction(tester, '核对');
+    expect(find.textContaining('包含多个字符'), findsOneWidget);
+    await _tapAction(tester, '重试');
+    expect(find.textContaining('没有识别出文字'), findsOneWidget);
+    await _tapAction(tester, '就这样');
     await tester.pump(const Duration(milliseconds: 950));
     await tester.pump();
 
+    expect(attempts, 4);
     expect(find.text('总得分 0%（0/1 句）'), findsOneWidget);
-    final details = PoemPracticeDetails.decode(activities.details)!;
-    expect(details.lines.single.answer, isEmpty);
-    expect(details.lines.single.unverifiedCharacterIndices, [0]);
+    final line = PoemPracticeDetails.decode(activities.details)!.lines.single;
+    expect(line.answer, isEmpty);
+    expect(line.unverifiedCharacterIndices, [1]);
+    expect(line.manuallyContinuedCharacterIndices, [1]);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('识别时防重入，取消或退出后忽略迟到的识别结果', (tester) async {
+    final pending = <Completer<String>>[];
+    final tokens = <PaddleOcrCancelToken>[];
+    await pumpPage(
+      tester,
+      poem: _makePoem(content: '月'),
+      enablePaddleOcr: true,
+      ocrRecognizer:
+          ({
+            required imageBytes,
+            required token,
+            required model,
+            required cancelToken,
+          }) {
+            tokens.add(cancelToken);
+            pending.add(Completer<String>());
+            return pending.last.future;
+          },
+    );
+    await _enterHandwriting(tester);
+    final check = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, '核对'),
+    );
+    check.onPressed!();
+    check.onPressed!();
+    await tester.pump();
+    expect(pending, hasLength(1));
+    expect(find.text('正在识别这个字…'), findsOneWidget);
+    expect(
+      tester.widget<WritingCanvas>(find.byType(WritingCanvas)).enabled,
+      isFalse,
+    );
+    expect(
+      tester
+          .widget<SegmentedButton<bool>>(find.byType(SegmentedButton<bool>))
+          .onSelectionChanged,
+      isNull,
+    );
+    await _tapAction(tester, '取消');
+    await tester.pump();
+    expect(tokens.single.isCancelled, isTrue);
+    expect(find.textContaining('已取消识别'), findsOneWidget);
+    await _tapAction(tester, '重试');
+    pending.first.complete('月');
+    await tester.pump();
+    expect(find.text('正在识别这个字…'), findsOneWidget);
+    expect(pending, hasLength(2));
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(tokens.last.isCancelled, isTrue);
+    pending.last.complete('月');
+    await tester.pump(const Duration(seconds: 2));
+    expect(activities.details, isNull);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('退出页面调用 TTS 停播', (tester) async {

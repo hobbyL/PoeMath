@@ -7,6 +7,7 @@
 // - 无笔顺数据：允许「下一个」继续，但结果不能计为已核验；
 // - 空笔迹不可提交。
 
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -14,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:poemath/core/theme/app_theme.dart';
 import 'package:poemath/core/theme/poem_theme.dart';
 import 'package:poemath/domain/writing_stroke_data.dart';
 import 'package:poemath/features/poem/widgets/poem_handwriting_pad.dart';
@@ -89,6 +91,8 @@ void main() {
     required CharacterStrokeData? strokeData,
     required ValueChanged<PoemHandwrittenChar> onConfirmed,
     PoemHandwrittenChar? initialInk,
+    RecognizeHandwrittenChar? recognize,
+    VoidCallback? cancelRecognition,
     ThemeData? theme,
     double textScale = 1,
   }) async {
@@ -110,6 +114,8 @@ void main() {
                   strokeData: strokeData,
                   side: 240,
                   initialInk: initialInk,
+                  recognizeCharacter: recognize,
+                  onCancelRecognition: cancelRecognition,
                   onConfirmed: onConfirmed,
                 ),
               ),
@@ -160,6 +166,67 @@ void main() {
     expect(result?.character, '一');
     expect(result?.strokes, hasLength(1), reason: '笔迹随结果上交');
   });
+
+  testWidgets('笔顺通过也要核对 OCR，识别不一致时不能自动进下一格', (tester) async {
+    PoemHandwrittenChar? result;
+    await pumpPad(
+      tester,
+      strokeData: _hengData(),
+      onConfirmed: (value) => result = value,
+      recognize: (_) async => '二',
+    );
+    await dragHeng(tester);
+    await tester.tap(find.text('核对'));
+    await tester.pumpAndSettle();
+    expect(result, isNull);
+    expect(find.textContaining('识别为「二」'), findsOneWidget);
+    await tester.tap(find.text('就这样'));
+    expect(result?.passed, isFalse);
+    expect(result?.forcedIncorrect, isTrue);
+    expect(result?.recognizedCharacter, '二');
+  });
+
+  for (final subject in AppSubject.values) {
+    for (final brightness in Brightness.values) {
+      testWidgets('单字识别中及重试操作在大字号下可用 $subject / $brightness', (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 800);
+        addTearDown(tester.view.reset);
+        final pending = Completer<String?>();
+        await pumpPad(
+          tester,
+          strokeData: null,
+          onConfirmed: (_) => fail('未核验的字不能自动确认'),
+          recognize: (_) => pending.future,
+          cancelRecognition: () => pending.complete(null),
+          theme: AppTheme.resolve(subject: subject, brightness: brightness),
+          textScale: 2,
+        );
+        await dragHeng(tester);
+        await tester.tap(find.text('核对'));
+        await tester.pump();
+        expect(find.text('正在识别这个字…'), findsOneWidget);
+        expect(find.text('取消').hitTestable(), findsOneWidget);
+        tester.view.physicalSize = const Size(800, 320);
+        await tester.pump();
+        await tester.ensureVisible(find.text('取消'));
+        await tester.pump();
+        await tester.tap(find.text('取消'));
+        await tester.pumpAndSettle();
+        for (final size in [const Size(800, 320), const Size(320, 800)]) {
+          tester.view.physicalSize = size;
+          await tester.pumpAndSettle();
+          for (final label in ['重试', '重写', '就这样']) {
+            final action = find.text(label);
+            await tester.ensureVisible(action);
+            await tester.pumpAndSettle();
+            expect(action.hitTestable(), findsOneWidget);
+          }
+          expect(tester.takeException(), isNull);
+        }
+      });
+    }
+  }
 
   testWidgets('单笔方向错误标红，重写后恢复正常颜色并可通过', (tester) async {
     final theme = PoemTheme.light();

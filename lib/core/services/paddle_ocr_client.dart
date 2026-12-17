@@ -16,10 +16,24 @@ typedef PaddleOcrSentenceRecognizer = Future<String> Function({
   required PaddleOcrCancelToken cancelToken,
 });
 
+enum PaddleOcrFailure {
+  noText,
+  timeout,
+  network,
+  credentials,
+  rateLimited,
+  invalidResult,
+  service,
+}
+
 final class PaddleOcrException implements Exception {
-  const PaddleOcrException(this.message);
+  const PaddleOcrException(
+    this.message, [
+    this.failure = PaddleOcrFailure.service,
+  ]);
 
   final String message;
+  final PaddleOcrFailure failure;
 
   @override
   String toString() => 'PaddleOcrException: $message';
@@ -80,13 +94,17 @@ final class PaddleOcrClient {
     required String token,
     PaddleOcrModel model = PaddleOcrModel.defaultModel,
     required PaddleOcrCancelToken cancelToken,
+    bool singleCharacter = false,
   }) async {
     if (imageBytes.isEmpty || imageBytes.length > maxImageBytes) {
       throw const PaddleOcrException('书写图片为空或超出大小限制');
     }
     final normalizedToken = token.trim();
     if (normalizedToken.isEmpty) {
-      throw const PaddleOcrException('PaddleOCR Token 未配置');
+      throw const PaddleOcrException(
+        'PaddleOCR Token 未配置',
+        PaddleOcrFailure.credentials,
+      );
     }
     cancelToken.check();
     final startedAt = DateTime.now();
@@ -97,6 +115,7 @@ final class PaddleOcrClient {
         token: normalizedToken,
         model: model,
         cancelToken: cancelToken,
+        singleCharacter: singleCharacter,
       );
       final resultUrl = await _waitForResult(
         jobId: jobId,
@@ -107,7 +126,10 @@ final class PaddleOcrClient {
       final jsonl = await _getJsonl(resultUrl, cancelToken);
       final text = _recognizedTextFromJsonl(jsonl, model);
       if (text.trim().isEmpty) {
-        throw const PaddleOcrException('PaddleOCR 没有识别出文字');
+        throw const PaddleOcrException(
+          'PaddleOCR 没有识别出文字',
+          PaddleOcrFailure.noText,
+        );
       }
       cancelToken.check();
       return text;
@@ -115,7 +137,10 @@ final class PaddleOcrClient {
       rethrow;
     } on Object {
       cancelToken.check();
-      throw const PaddleOcrException('PaddleOCR 网络请求失败');
+      throw const PaddleOcrException(
+        'PaddleOCR 网络请求失败',
+        PaddleOcrFailure.network,
+      );
     }
   }
 
@@ -124,6 +149,7 @@ final class PaddleOcrClient {
     required String token,
     required PaddleOcrModel model,
     required PaddleOcrCancelToken cancelToken,
+    required bool singleCharacter,
   }) async {
     final uri = Uri.parse(_paddleOcrJobsEndpoint);
     final boundary = 'poemath-${DateTime.now().microsecondsSinceEpoch}';
@@ -138,7 +164,12 @@ final class PaddleOcrClient {
             'Authorization': 'Bearer $token',
             'Content-Type': 'multipart/form-data; boundary=$boundary',
           })
-          ..bodyBytes = _multipartBody(boundary, imageBytes, model);
+          ..bodyBytes = _multipartBody(
+            boundary,
+            imageBytes,
+            model,
+            singleCharacter,
+          );
 
     final response = await _send(request, cancelToken);
     final payload = _decodeObject(response.body);
@@ -205,7 +236,7 @@ final class PaddleOcrClient {
           throw const PaddleOcrException('PaddleOCR 返回了未知任务状态');
       }
     }
-    throw const PaddleOcrException('PaddleOCR 识别超时');
+    throw const PaddleOcrException('PaddleOCR 识别超时', PaddleOcrFailure.timeout);
   }
 
   Future<String> _getJsonl(Uri uri, PaddleOcrCancelToken cancelToken) async {
@@ -221,7 +252,10 @@ final class PaddleOcrClient {
     try {
       return utf8.decode(response.bodyBytes);
     } on FormatException {
-      throw const PaddleOcrException('PaddleOCR 结果编码无效');
+      throw const PaddleOcrException(
+        'PaddleOCR 结果编码无效',
+        PaddleOcrFailure.invalidResult,
+      );
     }
   }
 
@@ -236,18 +270,38 @@ final class PaddleOcrClient {
       );
       final result = await http.Response.fromStream(response);
       cancelToken.check();
+      if (request.url.host == 'paddleocr.aistudio-app.com') {
+        if (result.statusCode == 401 || result.statusCode == 403) {
+          throw const PaddleOcrException(
+            'PaddleOCR 授权失败',
+            PaddleOcrFailure.credentials,
+          );
+        }
+        if (result.statusCode == 429) {
+          throw const PaddleOcrException(
+            'PaddleOCR 请求受限',
+            PaddleOcrFailure.rateLimited,
+          );
+        }
+      }
       return result;
     } on PaddleOcrException {
       rethrow;
     } on TimeoutException {
       cancelToken.check();
-      throw const PaddleOcrException('PaddleOCR 请求超时');
+      throw const PaddleOcrException(
+        'PaddleOCR 请求超时',
+        PaddleOcrFailure.timeout,
+      );
     } on http.RequestAbortedException {
       cancelToken.check();
       throw const PaddleOcrException('PaddleOCR 请求已中止');
     } on Object {
       cancelToken.check();
-      throw const PaddleOcrException('PaddleOCR 网络请求失败');
+      throw const PaddleOcrException(
+        'PaddleOCR 网络请求失败',
+        PaddleOcrFailure.network,
+      );
     }
   }
 
@@ -258,7 +312,10 @@ final class PaddleOcrClient {
     } on FormatException {
       // The caller receives a static message that cannot reveal server data.
     }
-    throw const PaddleOcrException('PaddleOCR 返回了无效数据');
+    throw const PaddleOcrException(
+      'PaddleOCR 返回了无效数据',
+      PaddleOcrFailure.invalidResult,
+    );
   }
 
   void _requireSuccessCode(Map<String, dynamic> payload) {
@@ -269,6 +326,10 @@ final class PaddleOcrClient {
   }
 
   String _recognizedTextFromJsonl(String jsonl, PaddleOcrModel model) {
+    const invalidResult = PaddleOcrException(
+      'PaddleOCR 结果格式无效',
+      PaddleOcrFailure.invalidResult,
+    );
     final recognized = <String>[];
     final isTextOcr = model == PaddleOcrModel.ppOcrV5;
     final resultKey = isTextOcr ? 'ocrResults' : 'layoutParsingResults';
@@ -279,7 +340,7 @@ final class PaddleOcrClient {
         final result = record is Map<String, dynamic> ? record['result'] : null;
         final pages = result is Map<String, dynamic> ? result[resultKey] : null;
         if (pages is! List<Object?>) {
-          throw const PaddleOcrException('PaddleOCR 结果格式无效');
+          throw invalidResult;
         }
         for (final page in pages) {
           final lines = switch ((isTextOcr, page)) {
@@ -289,17 +350,17 @@ final class PaddleOcrClient {
             ) =>
               texts,
             (false, {'markdown': {'text': final String text}}) => [text],
-            _ => throw const PaddleOcrException('PaddleOCR 结果格式无效'),
+            _ => throw invalidResult,
           };
           for (final text in lines) {
             if (text is! String) {
-              throw const PaddleOcrException('PaddleOCR 结果格式无效');
+              throw invalidResult;
             }
             if (text.trim().isNotEmpty) recognized.add(text);
           }
         }
       } on FormatException {
-        throw const PaddleOcrException('PaddleOCR 结果格式无效');
+        throw invalidResult;
       }
     }
     return recognized.join('\n');
@@ -309,6 +370,7 @@ final class PaddleOcrClient {
     String boundary,
     Uint8List imageBytes,
     PaddleOcrModel model,
+    bool singleCharacter,
   ) {
     final bytes = BytesBuilder(copy: false);
     void field(String name, String value) {
@@ -329,6 +391,12 @@ final class PaddleOcrClient {
           'useTextlineOrientation': false
         else
           'useChartRecognition': false,
+        // 单字画布本身就是一个文字区域。普通相册或拍照测试保留版面解析。
+        if (singleCharacter && model.isVisionLanguage) ...{
+          'useLayoutDetection': false,
+          'promptLabel': 'ocr',
+          'visualize': false,
+        },
       }),
     );
     bytes.add(utf8.encode('--$boundary\r\n'));

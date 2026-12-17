@@ -219,6 +219,23 @@ final paddleOcrSentenceRecognizerProvider =
       (ref) => ref.watch(paddleOcrClientProvider).recognizeSentence,
     );
 
+final paddleOcrCharacterRecognizerProvider =
+    Provider<PaddleOcrSentenceRecognizer>((ref) {
+      final client = ref.watch(paddleOcrClientProvider);
+      return ({
+        required imageBytes,
+        required token,
+        required model,
+        required cancelToken,
+      }) => client.recognizeSentence(
+        imageBytes: imageBytes,
+        token: token,
+        model: model,
+        cancelToken: cancelToken,
+        singleCharacter: true,
+      );
+    });
+
 final tencentRealtimeAsrClientProvider = Provider<TencentRealtimeAsrClient>((
   ref,
 ) {

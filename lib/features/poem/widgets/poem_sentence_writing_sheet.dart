@@ -31,6 +31,8 @@ class PoemSentenceWritingSheet extends StatelessWidget {
     this.maxBoardSide = 240,
     this.pendingInk,
     this.onInkChanged,
+    this.recognizeCharacter,
+    this.onCancelRecognition,
   });
 
   final List<String> targetChars;
@@ -40,6 +42,8 @@ class PoemSentenceWritingSheet extends StatelessWidget {
   final double maxBoardSide;
   final PoemHandwrittenChar? pendingInk;
   final ValueChanged<PoemHandwrittenChar>? onInkChanged;
+  final RecognizeHandwrittenChar? recognizeCharacter;
+  final VoidCallback? onCancelRecognition;
 
   /// 当前活跃格下标 = 已确认字数。
   int get _activeIndex => confirmedChars.length;
@@ -97,6 +101,8 @@ class PoemSentenceWritingSheet extends StatelessWidget {
               onConfirmed: onCharConfirmed,
               initialInk: pendingInk,
               onInkChanged: onInkChanged,
+              recognizeCharacter: recognizeCharacter,
+              onCancelRecognition: onCancelRecognition,
             ),
           )
         else

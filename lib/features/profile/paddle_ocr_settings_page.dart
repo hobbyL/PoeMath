@@ -249,7 +249,7 @@ class _PaddleOcrSettingsPageState extends ConsumerState<PaddleOcrSettingsPage> {
             title: '还没有 OCR 配置',
             description: _messageIsError
                 ? _message
-                : '添加 AI Studio Token 后，可在诗词默写中启用整句 OCR 识别。',
+                : '添加 AI Studio Token 后，可在诗词默写中启用逐字 OCR 识别。',
             actions: [
               FilledButton.icon(
                 onPressed: _busy ? null : () => _setEditing(true),
@@ -336,10 +336,10 @@ class _PaddleOcrSettingsPageState extends ConsumerState<PaddleOcrSettingsPage> {
                         flat: true,
                         icon: Icons.document_scanner_outlined,
                         iconColor: theme.colorScheme.primary,
-                        title: '启用句级 OCR 识别',
+                        title: '启用逐字 OCR 识别',
                         subtitle: _settings.model.id,
                         subtitleContent: Text(
-                          '开启后，每句默写笔迹将联网发送至百度 AI Studio，识别结果可能有误。',
+                          '默写时，每次核对都会将当前字的笔迹联网发送至百度 AI Studio，识别结果可能有误。',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),

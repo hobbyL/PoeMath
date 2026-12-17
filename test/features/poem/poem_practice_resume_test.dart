@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:poemath/core/routing/app_routes.dart';
+import 'package:poemath/core/services/paddle_ocr_client.dart';
 import 'package:poemath/core/services/tts_service.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/achievement.dart';
@@ -16,8 +19,11 @@ import 'package:poemath/data/repositories/achievement_repository.dart';
 import 'package:poemath/data/repositories/check_in_repository.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
 import 'package:poemath/data/repositories/poem_progress_repository.dart';
+import 'package:poemath/data/repositories/settings/paddle_ocr_settings.dart';
+import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/data/repositories/user_stats_repository.dart';
 import 'package:poemath/features/poem/poem_dictation_page.dart';
+import 'package:poemath/features/poem/poem_handwriting_image.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/poem/poem_practice_draft.dart';
 import 'package:poemath/features/poem/poem_quiz_page.dart';
@@ -33,6 +39,15 @@ import '../../helpers/hive_test_helper.dart';
 import '../../helpers/recording_sound_service.dart';
 
 class _Tts extends Mock implements TtsService {}
+
+class _OcrSettings extends SettingsRepository {
+  @override
+  bool get paddleOcrEnabledPreference => true;
+
+  @override
+  Future<PaddleOcrSettingsSnapshot> loadPaddleOcrSettings() async =>
+      const PaddleOcrSettingsSnapshot(enabled: true, token: 'test-token');
+}
 
 class _Achievements extends AchievementRepository {
   @override
@@ -161,6 +176,7 @@ void main() {
     Widget page, {
     PracticeDraftRepository? drafts,
     CheckInRepository? checkIn,
+    PaddleOcrSentenceRecognizer? recognize,
     bool resumeExisting = false,
   }) async {
     tester.view.physicalSize = const Size(600, 1000);
@@ -182,6 +198,13 @@ void main() {
               () => drafts,
             ),
           if (checkIn != null) checkInRepoProvider.overrideWithValue(checkIn),
+          if (recognize != null) ...[
+            settingsRepositoryProvider.overrideWithValue(_OcrSettings()),
+            paddleOcrCharacterRecognizerProvider.overrideWithValue(recognize),
+            poemHandwritingImageRendererProvider.overrideWithValue(
+              (_) async => Uint8List.fromList([1]),
+            ),
+          ],
         ],
         child: MaterialApp(
           home: Builder(
@@ -361,6 +384,60 @@ void main() {
       tester.widget<WritingCanvas>(find.byType(WritingCanvas).first).strokes,
       isNotEmpty,
     );
+  });
+
+  resumeTest('单字核对中退出，恢复已核对的字及当前笔迹，不自动重传', (tester) async {
+    var requests = 0;
+    final pending = Completer<String>();
+    late PaddleOcrCancelToken inFlight;
+    await mount(
+      tester,
+      PoemDictationPage(poemId: poem.id),
+      recognize:
+          ({
+            required imageBytes,
+            required token,
+            required model,
+            required cancelToken,
+          }) async {
+            requests++;
+            if (requests == 1) return '床';
+            if (requests == 2) {
+              inFlight = cancelToken;
+              return pending.future;
+            }
+            return '前';
+          },
+    );
+    await tester.tap(find.text('默写'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    for (var index = 0; index < 2; index++) {
+      await tester.drag(find.byType(WritingCanvas).last, const Offset(50, 10));
+      await tester.pump();
+      await tester.tap(find.text('核对'));
+      await tester.pump();
+      await tester.pump();
+    }
+    expect(find.text('正在识别这个字…'), findsOneWidget);
+    await leave(tester);
+    expect(inFlight.isCancelled, isTrue);
+    pending.complete('错');
+    await reopen(tester);
+    PoemSentenceWritingSheet sheet() => tester.widget<PoemSentenceWritingSheet>(
+      find.byType(PoemSentenceWritingSheet),
+    );
+    expect(requests, 2);
+    expect(sheet().confirmedChars.single.recognizedCharacter, '床');
+    expect(sheet().pendingInk!.strokes, hasLength(1));
+    await tester.tap(find.text('核对'));
+    await tester.pump();
+    await tester.pump();
+    expect(requests, 3);
+    expect(sheet().confirmedChars.map((c) => c.recognizedCharacter), [
+      '床',
+      '前',
+    ]);
   });
 
   resumeTest('草稿写入失败保留页面及输入，重试成功才返回', (tester) async {

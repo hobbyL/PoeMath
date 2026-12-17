@@ -15,6 +15,11 @@ enum PaddleOcrModel {
 
   static const defaultModel = vl18;
 
+  bool get isVisionLanguage => switch (this) {
+    vl18 || vl16 || vl15 || vl => true,
+    ppOcrV5 || ppStructureV4 || ppStructureV3 => false,
+  };
+
   static PaddleOcrModel fromId(Object? id) =>
       values.firstWhere((model) => model.id == id, orElse: () => defaultModel);
 }

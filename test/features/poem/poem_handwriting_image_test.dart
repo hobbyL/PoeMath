@@ -7,53 +7,45 @@ import 'package:poemath/features/poem/widgets/poem_handwriting_pad.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('只将已捕获的字迹编码为单行 PNG', () async {
-    final imageBytes = await PoemHandwritingImage.renderSentence([
-      const PoemHandwrittenChar(
-        character: '床',
-        strokes: [
-          [Offset(20, 32), Offset(190, 40)],
-          [Offset(70, 80), Offset(80, 190)],
-        ],
-        passed: true,
-        checked: true,
-        side: 240,
-      ),
-      const PoemHandwrittenChar(
-        character: '前',
-        strokes: [
-          [Offset(30, 30), Offset(170, 200)],
-        ],
-        passed: false,
-        checked: false,
-        side: 240,
-      ),
-    ]);
+  test('单字图片只含当前笔迹，换目标字不改变像素', () async {
+    Future<List<int>> render(String target, {double y = 120}) async {
+      final bytes = await PoemHandwritingImage.renderCharacter(
+        PoemHandwrittenChar(
+          character: target,
+          strokes: [
+            [Offset(20, y), Offset(220, y)],
+          ],
+          passed: false,
+        ),
+      );
+      expect(bytes.take(8), [137, 80, 78, 71, 13, 10, 26, 10]);
+      final codec = await ui.instantiateImageCodec(bytes);
+      final frame = await codec.getNextFrame();
+      addTearDown(codec.dispose);
+      addTearDown(frame.image.dispose);
+      expect(frame.image.width, 384);
+      expect(frame.image.height, 384);
+      final pixels = (await frame.image.toByteData())!;
+      expect(pixels.getUint8(0), 255);
+      expect(pixels.getUint8(4 * (192 * 384 + 192)), lessThan(100));
+      return bytes;
+    }
 
-    expect(imageBytes.take(8), [137, 80, 78, 71, 13, 10, 26, 10]);
-    final codec = await ui.instantiateImageCodec(imageBytes);
-    final frame = await codec.getNextFrame();
-    expect(frame.image.width, 472);
-    expect(frame.image.height, 224);
-    frame.image.dispose();
-    codec.dispose();
+    expect(await render('日'), await render('月'));
+    expect(await render('日', y: 24), await render('日'));
   });
 
   test('没有书写内容时拒绝生成上传图片', () async {
-    await expectLater(
-      PoemHandwritingImage.renderSentence(const []),
-      throwsArgumentError,
-    );
-    await expectLater(
-      PoemHandwritingImage.renderSentence([
-        const PoemHandwrittenChar(
-          character: '床',
-          strokes: [],
-          passed: false,
-          checked: false,
+    for (final strokes in <List<List<Offset>>>[
+      [],
+      [[]],
+    ]) {
+      await expectLater(
+        PoemHandwritingImage.renderCharacter(
+          PoemHandwrittenChar(character: '床', strokes: strokes, passed: false),
         ),
-      ]),
-      throwsArgumentError,
-    );
+        throwsArgumentError,
+      );
+    }
   });
 }
