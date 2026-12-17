@@ -6,10 +6,17 @@ import 'package:go_router/go_router.dart';
 import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/core/theme/app_theme.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
+import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
+import 'package:poemath/data/hive/hive_boxes.dart';
+import 'package:poemath/data/models/poem.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
+import 'package:poemath/domain/poem_daily_practice_progress.dart';
 import 'package:poemath/features/home/practice_resume_section.dart';
+import 'package:poemath/features/home/providers/home_providers.dart';
 
+import '../../helpers/app_feedback_test_host.dart';
+import '../../helpers/day_key_override.dart';
 import '../../helpers/hive_test_helper.dart';
 
 void main() {
@@ -46,7 +53,10 @@ void main() {
     );
     addTearDown(router.dispose);
     await tester.pumpWidget(
-      ProviderScope(child: MaterialApp.router(routerConfig: router)),
+      ProviderScope(
+        overrides: [staticDayKeyOverride()],
+        child: MaterialApp.router(routerConfig: router),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('继续错句听写'), findsOneWidget);
@@ -84,8 +94,9 @@ void main() {
       }, scope: dictationScope);
     });
     await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(home: Scaffold(body: PracticeResumeSection())),
+      ProviderScope(
+        overrides: [staticDayKeyOverride()],
+        child: const MaterialApp(home: Scaffold(body: PracticeResumeSection())),
       ),
     );
     await tester.pumpAndSettle();
@@ -94,6 +105,149 @@ void main() {
     expect(find.text('继续错句听写'), findsOneWidget);
     expect(drafts.exists('poemQuiz', scope: fillScope), isTrue);
     expect(drafts.get('poemQuiz', scope: fillScope)?['title'], '梅花');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await drainHiveWritesForTesting(tester);
+  });
+
+  testWidgets('被替换的部分诗词进度可从继续练习恢复', (tester) async {
+    await tester.runAsync(() async {
+      await _savePoem('poem-a', 'A诗词');
+      await _savePoem('poem-b', 'B诗词');
+      await HiveBoxes.settings.put(ProfileScope.key('active_poem_practice'), {
+        'dayKey': '2026-10-05',
+        'poemId': 'poem-b',
+      });
+    });
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => const Scaffold(body: PracticeResumeSection()),
+        ),
+        GoRoute(
+          path: AppRoutes.poemQuiz,
+          builder: (_, state) =>
+              Scaffold(body: Text('进入${state.pathParameters['id']}的选择题')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          staticDayKeyOverride(),
+          todayPoemModeProgressProvider.overrideWithValue([
+            PoemDailyModeProgress(
+              poemId: 'poem-b',
+              progressiveRecitationComplete: true,
+              choiceQuizComplete: false,
+              fullDictationComplete: false,
+              readAlongComplete: false,
+              countedToday: false,
+              lastActivityAt: DateTime(2026, 10, 5, 12, 5),
+            ),
+            PoemDailyModeProgress(
+              poemId: 'poem-a',
+              progressiveRecitationComplete: true,
+              choiceQuizComplete: false,
+              fullDictationComplete: false,
+              readAlongComplete: false,
+              countedToday: false,
+              lastActivityAt: DateTime(2026, 10, 5, 12),
+            ),
+          ]),
+        ],
+        child: MaterialApp.router(
+          routerConfig: router,
+          builder: appFeedbackTestBuilder,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final poemCard = find.ancestor(
+      of: find.text('继续《A诗词》'),
+      matching: find.byType(AppTile),
+    );
+    expect(poemCard, findsOneWidget);
+    expect(find.text('1/4 项已完成 · 点击继续选择题'), findsOneWidget);
+    expect(find.text('继续《B诗词》'), findsNothing);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(PracticeResumeSection)),
+      listen: false,
+    );
+    await tester.ensureVisible(poemCard);
+    await tester.tap(poemCard);
+    await tester.pumpAndSettle();
+
+    expect(container.read(activePoemPracticeIdProvider), 'poem-a');
+    expect(find.text('进入poem-a的选择题'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await drainHiveWritesForTesting(tester);
+  });
+
+  testWidgets('被替换的四项完成诗词可恢复为首页当前诗词', (tester) async {
+    await tester.runAsync(() async {
+      await _savePoem('poem-a', 'A诗词');
+      await _savePoem('poem-b', 'B诗词');
+      await HiveBoxes.settings.put(ProfileScope.key('active_poem_practice'), {
+        'dayKey': '2026-10-05',
+        'poemId': 'poem-b',
+      });
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          staticDayKeyOverride(),
+          todayPoemModeProgressProvider.overrideWithValue([
+            PoemDailyModeProgress(
+              poemId: 'poem-b',
+              progressiveRecitationComplete: true,
+              choiceQuizComplete: false,
+              fullDictationComplete: false,
+              readAlongComplete: false,
+              countedToday: false,
+              lastActivityAt: DateTime(2026, 10, 5, 12, 5),
+            ),
+            PoemDailyModeProgress(
+              poemId: 'poem-a',
+              progressiveRecitationComplete: true,
+              choiceQuizComplete: true,
+              fullDictationComplete: true,
+              readAlongComplete: true,
+              countedToday: true,
+              lastActivityAt: DateTime(2026, 10, 5, 12),
+            ),
+          ]),
+        ],
+        child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: Scaffold(body: PracticeResumeSection()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final poemCard = find.ancestor(
+      of: find.text('恢复《A诗词》今日进度'),
+      matching: find.byType(AppTile),
+    );
+    expect(poemCard, findsOneWidget);
+    expect(find.text('四项已完成 · 点击后首页会切回这首诗'), findsOneWidget);
+    await tester.tap(poemCard);
+    await tester.pump();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(PracticeResumeSection)),
+      listen: false,
+    );
+    expect(container.read(activePoemPracticeIdProvider), 'poem-a');
+    expect(find.text('已恢复《A诗词》的今日进度'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await drainHiveWritesForTesting(tester);
@@ -123,6 +277,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(
         ProviderScope(
+          overrides: [staticDayKeyOverride()],
           child: MaterialApp(
             theme: AppTheme.resolve(
               subject: AppSubject.poem,
@@ -280,6 +435,7 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         await tester.pumpWidget(
           ProviderScope(
+            overrides: [staticDayKeyOverride()],
             child: MaterialApp.router(
               routerConfig: router,
               theme: AppTheme.resolve(
@@ -385,3 +541,19 @@ void main() {
     }
   }
 }
+
+Future<void> _savePoem(String id, String title) => HiveBoxes.poems.put(
+  id,
+  Poem(
+    id: id,
+    title: title,
+    author: '作者',
+    dynasty: '朝代',
+    content: '诗句',
+    pinyin: '',
+    layer: 'core',
+    grade: 1,
+    semester: '上',
+    isRequired: true,
+  ),
+);

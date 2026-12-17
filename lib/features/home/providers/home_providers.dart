@@ -18,7 +18,11 @@ import 'package:poemath/domain/daily_goal_progress.dart';
 import 'package:poemath/domain/poem_daily_practice_progress.dart';
 
 export 'package:poemath/data/providers/daily_practice_providers.dart'
-    show DayKeyNotifier, dayKeyProvider;
+    show
+        ActivePoemPracticeIdNotifier,
+        activePoemPracticeIdProvider,
+        DayKeyNotifier,
+        dayKeyProvider;
 
 // ============ Repositories ============
 //

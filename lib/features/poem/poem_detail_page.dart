@@ -18,6 +18,7 @@ import 'package:poemath/data/models/poem.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/features/poem/poem_author_bios.dart';
 import 'package:poemath/features/poem/poem_practice_history_page.dart';
+import 'package:poemath/features/poem/poem_practice_switch_dialog.dart';
 import 'package:poemath/domain/poem_review_history.dart';
 import 'package:poemath/features/poem/poem_explain/poem_explain_controller.dart';
 import 'package:poemath/features/poem/poem_explain/poem_explain_models.dart';
@@ -73,6 +74,15 @@ class _PoemDetailPageState extends ConsumerState<PoemDetailPage> {
 
   /// 该回调 / 该次 await 是否仍属于当前持有页面播放态的会话。
   bool _isCurrentSession(int sessionId) => sessionId == _activeSessionId;
+
+  Future<void> _openPracticeRoute(String route) async {
+    final canOpen = await confirmPoemPracticeSwitch(
+      context: context,
+      ref: ref,
+      poemId: widget.poemId,
+    );
+    if (canOpen && mounted) context.push(route);
+  }
 
   /// 区域编号常量：正文为 0，折叠区 1..6。
   static const int _sectionContent = 0;
@@ -715,9 +725,9 @@ class _PoemDetailPageState extends ConsumerState<PoemDetailPage> {
             children: [
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: () {
-                    context.push(AppRoutes.poemReciteModeOf(widget.poemId));
-                  },
+                  onPressed: () => _openPracticeRoute(
+                    AppRoutes.poemReciteModeOf(widget.poemId),
+                  ),
                   icon: const Icon(Icons.school_outlined),
                   label: const Text('学习'),
                 ),
@@ -725,9 +735,9 @@ class _PoemDetailPageState extends ConsumerState<PoemDetailPage> {
               const SizedBox(width: SpacingTokens.sm),
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: () {
-                    context.push(AppRoutes.poemReadAlongOf(widget.poemId));
-                  },
+                  onPressed: () => _openPracticeRoute(
+                    AppRoutes.poemReadAlongOf(widget.poemId),
+                  ),
                   icon: const Icon(Icons.mic),
                   label: const Text('跟读'),
                 ),

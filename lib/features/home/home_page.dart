@@ -71,10 +71,9 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   PoemDailyModeProgress? _activePoemProgress(
-    List<PoemDailyModeProgress> progress,
-  ) =>
-      progress.where((poem) => !poem.allModesComplete).firstOrNull ??
-      progress.firstOrNull;
+    List<PoemDailyModeProgress> progress, {
+    String? selectedPoemId,
+  }) => activePoemDailyModeProgress(progress, selectedPoemId: selectedPoemId);
 
   String? _nextIncompletePoemPracticeRoute(PoemDailyModeProgress progress) {
     final poemId = Uri.encodeComponent(progress.poemId);
@@ -111,6 +110,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       if (pendingGoal.type == DailyGoalActivity.poem) {
         final activePoem = _activePoemProgress(
           ref.read(todayPoemModeProgressProvider),
+          selectedPoemId: ref.read(activePoemPracticeIdProvider),
         );
         final practiceRoute = activePoem == null
             ? null
@@ -361,6 +361,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     final pendingGoal = goals.where((goal) => !goal.isComplete).firstOrNull;
     final activePoemProgress = _activePoemProgress(
       ref.watch(todayPoemModeProgressProvider),
+      selectedPoemId: ref.watch(activePoemPracticeIdProvider),
     );
     final pendingActionLabel = pendingGoal == null
         ? '打卡'
@@ -687,7 +688,10 @@ class _HomePageState extends ConsumerState<HomePage> {
     final goals = _dailyGoals(ref.watch);
     final poemProgress = ref.watch(todayPoemModeProgressProvider);
     final poems = ref.watch(poemRepositoryProvider);
-    final currentPoemProgress = _activePoemProgress(poemProgress);
+    final currentPoemProgress = _activePoemProgress(
+      poemProgress,
+      selectedPoemId: ref.watch(activePoemPracticeIdProvider),
+    );
     final currentPoemProgressDetail = currentPoemProgress == null
         ? null
         : (

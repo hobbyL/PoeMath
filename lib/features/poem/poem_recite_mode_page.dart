@@ -10,6 +10,7 @@ import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/theme/poem_theme.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
+import 'package:poemath/features/poem/poem_practice_switch_dialog.dart';
 import 'package:poemath/features/poem/providers/poem_providers.dart';
 
 class PoemReciteModePage extends ConsumerWidget {
@@ -97,9 +98,8 @@ class PoemReciteModePage extends ConsumerWidget {
               iconColor: theme.colorScheme.primary,
               title: '渐进背诵',
               subtitle: '从全文显示到逐步遮挡，循序渐进掌握',
-              onTap: () {
-                context.push(AppRoutes.poemReciteOf(poemId));
-              },
+              onTap: () =>
+                  _openPractice(context, ref, AppRoutes.poemReciteOf(poemId)),
             ),
             const SizedBox(height: SpacingTokens.sm),
 
@@ -108,9 +108,11 @@ class PoemReciteModePage extends ConsumerWidget {
               iconColor: theme.colorScheme.primary,
               title: '选择题',
               subtitle: '根据上句选择正确的下句、选作者、选朝代',
-              onTap: () {
-                context.push('${AppRoutes.poemQuizOf(poemId)}?type=choice');
-              },
+              onTap: () => _openPractice(
+                context,
+                ref,
+                '${AppRoutes.poemQuizOf(poemId)}?type=choice',
+              ),
             ),
             const SizedBox(height: SpacingTokens.sm),
 
@@ -119,9 +121,11 @@ class PoemReciteModePage extends ConsumerWidget {
               iconColor: theme.colorScheme.primary,
               title: '诗词听写',
               subtitle: '听一句，写一句',
-              onTap: () {
-                context.push(AppRoutes.poemDictationOf(poemId));
-              },
+              onTap: () => _openPractice(
+                context,
+                ref,
+                AppRoutes.poemDictationOf(poemId),
+              ),
             ),
             const SizedBox(height: SpacingTokens.lg),
 
@@ -201,6 +205,19 @@ class PoemReciteModePage extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _openPractice(
+    BuildContext context,
+    WidgetRef ref,
+    String route,
+  ) async {
+    final canOpen = await confirmPoemPracticeSwitch(
+      context: context,
+      ref: ref,
+      poemId: poemId,
+    );
+    if (canOpen && context.mounted) context.push(route);
   }
 
   Widget _buildChip(BuildContext context, String label) {

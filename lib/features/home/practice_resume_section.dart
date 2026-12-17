@@ -8,7 +8,10 @@ import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
+import 'package:poemath/data/providers/repository_providers.dart';
+import 'package:poemath/domain/poem_daily_practice_progress.dart';
 import 'package:poemath/features/home/home_section.dart';
+import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/home/textbook_resume_section.dart';
 import 'package:poemath/domain/math_adventure_catalog.dart';
 import 'package:poemath/features/math/math_practice_request.dart';
@@ -152,6 +155,14 @@ class PracticeResumeSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final drafts = ref.watch(practiceDraftsProvider).valueOrNull ?? [];
     final theme = Theme.of(context);
+    final poemProgress = ref.watch(todayPoemModeProgressProvider);
+    final selectedPoemId = ref.watch(activePoemPracticeIdProvider);
+    final currentPoem = activePoemDailyModeProgress(
+      poemProgress,
+      selectedPoemId: selectedPoemId,
+    );
+    final currentPoemId = selectedPoemId ?? currentPoem?.poemId;
+    final poems = ref.watch(poemRepositoryProvider);
     Widget? readingCard;
     try {
       final recent = ref.watch(recentTextbookProvider);
@@ -170,6 +181,24 @@ class PracticeResumeSection extends ConsumerWidget {
       );
     }
     final cards = <Widget>[
+      for (final progress in poemProgress.where(
+        (poem) => poem.poemId != currentPoemId,
+      ))
+        AppTile(
+          flat: theme.appearance.ink,
+          icon: progress.allModesComplete
+              ? Icons.check_circle_outline
+              : Icons.menu_book_outlined,
+          iconColor: theme.colorScheme.primary,
+          title: progress.allModesComplete
+              ? '恢复《${poems.getById(progress.poemId)?.title ?? progress.poemId}》今日进度'
+              : '继续《${poems.getById(progress.poemId)?.title ?? progress.poemId}》',
+          titleMaxLines: 1,
+          subtitle: progress.allModesComplete
+              ? '四项已完成 · 点击后首页会切回这首诗'
+              : '${progress.completedModeCount}/4 项已完成 · 点击继续${_nextPoemMode(progress)}',
+          onTap: () => _resumePoem(context, ref, progress),
+        ),
       for (final draft in drafts)
         AppTile(
           flat: theme.appearance.ink,
@@ -230,6 +259,45 @@ class PracticeResumeSection extends ConsumerWidget {
         HomeEntryGroup(children: cards),
         const SizedBox(height: SpacingTokens.lg),
       ],
+    );
+  }
+
+  String _nextPoemMode(PoemDailyModeProgress progress) {
+    if (!progress.progressiveRecitationComplete) return '渐进背诵';
+    if (!progress.choiceQuizComplete) return '选择题';
+    if (!progress.fullDictationComplete) return '全诗听写';
+    if (!progress.readAlongComplete) return '跟读';
+    return '练习';
+  }
+
+  void _resumePoem(
+    BuildContext context,
+    WidgetRef ref,
+    PoemDailyModeProgress progress,
+  ) {
+    ref.read(activePoemPracticeIdProvider.notifier).select(progress.poemId);
+    final poemId = Uri.encodeComponent(progress.poemId);
+    final route = !progress.progressiveRecitationComplete
+        ? AppRoutes.poemReciteOf(poemId)
+        : !progress.choiceQuizComplete
+        ? '${AppRoutes.poemQuizOf(poemId)}?type=choice'
+        : !progress.fullDictationComplete
+        ? AppRoutes.poemDictationOf(poemId)
+        : !progress.readAlongComplete
+        ? AppRoutes.poemReadAlongOf(poemId)
+        : null;
+    if (route != null) {
+      context.push(route);
+      return;
+    }
+    final title = ref
+        .read(poemRepositoryProvider)
+        .getById(progress.poemId)
+        ?.title;
+    AppFeedback.show(
+      context,
+      title == null ? '已恢复这首诗的今日进度' : '已恢复《$title》的今日进度',
+      kind: AppFeedbackKind.success,
     );
   }
 }

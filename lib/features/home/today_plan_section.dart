@@ -20,6 +20,7 @@ import 'package:poemath/features/home/today_plan_editor.dart';
 import 'package:poemath/features/math/widgets/mistake_repractice_dialog.dart';
 import 'package:poemath/features/poem/poem_practice_result.dart';
 import 'package:poemath/features/poem/poem_practice_score.dart';
+import 'package:poemath/features/poem/poem_practice_switch_dialog.dart';
 import 'package:poemath/features/poem/providers/poem_providers.dart' as poem;
 
 class TodayPlanSection extends ConsumerStatefulWidget {
@@ -151,6 +152,12 @@ class _TodayPlanSectionState extends ConsumerState<TodayPlanSection> {
     try {
       switch (task.kind) {
         case TodayTaskKind.newPoem:
+          final canOpen = await confirmPoemPracticeSwitch(
+            context: context,
+            ref: ref,
+            poemId: task.targetId,
+          );
+          if (!mounted || !canOpen) return;
           await context.push<PoemPracticeResult>(
             AppRoutes.poemReciteOf(task.targetId),
           );

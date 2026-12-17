@@ -244,6 +244,97 @@ void main() {
     }
   }
 
+  testWidgets('已有诗词进度会保留，不要求四项全部完成', (tester) async {
+    tester.view.physicalSize = const Size(411, 914);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.runAsync(() async {
+      for (final (id, title) in [('poem-a', 'A诗词'), ('poem-b', 'B诗词')]) {
+        await HiveBoxes.poems.put(
+          id,
+          Poem(
+            id: id,
+            title: title,
+            author: '作者',
+            dynasty: '朝代',
+            content: '诗句',
+            pinyin: '',
+            layer: 'core',
+            grade: 1,
+            semester: '上',
+            isRequired: true,
+          ),
+        );
+      }
+    });
+
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: '/', builder: (_, __) => const HomePage()),
+        GoRoute(
+          path: AppRoutes.poemTab,
+          builder: (_, __) => const Scaffold(body: Text('诗词学习入口')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          staticDayKeyOverride(),
+          dailyGoalTypesProvider.overrideWithValue({DailyGoalActivity.poem}),
+          dailyPoemGoalProvider.overrideWithValue(1),
+          todayPoemCountProvider.overrideWithValue(0),
+          isCheckedInProvider.overrideWithValue(false),
+          dailyRecommendedPoemProvider.overrideWithValue(null),
+          todayPoemModeProgressProvider.overrideWithValue([
+            PoemDailyModeProgress(
+              poemId: 'poem-b',
+              progressiveRecitationComplete: true,
+              choiceQuizComplete: false,
+              fullDictationComplete: false,
+              readAlongComplete: false,
+              countedToday: false,
+              lastActivityAt: DateTime(2026, 12, 17, 12, 5),
+            ),
+            PoemDailyModeProgress(
+              poemId: 'poem-a',
+              progressiveRecitationComplete: true,
+              choiceQuizComplete: false,
+              fullDictationComplete: true,
+              readAlongComplete: false,
+              countedToday: false,
+              lastActivityAt: DateTime(2026, 12, 17, 12),
+            ),
+          ]),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+
+    final poemGoal = find.ancestor(
+      of: find.text('A诗词'),
+      matching: find.byType(AppTile),
+    );
+    expect(poemGoal, findsOneWidget);
+    expect(
+      find.descendant(of: poemGoal, matching: find.text('2/4 项')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: poemGoal, matching: find.text('B诗词')),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await drainHiveWritesForTesting(tester);
+  });
+
   testWidgets('还没开始诗词学习时保留原目标数量和差额', (tester) async {
     tester.view.physicalSize = const Size(411, 914);
     tester.view.devicePixelRatio = 1;

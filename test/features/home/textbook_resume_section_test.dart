@@ -9,6 +9,7 @@ import 'package:poemath/data/repositories/textbook_repository.dart';
 import 'package:poemath/features/home/practice_resume_section.dart';
 import 'package:poemath/features/textbook/providers/textbook_providers.dart';
 
+import '../../helpers/day_key_override.dart';
 import '../../helpers/hive_test_helper.dart';
 import '../../helpers/textbook_fixture.dart';
 
@@ -56,6 +57,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          staticDayKeyOverride(),
           textbookPathProvider(book.pdfSha256)
               .overrideWith((ref) async => null),
           textbookPathProvider(other.pdfSha256)
@@ -99,8 +101,9 @@ void main() {
     const key = '${TextbookRepository.recentKeyPrefix}default';
     await tester.runAsync(() => HiveBoxes.settings.put(key, 42));
     await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(home: Scaffold(body: PracticeResumeSection())),
+      ProviderScope(
+        overrides: [staticDayKeyOverride()],
+        child: const MaterialApp(home: Scaffold(body: PracticeResumeSection())),
       ),
     );
     await tester.pumpAndSettle();

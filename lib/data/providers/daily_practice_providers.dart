@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:poemath/core/utils/logger.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/learning_activity.dart';
+import 'package:poemath/data/poem_identity.dart';
 import 'package:poemath/domain/daily_goal_progress.dart';
 import 'package:poemath/domain/daily_practice_spacing.dart';
 import 'package:poemath/domain/poem_daily_practice_progress.dart';
@@ -58,6 +60,58 @@ final poemDailyPracticeSummaryProvider = Provider<PoemDailyPracticeSummary>((
   final today = DateTime.parse(ref.watch(dayKeyProvider));
   final activities = ref.watch(learningActivityHistoryProvider);
   return poemDailyPracticeSummary(activities: activities, day: today);
+});
+
+final activePoemPracticeIdProvider =
+    NotifierProvider<ActivePoemPracticeIdNotifier, String?>(
+      ActivePoemPracticeIdNotifier.new,
+    );
+
+class ActivePoemPracticeIdNotifier extends Notifier<String?> {
+  String get _settingsKey => ProfileScope.key('active_poem_practice');
+
+  @override
+  String? build() {
+    ref.watch(_profileChangesProvider);
+    final dayKey = ref.watch(dayKeyProvider);
+    final value = HiveBoxes.settings.get(_settingsKey);
+    if (value is! Map) return null;
+    if (value['dayKey'] != dayKey) return null;
+    final poemId = value['poemId'];
+    return poemId is String && poemId.isNotEmpty
+        ? PoemIdentity.canonical(poemId)
+        : null;
+  }
+
+  void select(String poemId) {
+    final dayKey = ref.read(dayKeyProvider);
+    final canonicalId = PoemIdentity.canonical(poemId);
+    state = canonicalId;
+    unawaited(_persistSelection(dayKey, canonicalId));
+  }
+
+  Future<void> _persistSelection(String dayKey, String poemId) async {
+    try {
+      await HiveBoxes.settings.put(_settingsKey, {
+        'dayKey': dayKey,
+        'poemId': poemId,
+      });
+    } on Object catch (error, stackTrace) {
+      AppLogger.e(
+        '保存当前诗词练习失败',
+        tag: 'PoemPractice',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+}
+
+final activePoemDailyProgressProvider = Provider<PoemDailyModeProgress?>((ref) {
+  return activePoemDailyModeProgress(
+    ref.watch(poemDailyPracticeSummaryProvider).today,
+    selectedPoemId: ref.watch(activePoemPracticeIdProvider),
+  );
 });
 
 final poemDailyPracticeSpacingProvider = Provider<DailyPracticeSpacing>(

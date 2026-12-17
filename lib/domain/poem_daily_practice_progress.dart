@@ -49,6 +49,26 @@ class PoemDailyPracticeSummary {
   final List<PoemDailyModeProgress> today;
 }
 
+/// Resolves the poem represented by the current daily practice session.
+///
+/// An explicitly selected poem takes precedence. Before a selection is saved,
+/// keep the poem with the earliest activity as the active one so that starting
+/// a second poem cannot silently replace existing progress.
+PoemDailyModeProgress? activePoemDailyModeProgress(
+  Iterable<PoemDailyModeProgress> progress, {
+  String? selectedPoemId,
+}) {
+  final items = progress.toList(growable: false);
+  if (selectedPoemId != null) {
+    return items.where((poem) => poem.poemId == selectedPoemId).firstOrNull;
+  }
+  if (items.isEmpty) return null;
+  return items.reduce(
+    (oldest, poem) =>
+        poem.lastActivityAt.isBefore(oldest.lastActivityAt) ? poem : oldest,
+  );
+}
+
 typedef _PoemDayKey = ({String poemId, DateTime day});
 
 /// Builds four-mode cycles from saved activity evidence and applies the shared
