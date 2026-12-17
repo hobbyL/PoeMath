@@ -239,6 +239,7 @@ class _ParentProtectionPageState extends State<ParentProtectionPage> {
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(labelText: '新的 6 位数字 PIN'),
             ),
+            const SizedBox(height: SpacingTokens.md),
             TextField(
               controller: _confirmation,
               enabled: !_busy,

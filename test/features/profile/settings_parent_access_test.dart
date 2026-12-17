@@ -128,6 +128,13 @@ Future<void> _mount(
 }
 
 Future<void> _configurePin(WidgetTester tester) async {
+  final firstPinField = tester.getRect(
+    find.widgetWithText(TextField, '新的 6 位数字 PIN'),
+  );
+  final confirmationField = tester.getRect(
+    find.widgetWithText(TextField, '再次输入 PIN'),
+  );
+  expect(confirmationField.top, greaterThan(firstPinField.bottom));
   await tester.enterText(
     find.widgetWithText(TextField, '新的 6 位数字 PIN'),
     testParentPin,
