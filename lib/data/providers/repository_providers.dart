@@ -31,6 +31,7 @@ import 'package:poemath/core/services/secure_credential_store.dart';
 import 'package:poemath/core/services/speech/speech_audio_recorder.dart';
 import 'package:poemath/core/services/speech/speech_recognition_models.dart';
 import 'package:poemath/core/services/speech/tencent_asr_client.dart';
+import 'package:poemath/core/services/paddle_ocr_client.dart';
 import 'package:poemath/core/services/speech/tencent_realtime_asr_client.dart';
 import 'package:poemath/core/services/speech/preferred_speech_recognition_service.dart';
 import 'package:poemath/core/services/speech/mode_aware_speech_recognition_service.dart';
@@ -206,6 +207,17 @@ final tencentAsrClientProvider = Provider<TencentAsrClient>((ref) {
   ref.onDispose(client.close);
   return client;
 });
+
+final paddleOcrClientProvider = Provider<PaddleOcrClient>((ref) {
+  final client = PaddleOcrClient();
+  ref.onDispose(client.close);
+  return client;
+});
+
+final paddleOcrSentenceRecognizerProvider =
+    Provider<PaddleOcrSentenceRecognizer>(
+      (ref) => ref.watch(paddleOcrClientProvider).recognizeSentence,
+    );
 
 final tencentRealtimeAsrClientProvider = Provider<TencentRealtimeAsrClient>((
   ref,

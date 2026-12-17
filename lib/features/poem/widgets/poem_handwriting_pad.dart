@@ -23,6 +23,7 @@ class PoemHandwrittenChar {
     required this.strokes,
     required this.passed,
     this.checked = false,
+    this.forcedIncorrect = false,
     this.side = 240,
   });
 
@@ -37,12 +38,16 @@ class PoemHandwrittenChar {
 
   /// 是否得到笔顺几何核验的肯定结果（无数据或选择带错推进时为 false）。
   final bool checked;
+
+  /// Explicitly continued after failing geometric stroke verification.
+  final bool forcedIncorrect;
   final double side;
 
   Map<String, dynamic> toJson() => {
     'character': character,
     'passed': passed,
     'checked': checked,
+    'forcedIncorrect': forcedIncorrect,
     'side': side,
     'strokes': [
       for (final stroke in strokes)
@@ -53,6 +58,10 @@ class PoemHandwrittenChar {
   };
 
   factory PoemHandwrittenChar.fromJson(Map<String, dynamic> json) {
+    final forcedIncorrect = json['forcedIncorrect'] ?? false;
+    if (forcedIncorrect is! bool) {
+      throw const FormatException('手写字跳过状态无效');
+    }
     final side = (json['side'] as num).toDouble();
     if (!side.isFinite || side <= 0) throw const FormatException('手写画布尺寸无效');
     final strokes = (json['strokes'] as List)
@@ -73,6 +82,7 @@ class PoemHandwrittenChar {
       strokes: strokes,
       passed: json['passed'] as bool,
       checked: json['checked'] as bool,
+      forcedIncorrect: forcedIncorrect,
       side: side,
     );
   }
@@ -174,7 +184,9 @@ class _PoemHandwritingPadState extends State<PoemHandwritingPad> {
   void _giveUp() {
     if (_answered) return;
     _answered = true;
-    widget.onConfirmed(_emit(passed: false, checked: false));
+    widget.onConfirmed(
+      _emit(passed: false, checked: false, forcedIncorrect: true),
+    );
   }
 
   /// 无笔顺数据：允许自由书写继续，但不把目标格占位字符记作正确。
@@ -184,15 +196,19 @@ class _PoemHandwritingPadState extends State<PoemHandwritingPad> {
     widget.onConfirmed(_emit(passed: false, checked: false));
   }
 
-  PoemHandwrittenChar _emit({required bool passed, bool? checked}) =>
-      PoemHandwrittenChar(
-        // 格位目标字随笔迹上交（格位预览与判定用），板上全程不显示。
-        character: widget.character,
-        strokes: List.of(_strokes.map((s) => List<Offset>.of(s))),
-        passed: passed,
-        checked: checked ?? passed,
-        side: widget.side,
-      );
+  PoemHandwrittenChar _emit({
+    required bool passed,
+    bool? checked,
+    bool forcedIncorrect = false,
+  }) => PoemHandwrittenChar(
+    // 格位目标字随笔迹上交（格位预览与判定用），板上全程不显示。
+    character: widget.character,
+    strokes: List.of(_strokes.map((s) => List<Offset>.of(s))),
+    passed: passed,
+    checked: checked ?? passed,
+    forcedIncorrect: forcedIncorrect,
+    side: widget.side,
+  );
 
   void _undoStroke() {
     if (_strokes.isEmpty) return;

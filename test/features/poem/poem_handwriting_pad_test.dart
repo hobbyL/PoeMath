@@ -370,6 +370,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(result?.passed, isFalse);
     expect(result?.checked, isFalse);
+    expect(result?.forcedIncorrect, isTrue);
   });
 
   testWidgets('无笔顺数据：写一笔后「下一个」继续但不算核验通过', (tester) async {
@@ -390,5 +391,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(result?.passed, isFalse, reason: '没有笔顺数据时不能确认实际字形');
     expect(result?.checked, isFalse);
+    expect(result?.forcedIncorrect, isFalse);
   });
 }

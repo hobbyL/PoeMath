@@ -8,7 +8,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'package:poemath/core/services/speech/speech_recognition_models.dart';
 
-/// WebDAV / Tencent ASR / Worker & MiMo TTS / 备份口令等敏感凭据，
+/// WebDAV / Tencent ASR / PaddleOCR / Worker & MiMo TTS / 备份口令等敏感凭据，
 /// 统一由平台安全存储（iOS Keychain / Android 加密偏好）管理，
 /// 替代 Hive 明文存储。
 ///
@@ -87,6 +87,17 @@ class SecureCredentialStore {
     await _storage.delete(key: _tencentSecretKeyKey);
     await _storage.delete(key: _tencentAppIdKey);
   }
+
+  // ============ PaddleOCR 凭据 ============
+
+  Future<void> savePaddleOcrToken(String token) =>
+      _storage.write(key: _paddleOcrTokenKey, value: token);
+
+  Future<String?> readPaddleOcrToken() =>
+      _storage.read(key: _paddleOcrTokenKey);
+
+  Future<void> deletePaddleOcrToken() =>
+      _storage.delete(key: _paddleOcrTokenKey);
 
   // ============ 自建 Worker TTS API Key ============
 
@@ -246,6 +257,7 @@ class SecureCredentialStore {
   static const String _tencentSecretIdKey = 'tencent_asr_secret_id';
   static const String _tencentSecretKeyKey = 'tencent_asr_secret_key';
   static const String _tencentAppIdKey = 'tencent_asr_app_id';
+  static const String _paddleOcrTokenKey = 'paddle_ocr_token';
   static const String _workerTtsApiKeyKey = 'worker_tts_api_key';
   static const String _mimoTtsApiKeyKey = 'mimo_tts_api_key';
   static const String _fishTtsApiKeyKey = 'fish_tts_api_key';

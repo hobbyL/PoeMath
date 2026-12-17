@@ -10,6 +10,7 @@ import 'package:poemath/core/theme/app_theme.dart';
 import 'package:poemath/core/theme/theme_providers.dart';
 import 'package:poemath/core/services/parent_access_service.dart';
 import 'package:poemath/core/services/notification_service.dart';
+import 'package:poemath/core/services/secure_credential_store.dart';
 import 'package:poemath/core/widgets/parent_access_boundary.dart';
 import 'package:poemath/core/widgets/app_tile.dart';
 import 'package:poemath/core/widgets/app_tile_group.dart';
@@ -17,6 +18,7 @@ import 'package:poemath/core/widgets/app_selection_sheet.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/features/profile/settings_page.dart';
+import 'package:poemath/features/profile/paddle_ocr_settings_page.dart';
 
 import '../../helpers/app_feedback_test_host.dart';
 
@@ -50,6 +52,11 @@ class _FailingSettingsRepository extends SettingsRepository {
   Future<void> setPageAnimationsEnabled(bool enabled) async {
     throw StateError('磁盘写入失败');
   }
+}
+
+class _MemoryCredentialStore extends SecureCredentialStore {
+  @override
+  Future<String?> readPaddleOcrToken() async => null;
 }
 
 /// 定位某设置项行内的开关。
@@ -277,6 +284,38 @@ void main() {
     expect(find.text('云端同步'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('OCR设置入口位于学习与内容并打开识别设置', (tester) async {
+    final container = ProviderContainer(
+      overrides: [
+        secureCredentialStoreProvider.overrideWithValue(
+          _MemoryCredentialStore(),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: SettingsPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('学习与内容'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('OCR设置'), findsOneWidget);
+    await tester.tap(find.text('OCR设置'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PaddleOcrSettingsPage), findsOneWidget);
+    expect(find.text('OCR设置'), findsOneWidget);
+    expect(find.textContaining('本设置仅影响诗词听写默写模式'), findsNothing);
   });
 
   testWidgets('点击主题设置打开底部弹窗并可选择', (tester) async {

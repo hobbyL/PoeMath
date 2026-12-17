@@ -1,6 +1,6 @@
 // test/features/profile/ai_settings_page_test.dart
 //
-// AI 设置枢纽页 widget 测试：三个入口 AppTile 展示、供应商数量副标题、
+// AI 设置枢纽页 widget 测试：入口 AppTile 展示、供应商数量副标题、
 // 各入口可点击打开子页。
 
 import 'package:flutter/material.dart';
@@ -38,6 +38,9 @@ final class _MemoryCredentialStore extends SecureCredentialStore {
 
   @override
   Future<void> deleteLlmApiKey() async {}
+
+  @override
+  Future<String?> readPaddleOcrToken() async => null;
 }
 
 Future<void> _pumpPage(WidgetTester tester) async {
@@ -72,6 +75,7 @@ void main() {
     expect(find.widgetWithText(AppTile, '供应商设置'), findsOneWidget);
     expect(find.widgetWithText(AppTile, '使用场景设置'), findsOneWidget);
     expect(find.widgetWithText(AppTile, '提示词设置'), findsOneWidget);
+    expect(find.widgetWithText(AppTile, 'OCR设置'), findsNothing);
     // 无配置：供应商行显示「未配置」，场景行引导先配置。
     expect(find.text('未配置'), findsOneWidget);
     expect(find.text('请先配置供应商'), findsOneWidget);
@@ -98,9 +102,7 @@ void main() {
     });
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          secureCredentialStoreProvider.overrideWithValue(store),
-        ],
+        overrides: [secureCredentialStoreProvider.overrideWithValue(store)],
         child: const MaterialApp(home: AiSettingsPage()),
       ),
     );

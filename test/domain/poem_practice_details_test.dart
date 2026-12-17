@@ -4,6 +4,39 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:poemath/domain/poem_practice_details.dart';
 
 void main() {
+  test('诗词听写仅精确答案且所有手写字均已核验时通过', () {
+    expect(
+      poemDictationLinePasses(
+        expectedCharacters: ['床', '前', '明'],
+        answerCharacters: ['床', '前', '明'],
+      ),
+      isTrue,
+    );
+    expect(
+      poemDictationLinePasses(
+        expectedCharacters: ['床', '前', '明'],
+        answerCharacters: ['床', '店', '明'],
+      ),
+      isFalse,
+    );
+    expect(
+      poemDictationLinePasses(
+        expectedCharacters: ['床'],
+        answerCharacters: ['床'],
+        hasUnverifiedCharacters: true,
+      ),
+      isFalse,
+    );
+    expect(
+      poemDictationLinePasses(
+        expectedCharacters: ['床'],
+        answerCharacters: ['床'],
+        hasManuallyContinuedCharacters: true,
+      ),
+      isFalse,
+    );
+  });
+
   test('版本 2 保存并还原 quiz subtype', () {
     const details = PoemPracticeDetails(
       mode: 'quiz',
@@ -66,6 +99,7 @@ void main() {
           answer: '',
           passed: false,
           unverifiedCharacterIndices: [0, 4],
+          manuallyContinuedCharacterIndices: [4],
         ),
       ],
     );
@@ -74,6 +108,7 @@ void main() {
     expect(decoded.lines.single.answer, isEmpty);
     expect(decoded.lines.single.passed, isFalse);
     expect(decoded.lines.single.unverifiedCharacterIndices, [0, 4]);
+    expect(decoded.lines.single.manuallyContinuedCharacterIndices, [4]);
 
     final oldLine = PoemLineResult.fromJson({
       'lineIndex': 0,
@@ -87,6 +122,7 @@ void main() {
       'wrongAnswers': <String>[],
     });
     expect(oldLine.unverifiedCharacterIndices, isEmpty);
+    expect(oldLine.manuallyContinuedCharacterIndices, isEmpty);
   });
 
   test('手写未核验字位拒绝负数和重复项', () {

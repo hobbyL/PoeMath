@@ -10,11 +10,13 @@ class PoemAnswerDifference extends StatelessWidget {
     required this.answer,
     this.answerLabel = '我的作答',
     this.unverifiedCharacterIndices = const [],
+    this.manuallyContinuedCharacterIndices = const [],
   });
   final String expected;
   final String answer;
   final String answerLabel;
   final List<int> unverifiedCharacterIndices;
+  final List<int> manuallyContinuedCharacterIndices;
 
   @override
   Widget build(BuildContext context) {
@@ -29,11 +31,15 @@ class PoemAnswerDifference extends StatelessWidget {
           Text('原文：$expected', style: theme.textTheme.bodyMedium),
           const SizedBox(height: SpacingTokens.xs),
           Text(
-            '第 $positions 个字的手写笔迹未获系统确认（核验未通过或没有可用笔顺数据）。系统无法识别实际字形，本句未计正确。',
+            '第 $positions 个字的手写字形未获系统确认，本句未计正确。',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.error,
             ),
           ),
+          if (manuallyContinuedCharacterIndices.isNotEmpty) ...[
+            const SizedBox(height: SpacingTokens.xs),
+            _manualContinueNotice(theme),
+          ],
         ],
       );
     }
@@ -91,7 +97,23 @@ class PoemAnswerDifference extends StatelessWidget {
           ),
         ] else
           Text('文字一致（忽略标点与空格）', style: theme.textTheme.bodySmall),
+        if (manuallyContinuedCharacterIndices.isNotEmpty) ...[
+          const SizedBox(height: SpacingTokens.xs),
+          _manualContinueNotice(theme),
+        ],
       ],
+    );
+  }
+
+  Widget _manualContinueNotice(ThemeData theme) {
+    final positions = manuallyContinuedCharacterIndices
+        .map((index) => '${index + 1}')
+        .join('、');
+    return Text(
+      '第 $positions 个字选择了“就这样”继续，因此本句未计正确。',
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.error,
+      ),
     );
   }
 }

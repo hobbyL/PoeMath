@@ -118,6 +118,8 @@ class _PoemPracticeHistoryPageState
                                   answer: line.answer,
                                   unverifiedCharacterIndices:
                                       line.unverifiedCharacterIndices,
+                                  manuallyContinuedCharacterIndices:
+                                      line.manuallyContinuedCharacterIndices,
                                 ),
                                 if (line.hintUsed) const Text('本句使用了提示'),
                                 if (line.wrongAttempts > 0)

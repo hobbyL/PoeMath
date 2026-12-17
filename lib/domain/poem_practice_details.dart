@@ -84,6 +84,7 @@ class PoemLineResult {
     this.wrongAttempts = 0,
     this.wrongAnswers = const [],
     this.unverifiedCharacterIndices = const [],
+    this.manuallyContinuedCharacterIndices = const [],
   });
 
   final int lineIndex;
@@ -100,6 +101,9 @@ class PoemLineResult {
   /// The answer string is empty for these snapshots because no OCR result exists.
   final List<int> unverifiedCharacterIndices;
 
+  /// Character slots explicitly advanced with “就这样” after failed checking.
+  final List<int> manuallyContinuedCharacterIndices;
+
   Map<String, dynamic> toJson() => {
     'lineIndex': lineIndex,
     'lineText': lineText,
@@ -111,13 +115,17 @@ class PoemLineResult {
     'wrongAttempts': wrongAttempts,
     'wrongAnswers': wrongAnswers,
     'unverifiedCharacterIndices': unverifiedCharacterIndices,
+    'manuallyContinuedCharacterIndices': manuallyContinuedCharacterIndices,
   };
 
   factory PoemLineResult.fromJson(Map<String, dynamic> json) {
-    final unverifiedCharacterIndices = json.containsKey(
-      'unverifiedCharacterIndices',
-    )
+    final unverifiedCharacterIndices =
+        json.containsKey('unverifiedCharacterIndices')
         ? json['unverifiedCharacterIndices']
+        : const <int>[];
+    final manuallyContinuedCharacterIndices =
+        json.containsKey('manuallyContinuedCharacterIndices')
+        ? json['manuallyContinuedCharacterIndices']
         : const <int>[];
     if (json['lineIndex'] is! int ||
         (json['lineIndex'] as int) < 0 ||
@@ -138,7 +146,13 @@ class PoemLineResult {
           (value) => value is int && value >= 0,
         ) ||
         unverifiedCharacterIndices.toSet().length !=
-            unverifiedCharacterIndices.length) {
+            unverifiedCharacterIndices.length ||
+        manuallyContinuedCharacterIndices is! List ||
+        !manuallyContinuedCharacterIndices.every(
+          (value) => value is int && value >= 0,
+        ) ||
+        manuallyContinuedCharacterIndices.toSet().length !=
+            manuallyContinuedCharacterIndices.length) {
       throw const FormatException('无效的诗句作答');
     }
     return PoemLineResult(
@@ -152,6 +166,8 @@ class PoemLineResult {
       wrongAttempts: json['wrongAttempts'] as int,
       wrongAnswers: (json['wrongAnswers'] as List<dynamic>).cast<String>(),
       unverifiedCharacterIndices: unverifiedCharacterIndices.cast<int>(),
+      manuallyContinuedCharacterIndices: manuallyContinuedCharacterIndices
+          .cast<int>(),
     );
   }
 }
@@ -165,6 +181,22 @@ List<String> poemPracticeLines(String content) => content
 
 String normalizePoemAnswer(String text) =>
     text.replaceAll(RegExp(r'[\s\p{P}]', unicode: true), '');
+
+/// A dictation line passes only on an exact answer with no unverified ink or
+/// manually continued character.
+bool poemDictationLinePasses({
+  required List<String> expectedCharacters,
+  required List<String> answerCharacters,
+  bool hasUnverifiedCharacters = false,
+  bool hasManuallyContinuedCharacters = false,
+}) {
+  if (hasUnverifiedCharacters || hasManuallyContinuedCharacters) return false;
+  if (expectedCharacters.length != answerCharacters.length) return false;
+  for (var i = 0; i < expectedCharacters.length; i++) {
+    if (expectedCharacters[i] != answerCharacters[i]) return false;
+  }
+  return true;
+}
 
 /// 仅完整逐句听写通过可清除旧错句；部分填空答对不证明整句已掌握。
 List<PoemLineResult> unresolvedPoemLines(

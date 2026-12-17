@@ -21,6 +21,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:poemath/core/services/tts_service.dart';
+import 'package:poemath/core/services/paddle_ocr_client.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/utils/logger.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
@@ -36,6 +37,7 @@ import 'package:poemath/features/poem/poem_answer_difference.dart';
 import 'package:poemath/features/poem/widgets/poem_practice_unavailable.dart';
 import 'package:poemath/features/poem/widgets/poem_handwriting_pad.dart';
 import 'package:poemath/features/poem/widgets/poem_sentence_writing_sheet.dart';
+import 'package:poemath/features/poem/poem_handwriting_image.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/textbook/writing/stroke_data_provider.dart';
 import 'package:poemath/features/poem/poem_practice_draft.dart';
@@ -173,6 +175,8 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
   bool _draftOpening = true;
   int? _settledDuration;
   PoemHandwrittenChar? _pendingInk;
+  bool _ocrProcessing = false;
+  PaddleOcrCancelToken? _activeOcrCancelToken;
 
   void _update(VoidCallback action) {
     setState(action);
@@ -304,7 +308,9 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
     }
     if (_useTyping) {
       final target = _targetCharsOf(_lines[_currentLineIndex]);
-      if (_handwritten.length < target.length) {
+      if (_handwritten.length == target.length) {
+        unawaited(_completeHandwrittenLine(target));
+      } else if (_handwritten.length < target.length) {
         unawaited(_loadHandwriteStrokeData(target[_handwritten.length]));
       }
     }
@@ -320,6 +326,7 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
 
   @override
   void dispose() {
+    _activeOcrCancelToken?.cancel();
     _draft?.dispose();
     // 退出停播纪律：与 assistant / detail 页一致。
     unawaited(_tts.stop().onError((_, __) {}));
@@ -375,6 +382,7 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
       _currentLineIndex = index;
       _filled = [];
       _judging = false;
+      _ocrProcessing = false;
       _handwritten.clear();
       _pendingInk = null;
       _handwriteStrokeData = null;
@@ -411,20 +419,13 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
 
   /// 手写板确认一个字：填入作答序列；满句即走既有判定。
   void _onHandwriteCharConfirmed(PoemHandwrittenChar result) {
-    if (_judging) return;
+    if (_judging || _ocrProcessing) return;
     HapticFeedback.lightImpact();
     _pendingInk = null;
     _handwritten.add(result);
     final target = _targetCharsOf(_lines[_currentLineIndex]);
     if (_handwritten.length >= target.length) {
-      // character 是目标格位，不是 OCR 结果。只把通过笔迹核验的整句计为正确。
-      final unverified = [
-        for (var i = 0; i < _handwritten.length; i++)
-          if (!_handwritten[i].passed) i,
-      ];
-      _judgeCurrentLine([
-        for (final c in _handwritten) c.character,
-      ], unverifiedCharacterIndices: unverified);
+      unawaited(_completeHandwrittenLine(target));
       return;
     }
     // 预载下一个待手写字的笔顺。
@@ -434,6 +435,127 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
 
   /// 当前句已确认的笔迹（句级格位行展示）。
   final List<PoemHandwrittenChar> _handwritten = [];
+
+  Future<void> _completeHandwrittenLine(List<String> target) async {
+    if (_judging || _ocrProcessing || _handwritten.length != target.length) {
+      return;
+    }
+    final activityId = _activityId;
+    final lineIndex = _currentLineIndex;
+    final handwritten = List<PoemHandwrittenChar>.of(_handwritten);
+    final cancelToken = PaddleOcrCancelToken();
+    _activeOcrCancelToken = cancelToken;
+    _update(() => _ocrProcessing = true);
+
+    bool isCurrent() =>
+        mounted &&
+        activityId == _activityId &&
+        lineIndex == _currentLineIndex &&
+        identical(_activeOcrCancelToken, cancelToken);
+
+    try {
+      final settingsRepository = ref.read(settingsRepositoryProvider);
+      if (!settingsRepository.paddleOcrEnabledPreference) {
+        if (!isCurrent()) return;
+        _judgeHandwrittenByStrokeCheck(handwritten);
+        return;
+      }
+      final settings = await settingsRepository.loadPaddleOcrSettings();
+      cancelToken.check();
+      if (!isCurrent()) return;
+
+      if (settings.enabled && settings.token != null) {
+        try {
+          final image = await ref.read(poemHandwritingImageRendererProvider)(
+            handwritten,
+          );
+          cancelToken.check();
+          final recognized =
+              await ref.read(paddleOcrSentenceRecognizerProvider)(
+                imageBytes: image,
+                token: settings.token!,
+                model: settings.model,
+                cancelToken: cancelToken,
+              );
+          cancelToken.check();
+          if (!isCurrent()) return;
+
+          final answerText = normalizePoemAnswer(recognized);
+          final answer = answerText.characters.toList();
+          final manuallyContinued = [
+            for (var i = 0; i < handwritten.length; i++)
+              if (handwritten[i].forcedIncorrect) i,
+          ];
+          _judgeCurrentLine(
+            answer,
+            answerText: answerText,
+            manuallyContinuedCharacterIndices: manuallyContinued,
+          );
+          return;
+        } on PaddleOcrException {
+          if (!isCurrent()) return;
+          _judgeCurrentLine(
+            const [],
+            unverifiedCharacterIndices: [
+              for (var i = 0; i < handwritten.length; i++) i,
+            ],
+            manuallyContinuedCharacterIndices: [
+              for (var i = 0; i < handwritten.length; i++)
+                if (handwritten[i].forcedIncorrect) i,
+            ],
+          );
+          return;
+        } on Object {
+          if (!isCurrent()) return;
+          _judgeCurrentLine(
+            const [],
+            unverifiedCharacterIndices: [
+              for (var i = 0; i < handwritten.length; i++) i,
+            ],
+            manuallyContinuedCharacterIndices: [
+              for (var i = 0; i < handwritten.length; i++)
+                if (handwritten[i].forcedIncorrect) i,
+            ],
+          );
+          return;
+        }
+      }
+
+      _judgeHandwrittenByStrokeCheck(handwritten);
+    } on Object {
+      if (!isCurrent()) return;
+      _judgeCurrentLine(
+        const [],
+        unverifiedCharacterIndices: [
+          for (var i = 0; i < handwritten.length; i++) i,
+        ],
+        manuallyContinuedCharacterIndices: [
+          for (var i = 0; i < handwritten.length; i++)
+            if (handwritten[i].forcedIncorrect) i,
+        ],
+      );
+    } finally {
+      if (identical(_activeOcrCancelToken, cancelToken)) {
+        _activeOcrCancelToken = null;
+        if (mounted && !_judging) _update(() => _ocrProcessing = false);
+      }
+    }
+  }
+
+  void _judgeHandwrittenByStrokeCheck(List<PoemHandwrittenChar> handwritten) {
+    final manuallyContinued = [
+      for (var i = 0; i < handwritten.length; i++)
+        if (handwritten[i].forcedIncorrect) i,
+    ];
+    _judgeCurrentLine(
+      [for (final character in handwritten) character.character],
+      unverifiedCharacterIndices: [
+        for (var i = 0; i < handwritten.length; i++)
+          if (!handwritten[i].passed) i,
+      ],
+      manuallyContinuedCharacterIndices: manuallyContinued,
+    );
+  }
 
   /// 候选字池：本句全部字（含重复）+ 干扰字，凑满 12 个（句长更长则全用）。
   List<_CandidateTile> _generateCandidates(List<String> target) {
@@ -551,26 +673,37 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
   /// 逐句判定：去标点后逐字全对才计通过。
   void _judgeCurrentLine(
     List<String> answer, {
+    String? answerText,
     List<int> unverifiedCharacterIndices = const [],
+    List<int> manuallyContinuedCharacterIndices = const [],
   }) {
     final target = _targetCharsOf(_lines[_currentLineIndex]);
-    final isCorrect =
-        answer.length == target.length &&
-        _listEquals(answer, target) &&
-        unverifiedCharacterIndices.isEmpty;
+    final isCorrect = poemDictationLinePasses(
+      expectedCharacters: target,
+      answerCharacters: answer,
+      hasUnverifiedCharacters: unverifiedCharacterIndices.isNotEmpty,
+      hasManuallyContinuedCharacters:
+          manuallyContinuedCharacterIndices.isNotEmpty,
+    );
 
     _snapshots.add(
       PoemLineResult(
         lineIndex: _sourceIndices[_currentLineIndex],
         lineText: _lines[_currentLineIndex],
         expected: target.join(),
-        answer: unverifiedCharacterIndices.isEmpty ? answer.join() : '',
+        answer: unverifiedCharacterIndices.isEmpty
+            ? answerText ?? answer.join()
+            : '',
         passed: isCorrect,
         unverifiedCharacterIndices: unverifiedCharacterIndices,
+        manuallyContinuedCharacterIndices: manuallyContinuedCharacterIndices,
       ),
     );
     _lineResults.add(isCorrect);
-    _update(() => _judging = true);
+    _update(() {
+      _judging = true;
+      _ocrProcessing = false;
+    });
 
     // 反馈期后推进下一句；末句则出结果。
     final activityId = _activityId;
@@ -578,13 +711,6 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
       if (!mounted || activityId != _activityId) return;
       _setupLine(_currentLineIndex + 1);
     });
-  }
-
-  static bool _listEquals(List<String> a, List<String> b) {
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
   }
 
   double get _score {
@@ -790,7 +916,7 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
                   ),
                 ],
                 selected: {_useTyping},
-                onSelectionChanged: _judging
+                onSelectionChanged: _judging || _ocrProcessing
                     ? null
                     : (selection) {
                         final next = selection.first;
@@ -849,9 +975,30 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
           _buildProgressBar(context),
           const SizedBox(height: SpacingTokens.md),
 
+          if (_ocrProcessing)
+            Padding(
+              padding: const EdgeInsets.only(bottom: SpacingTokens.sm),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const SizedBox.square(
+                    dimension: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: SpacingTokens.sm),
+                  Text(
+                    '正在识别本句手写字迹…',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
           // 朗读状态提示（点击重听当前句；准备期禁用避免重入）
           InkWell(
-            onTap: _isPreparing
+            onTap: _isPreparing || _ocrProcessing
                 ? null
                 : () => unawaited(_speakLine(_currentLineIndex)),
             borderRadius: BorderRadius.circular(SpacingTokens.radiusSmall),
@@ -1123,6 +1270,8 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
                             answer: snapshot.answer,
                             unverifiedCharacterIndices:
                                 snapshot.unverifiedCharacterIndices,
+                            manuallyContinuedCharacterIndices:
+                                snapshot.manuallyContinuedCharacterIndices,
                           ),
                         ),
                       const SizedBox(height: SpacingTokens.lg),

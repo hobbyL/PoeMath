@@ -27,6 +27,7 @@ import 'package:poemath/features/profile/speech_recognition_settings_page.dart';
 import 'package:poemath/features/profile/storage_management_page.dart';
 import 'package:poemath/features/profile/tts_settings_page.dart';
 import 'package:poemath/features/profile/ai_settings_page.dart';
+import 'package:poemath/features/profile/paddle_ocr_settings_page.dart';
 import 'package:poemath/features/profile/widgets/completion_sound_picker.dart';
 
 /// 设置页分区。
@@ -147,7 +148,7 @@ class SettingsPage extends ConsumerWidget {
             ],
 
             // ==================== 学习与内容 ====================
-            // 学习背景与练习参数、教材书库与看图说话题库。
+            // 学习背景、练习参数、诗词听写识别、教材书库与看图说话题库。
             if (_section == _SettingsSection.learning) ...[
               AppTile(
                 icon: Icons.school_outlined,
@@ -171,6 +172,21 @@ class SettingsPage extends ConsumerWidget {
               ),
               const SizedBox(height: SpacingTokens.sm),
               _buildPracticeSettings(context, ref),
+              const SizedBox(height: SpacingTokens.sm),
+              AppTile(
+                icon: Icons.draw_outlined,
+                iconColor: theme.colorScheme.primary,
+                title: 'OCR设置',
+                subtitle: '设置默写手写字识别与云端上传',
+                onTap: () => Navigator.push<void>(
+                  context,
+                  fadeSlideRoute(
+                    builder: (_) => const ParentAccessBoundary(
+                      child: PaddleOcrSettingsPage(),
+                    ),
+                  ),
+                ),
+              ),
               const SizedBox(height: SpacingTokens.sm),
               AppTile(
                 icon: Icons.library_books_outlined,

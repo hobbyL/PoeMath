@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:poemath/core/services/llm/llm_config.dart';
 import 'package:poemath/core/services/llm/llm_scenario.dart';
+import 'package:poemath/core/services/paddle_ocr_model.dart';
 import 'package:poemath/core/services/secure_credential_store.dart';
 import 'package:poemath/core/services/speech/speech_recognition_models.dart';
 import 'package:poemath/core/services/tts/fish_tts_client.dart';
@@ -21,6 +22,7 @@ import 'package:poemath/data/repositories/settings/ai_prompt_settings.dart';
 import 'package:poemath/data/repositories/settings/cloud_tts_settings.dart';
 import 'package:poemath/data/repositories/settings/image_generation_settings.dart';
 import 'package:poemath/data/repositories/settings/llm_settings.dart';
+import 'package:poemath/data/repositories/settings/paddle_ocr_settings.dart';
 import 'package:poemath/data/repositories/settings/speech_recognition_settings.dart';
 import 'package:poemath/data/repositories/settings/webdav_settings.dart';
 import 'package:poemath/data/settings_constraints.dart';
@@ -38,6 +40,7 @@ class SettingsRepository {
   late final _speechRecognitionSettings = SpeechRecognitionSettings(
     _credentialStore,
   );
+  late final _paddleOcrSettings = PaddleOcrSettings(_credentialStore);
   late final _webDavSettings = WebDavSettings(_credentialStore);
 
   late final _llmSettings = LlmSettings(_credentialStore);
@@ -896,6 +899,17 @@ class SettingsRepository {
       _speechRecognitionSettings.invalidateTencentAsrVerification();
   Future<void> deleteTencentAsrCredentials() =>
       _speechRecognitionSettings.deleteTencentAsrCredentials();
+
+  // ============ PaddleOCR 设置 ============
+
+  bool get paddleOcrEnabledPreference => _paddleOcrSettings.enabledPreference;
+  Future<PaddleOcrSettingsSnapshot> loadPaddleOcrSettings() =>
+      _paddleOcrSettings.loadSnapshot();
+  Future<void> savePaddleOcrToken(String token, {PaddleOcrModel? model}) =>
+      _paddleOcrSettings.saveToken(token, model: model);
+  Future<void> setPaddleOcrEnabled(bool enabled) =>
+      _paddleOcrSettings.setEnabled(enabled);
+  Future<void> deletePaddleOcrToken() => _paddleOcrSettings.deleteToken();
 
   // ============ WebDAV 配置 ============
 

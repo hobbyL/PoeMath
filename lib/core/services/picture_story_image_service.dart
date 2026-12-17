@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:poemath/core/services/bounded_image.dart';
 import 'package:poemath/core/services/cache_activity.dart';
 import 'package:poemath/core/services/cache_file_storage.dart';
 
@@ -37,11 +38,10 @@ class PictureStoryImageService {
         _uploadNormalizer = uploadNormalizer ?? _normalizeUpload;
 
   static final instance = PictureStoryImageService();
-  static const maxSourceBytes = 20 * 1024 * 1024;
+  static const maxSourceBytes = BoundedImage.maxSourceBytes;
   static const maxStoredBytes = 2 * 1024 * 1024;
   static const maxDimension = 1600;
   static const maxUploadBytes = 512 * 1024;
-  static const _maxSourcePixels = 40 * 1000 * 1000;
   static const _pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
   static final _ownedFileName =
       RegExp(r'^[a-f0-9]{64}\.png(?:\.\d+-\d+\.pending)?$');
@@ -124,20 +124,10 @@ class PictureStoryImageService {
 
   Future<PictureStoryImage> _importPath(String path) async {
     try {
-      final source = File(path);
-      final size = await source.length();
-      if (size < 1 || size > maxSourceBytes) {
-        throw const PictureStoryImageException('请选择不超过 20 MiB 的图片');
-      }
-      final builder = BytesBuilder(copy: false);
-      await for (final chunk in source.openRead(0, maxSourceBytes + 1)) {
-        builder.add(chunk);
-      }
-      final bytes = builder.takeBytes();
-      if (bytes.length != size || bytes.length > maxSourceBytes) {
-        throw const PictureStoryImageException('图片读取不完整，请重新选择');
-      }
+      final bytes = await BoundedImage.readFile(path);
       return await importBytes(bytes);
+    } on ImagePreparationException catch (error) {
+      throw PictureStoryImageException(error.message);
     } on PictureStoryImageException {
       rethrow;
     } on Exception {
@@ -313,51 +303,14 @@ class PictureStoryImageService {
     int dimensionLimit,
     int byteLimit,
   ) async {
-    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-    ui.ImageDescriptor? descriptor;
     try {
-      descriptor = await ui.ImageDescriptor.encoded(buffer);
-      final width = descriptor.width;
-      final height = descriptor.height;
-      if (width < 1 || height < 1 || width * height > _maxSourcePixels) {
-        throw const PictureStoryImageException('图片尺寸过大，请选择较小的图片');
-      }
-      final longest = math.max(width, height);
-      var edge = math.min(longest, dimensionLimit);
-      while (edge >= math.min(longest, 256)) {
-        final ratio = edge / longest;
-        final codec = await descriptor.instantiateCodec(
-          targetWidth: math.max(1, (width * ratio).round()),
-          targetHeight: math.max(1, (height * ratio).round()),
-        );
-        try {
-          if (codec.frameCount != 1) {
-            throw const PictureStoryImageException('请选择静态图片');
-          }
-          final frame = await codec.getNextFrame();
-          try {
-            final encoded =
-                await frame.image.toByteData(format: ui.ImageByteFormat.png);
-            if (encoded != null && encoded.lengthInBytes <= byteLimit) {
-              return Uint8List.fromList(
-                encoded.buffer.asUint8List(
-                  encoded.offsetInBytes,
-                  encoded.lengthInBytes,
-                ),
-              );
-            }
-          } finally {
-            frame.image.dispose();
-          }
-        } finally {
-          codec.dispose();
-        }
-        edge = (edge * .75).floor();
-      }
-      throw const PictureStoryImageException('图片压缩后仍过大，请选择较小的图片');
-    } finally {
-      descriptor?.dispose();
-      buffer.dispose();
+      return await BoundedImage.encodePng(
+        bytes,
+        dimensionLimit: dimensionLimit,
+        byteLimit: byteLimit,
+      );
+    } on ImagePreparationException catch (error) {
+      throw PictureStoryImageException(error.message);
     }
   }
 }
