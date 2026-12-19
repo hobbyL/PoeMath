@@ -227,6 +227,101 @@ void main() {
     }
   });
 
+  test('三步分配变化题面与解题步骤共用各自的运算方向', () {
+    final cases = [
+      (
+        [Operator.add, Operator.divide, Operator.add],
+        [44, 12, 2, 43],
+        '送给甲组一份',
+        '甲组又添了43千克大米',
+        '50 + 43 = 93',
+        '93',
+      ),
+      (
+        [Operator.add, Operator.divide, Operator.subtract],
+        [44, 12, 2, 43],
+        '送给甲组一份',
+        '甲组又取出43千克大米',
+        '50 - 43 = 7',
+        '7',
+      ),
+      (
+        [Operator.subtract, Operator.divide, Operator.add],
+        [100, 12, 2, 43],
+        '甲组取出与乙组一份同样多的大米',
+        '甲组又添了43千克大米',
+        '94 + 43 = 137',
+        '137',
+      ),
+      (
+        [Operator.subtract, Operator.divide, Operator.subtract],
+        [100, 12, 2, 43],
+        '甲组取出与乙组一份同样多的大米',
+        '甲组又取出43千克大米',
+        '94 - 43 = 51',
+        '51',
+      ),
+    ];
+
+    for (final c in cases) {
+      final generated = plan(
+        c.$2,
+        c.$1,
+        WordProblemRelation.sharedChangeThree,
+        scene: 'rice',
+      );
+      expect(WordProblemPlanRules.validate(generated).canSave, isTrue);
+      final rendered = WordProblemRenderer.render(generated);
+      expect(rendered.text, contains(c.$3));
+      expect(rendered.text, contains(c.$4));
+      expect(rendered.explanation, contains(c.$5));
+      expect(rendered.explanation, endsWith('答：${c.$6}千克。'));
+
+      final metadata = WordProblemMetadata(
+        plan: generated,
+        source: WordProblemSource.localTemplate,
+      );
+      expect(WordProblemMetadata.decode(metadata.encode()), isNotNull);
+    }
+
+    var skeletonCalls = 0;
+    final generated = WordProblemPlanGenerator.generate(
+      grade: 3,
+      semester: '上',
+      topic: 'mixed',
+      count: 1,
+      difficulty: DifficultyLevel.hard,
+      random: Random(1),
+      operationCounts: OperationCounts([3]),
+      skeletonFactory:
+          ({
+            required grade,
+            required semester,
+            required topic,
+            required count,
+            DifficultyLevel difficulty = DifficultyLevel.medium,
+            int? operationCount,
+            Operator? requiredMixedOperator,
+          }) {
+            skeletonCalls++;
+            return [
+              const ProblemSkeleton(
+                operands: [44, 12, 2, 43],
+                operators: [Operator.add, Operator.divide, Operator.subtract],
+                answer: 7,
+                unitHint: '千克',
+                difficulty: 3,
+              ),
+            ];
+          },
+    ).single;
+    expect(skeletonCalls, 1);
+    expect(generated.skeleton.answer, 7);
+    final renderedGenerated = WordProblemRenderer.render(generated);
+    expect(renderedGenerated.text, contains('甲组又取出43'));
+    expect(renderedGenerated.explanation, contains('50 - 43 = 7'));
+  });
+
   test('二年级上困难混合应用题不得生成千位或超出100的中间值', () {
     const maxValue = 100;
     for (final operationCount in [2, 3]) {

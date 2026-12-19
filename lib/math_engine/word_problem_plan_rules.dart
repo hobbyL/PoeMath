@@ -45,11 +45,12 @@ class WordProblemPlanRules {
       if ([Operator.add, Operator.subtract].contains(operators.first) &&
           [Operator.multiply, Operator.divide].contains(operators[1]) &&
           [Operator.add, Operator.subtract].contains(operators.last)) {
-        return [
-          operators[1] == Operator.multiply
-              ? WordProblemRelation.groupedChangeThree
-              : WordProblemRelation.sharedChangeThree,
-        ];
+        if (operators[1] == Operator.multiply) {
+          return [WordProblemRelation.groupedChangeThree];
+        }
+        // 两次变化分别由各自的加减运算决定题面和解题步骤。
+        // 末步方向不依赖首步方向，允许先增加后取出或先取出后增加。
+        return [WordProblemRelation.sharedChangeThree];
       }
       return [];
     }

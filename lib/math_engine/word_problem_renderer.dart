@@ -15,6 +15,8 @@ class WordProblemRenderer {
     final values = plan.skeleton.operands;
     final a = values[0], b = values[1];
     final object = scene.object, unit = scene.unit, group = scene.group;
+    // The same resolved steps drive both operation wording and equations.
+    final steps = WordProblemPlanRules.steps(plan);
     final prefix = plan.variantId == 'alternate' ? '活动准备时，' : '';
     final text = switch (plan.relation) {
       WordProblemRelation.merge =>
@@ -49,39 +51,37 @@ class WordProblemRenderer {
         scene.id == 'money'
             ? '$prefix一共有$a元活动经费，每份分配$b元，可以分成多少份？'
             : '$prefix一共有$a$unit$object，每$group装$b$unit，能装多少$group？',
-      WordProblemRelation.sequential ||
-      WordProblemRelation.sequentialThree => _sequential(plan, scene, prefix),
+      WordProblemRelation.sequential || WordProblemRelation.sequentialThree =>
+        _sequential(plan, scene, prefix, steps),
       WordProblemRelation.groupedChange =>
         '$prefix${scene.place}原有$a$unit$object，'
-            '${plan.skeleton.operators.first == Operator.add ? '又运来' : '取出'}${values[2]}$group，'
-            '每$group有$b$unit$object，${plan.skeleton.operators.first == Operator.add ? '现在有' : '还剩'}多少$unit$object？',
+            '${steps[1].operator == Operator.add ? '又运来' : '取出'}${values[2]}$group，'
+            '每$group有$b$unit$object，${steps[1].operator == Operator.add ? '现在有' : '还剩'}多少$unit$object？',
       WordProblemRelation.sharedChange =>
-        plan.skeleton.operators.first == Operator.add
+        steps[1].operator == Operator.add
             ? '$prefix甲组原有$a$unit$object。乙组把$b$unit$object平均分成${values[2]}份，'
                   '送给甲组其中一份。甲组现在有多少$unit$object？'
             : '$prefix甲组原有$a$unit$object。乙组把$b$unit$object平均分成${values[2]}份。'
                   '甲组送出与乙组一份同样多的$object，甲组还剩多少$unit$object？',
       WordProblemRelation.groupedChangeThree =>
         '$prefix${scene.place}原有$a$unit$object，'
-            '${plan.skeleton.operators.first == Operator.add ? '运来' : '取出'}${values[2]}$group，'
+            '${steps[1].operator == Operator.add ? '运来' : '取出'}${values[2]}$group，'
             '每$group有$b$unit$object；'
-            '${plan.skeleton.operators.last == Operator.add ? '又添了' : '又取出'}${values[3]}$unit$object，'
-            '最后有多少$unit$object？',
-      WordProblemRelation.sharedChangeThree =>
-        plan.skeleton.operators.first == Operator.add
-            ? '$prefix甲组原有$a$unit$object。乙组把$b$unit$object平均分成${values[2]}份，'
-                  '送给甲组一份；甲组又添了${values[3]}$unit$object，最后有多少$unit$object？'
-            : '$prefix甲组原有$a$unit$object。乙组把$b$unit$object平均分成${values[2]}份，'
-                  '甲组取出与一份同样多的$object；甲组又取出${values[3]}$unit$object，'
-                  '最后还剩多少$unit$object？',
+            '${steps[2].operator == Operator.add ? '又添了' : '又取出'}${values[3]}$unit$object，'
+            '${steps[2].operator == Operator.add ? '最后有' : '最后还剩'}多少$unit$object？',
+      WordProblemRelation.sharedChangeThree => _sharedChangeThree(
+        plan,
+        scene,
+        prefix,
+        steps,
+      ),
       WordProblemRelation.buyNGetM => _promotionText(plan, scene, prefix),
     };
     final quantities = {
       for (final q in WordProblemPlanRules.quantities(plan)) q.id: q,
     };
-    final reasons = _reasons(plan);
+    final reasons = _reasons(plan, steps);
     final lines = <String>[];
-    final steps = WordProblemPlanRules.steps(plan);
     for (var i = 0; i < steps.length; i++) {
       final step = steps[i];
       final remainderText = step.remainder == null
@@ -104,15 +104,37 @@ class WordProblemRenderer {
     WordProblemPlan plan,
     WordProblemScene scene,
     String prefix,
+    List<WordProblemPlanStep> steps,
   ) {
     final values = plan.skeleton.operands;
     final phrases = <String>[];
-    for (var i = 0; i < plan.skeleton.operators.length; i++) {
-      final verb = plan.skeleton.operators[i] == Operator.add ? '添了' : '用去';
+    for (var i = 0; i < steps.length; i++) {
+      final verb = steps[i].operator == Operator.add ? '添了' : '用去';
       phrases.add('$verb${values[i + 1]}${scene.unit}${scene.object}');
     }
     return '$prefix${scene.place}原有${values[0]}${scene.unit}${scene.object}，'
         '${phrases.join('，又')}，最后有多少${scene.unit}${scene.object}？';
+  }
+
+  static String _sharedChangeThree(
+    WordProblemPlan plan,
+    WordProblemScene scene,
+    String prefix,
+    List<WordProblemPlanStep> steps,
+  ) {
+    final values = plan.skeleton.operands;
+    final firstChange = steps[1].operator;
+    final finalChange = steps[2].operator;
+    final transfer = firstChange == Operator.add
+        ? '送给甲组一份'
+        : '甲组取出与乙组一份同样多的${scene.object}';
+    final finalAction = finalChange == Operator.add
+        ? '甲组又添了${values[3]}${scene.unit}${scene.object}'
+        : '甲组又取出${values[3]}${scene.unit}${scene.object}';
+    final finalQuestion = finalChange == Operator.add ? '最后有' : '最后还剩';
+    return '$prefix甲组原有${values[0]}${scene.unit}${scene.object}。'
+        '乙组把${values[1]}${scene.unit}${scene.object}平均分成${values[2]}份，'
+        '$transfer；$finalAction，$finalQuestion多少${scene.unit}${scene.object}？';
   }
 
   static String _promotionText(
@@ -127,7 +149,10 @@ class WordProblemRenderer {
         '妈妈最终一共有多少$item？';
   }
 
-  static List<String> _reasons(WordProblemPlan plan) => switch (plan.relation) {
+  static List<String> _reasons(
+    WordProblemPlan plan,
+    List<WordProblemPlanStep> steps,
+  ) => switch (plan.relation) {
     WordProblemRelation.merge => ['求合起来的数量，用加法。'],
     WordProblemRelation.increase => ['求增加后的数量，用加法。'],
     WordProblemRelation.decrease => ['求剩下的数量，用减法。'],
@@ -149,33 +174,21 @@ class WordProblemRenderer {
     ],
     WordProblemRelation.groupedChange => [
       '先用每份数量乘份数，求变化的总量。',
-      plan.skeleton.operators.first == Operator.add
-          ? '再加上原有数量。'
-          : '再从原有数量减去取出的总量。',
+      steps[1].operator == Operator.add ? '再加上原有数量。' : '再从原有数量减去取出的总量。',
     ],
     WordProblemRelation.sharedChange => [
       '先用分配总量除以份数，求一份的数量。',
-      plan.skeleton.operators.first == Operator.add
-          ? '再加上原有数量。'
-          : '再从原有数量减去取走的数量。',
+      steps[1].operator == Operator.add ? '再加上原有数量。' : '再从原有数量减去取走的数量。',
     ],
     WordProblemRelation.groupedChangeThree => [
       '先用每份数量乘份数，求变化的总量。',
-      plan.skeleton.operators.first == Operator.add
-          ? '再加上原有数量。'
-          : '再从原有数量减去取出的总量。',
-      plan.skeleton.operators.last == Operator.add
-          ? '最后加上后来添的数量。'
-          : '最后减去后来取出的数量。',
+      steps[1].operator == Operator.add ? '再加上原有数量。' : '再从原有数量减去取出的总量。',
+      steps[2].operator == Operator.add ? '最后加上后来添的数量。' : '最后减去后来取出的数量。',
     ],
     WordProblemRelation.sharedChangeThree => [
       '先用分配总量除以份数，求一份的数量。',
-      plan.skeleton.operators.first == Operator.add
-          ? '再加上原有数量。'
-          : '再从原有数量减去分出的一份。',
-      plan.skeleton.operators.last == Operator.add
-          ? '最后加上后来添的数量。'
-          : '最后减去后来取出的数量。',
+      steps[1].operator == Operator.add ? '再加上原有数量。' : '再从原有数量减去分出的一份。',
+      steps[2].operator == Operator.add ? '最后加上后来添的数量。' : '最后减去后来取出的数量。',
     ],
     WordProblemRelation.buyNGetM => [
       '先求实际购买的数量。',
