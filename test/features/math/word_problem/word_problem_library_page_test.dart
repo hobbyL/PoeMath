@@ -14,9 +14,11 @@ import 'package:go_router/go_router.dart';
 import 'package:poemath/core/services/parent_access_service.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/data/models/llm_problem.dart';
+import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/repositories/llm_problem_repository.dart';
 import 'package:poemath/features/math/word_problem/word_problem_library_page.dart';
 import 'package:poemath/features/math/word_problem/word_problem_providers.dart';
+import 'package:poemath/math_engine/math_engine_api.dart';
 
 import '../../../helpers/hive_test_helper.dart';
 import '../../../helpers/parent_access_test_helper.dart';
@@ -73,6 +75,21 @@ LlmProblem _problem({
   );
 }
 
+String _validSubtractionMetadata() => WordProblemMetadata(
+  plan: WordProblemPlanGenerator.withScene(
+    const ProblemSkeleton(
+      operands: [12, 4],
+      operators: [Operator.subtract],
+      answer: 8,
+      unitHint: '个',
+      difficulty: 2,
+    ),
+    WordProblemRelation.decrease,
+    'apples',
+  ),
+  source: WordProblemSource.localTemplate,
+).encode();
+
 Widget _wrap(_MemoryLlmProblemRepository repo) {
   final router = GoRouter(
     initialLocation: '/',
@@ -84,8 +101,15 @@ Widget _wrap(_MemoryLlmProblemRepository repo) {
       ),
       GoRoute(
         path: '/word-problem/practice',
-        builder: (_, __) => const Scaffold(
-          body: Center(child: Text('练习占位')),
+        builder: (_, state) => Scaffold(
+          body: Center(
+            child: Column(
+              children: [
+                const Text('练习占位'),
+                Text('练习题数 ${(state.extra as List<LlmProblem>?)?.length ?? 0}'),
+              ],
+            ),
+          ),
         ),
       ),
     ],
@@ -99,6 +123,7 @@ Widget _wrap(_MemoryLlmProblemRepository repo) {
 void main() {
   setUp(() async {
     await setUpHiveForTesting();
+    await HiveBoxes.settings.put('selected_grade', 2);
     lockParentForTesting();
   });
 
@@ -121,10 +146,7 @@ void main() {
       );
     await tester.pumpWidget(_wrap(repo));
     await tester.pumpAndSettle();
-    expect(
-      find.textContaining(RegExp('加法.*减法|减法.*加法')),
-      findsOneWidget,
-    );
+    expect(find.textContaining(RegExp('加法.*减法|减法.*加法')), findsOneWidget);
     expect(find.textContaining('共 2 题'), findsOneWidget);
 
     await tester.tap(find.byTooltip('筛选'));
@@ -138,10 +160,7 @@ void main() {
     expect(find.textContaining('共 1 题'), findsOneWidget);
     await tester.tap(find.byTooltip('删除该批次'));
     await tester.pumpAndSettle();
-    expect(
-      find.text('将删除该批次的 2 道应用题，含做题记录，不可恢复。'),
-      findsOneWidget,
-    );
+    expect(find.text('将删除该批次的 2 道应用题，含做题记录，不可恢复。'), findsOneWidget);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(repo.store, hasLength(2));
@@ -233,6 +252,76 @@ void main() {
     // 行点击进入练习页，而非弹出删除确认
     expect(find.text('练习占位'), findsOneWidget);
     expect(find.text('删除该题'), findsNothing);
+  });
+
+  testWidgets('跨年级批次只启动当前年级题目，其他年级题目不可点击', (tester) async {
+    final repo = _MemoryLlmProblemRepository()
+      ..store['default_current'] = _problem(
+        id: 'current',
+        questionText: '当前年级的苹果题',
+      )
+      ..store['default_other'] = LlmProblem(
+        id: 'other',
+        profileId: 'default',
+        questionText: '其他年级的蝴蝶题',
+        unit: '只',
+        operands: const [9, 2],
+        operators: const ['-'],
+        answer: 7,
+        explanation: '',
+        batchId: 'batch_1',
+        createdAt: DateTime(2026, 10, 2),
+        grade: 3,
+        semester: '上',
+        topic: 'subtraction',
+        difficulty: 2,
+      );
+
+    await tester.pumpWidget(_wrap(repo));
+    await tester.pumpAndSettle();
+
+    expect(find.text('当前为2年级，仅可练习本年级题目'), findsOneWidget);
+    expect(find.text('开始练习 · 1 题'), findsOneWidget);
+    await tester.tap(find.textContaining('其他年级的蝴蝶题'));
+    await tester.pumpAndSettle();
+    expect(find.text('练习占位'), findsNothing);
+
+    await tester.tap(find.text('开始练习 · 1 题'));
+    await tester.pumpAndSettle();
+    expect(find.text('练习占位'), findsOneWidget);
+    expect(find.text('练习题数 1'), findsOneWidget);
+  });
+
+  testWidgets('题意元数据校验失败的题目保留管理但不能进入练习', (tester) async {
+    final repo = _MemoryLlmProblemRepository()
+      ..store['default_safe'] = _problem(id: 'safe', questionText: '旧版可继续练习的题目')
+      ..store['default_invalid'] = _problem(
+        id: 'invalid',
+        questionText: '题意无法校验的题目',
+        generationMetadataJson: _validSubtractionMetadata(),
+      )
+      ..store['default_broken'] = _problem(
+        id: 'broken',
+        questionText: '题意信息损坏的题目',
+        generationMetadataJson: '{broken',
+      );
+
+    await tester.pumpWidget(_wrap(repo));
+    await tester.pumpAndSettle();
+
+    expect(find.text('题意或答案校验未通过，暂不能练习'), findsNWidgets(2));
+    expect(find.text('开始练习 · 1 题'), findsOneWidget);
+    await tester.tap(find.text('题意无法校验的题目'));
+    await tester.pumpAndSettle();
+    expect(find.text('练习占位'), findsNothing);
+    await tester.tap(find.text('题意信息损坏的题目'));
+    await tester.pumpAndSettle();
+    expect(find.text('练习占位'), findsNothing);
+    expect(repo.store, hasLength(3));
+
+    await tester.tap(find.text('开始练习 · 1 题'));
+    await tester.pumpAndSettle();
+    expect(find.text('练习题数 1'), findsOneWidget);
   });
 
   testWidgets('点击单题删除按钮弹确认并删除该题', (tester) async {

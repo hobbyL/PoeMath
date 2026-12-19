@@ -21,6 +21,8 @@ import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/data/repositories/math_session_repository.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
 import 'package:poemath/data/models/math_session.dart';
+import 'package:poemath/features/math/widgets/infinite_scratch_canvas.dart';
+import 'package:poemath/features/math/widgets/math_scratchpad_floating_panel.dart';
 import 'package:poemath/features/math/widgets/number_keypad.dart';
 import 'package:poemath/features/math/word_problem/word_problem_practice_page.dart';
 
@@ -49,6 +51,7 @@ LlmProblem _problem({
   String topic = 'subtraction',
   bool done = false,
   DateTime? createdAt,
+  String generationMetadataJson = '',
 }) {
   return LlmProblem(
     id: id,
@@ -66,6 +69,7 @@ LlmProblem _problem({
     topic: topic,
     difficulty: 2,
     done: done,
+    generationMetadataJson: generationMetadataJson,
   );
 }
 
@@ -190,9 +194,21 @@ Future<void> _closePractice(WidgetTester tester) async {
   await drainHiveWritesForTesting(tester);
 }
 
+Future<void> _drawWordProblemScratchpad(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('word-problem-scratchpad-open')));
+  await tester.pump();
+  expect(find.byType(MathScratchpadFloatingPanel), findsOneWidget);
+  final canvas = find.byType(InfiniteScratchCanvas);
+  final gesture = await tester.startGesture(tester.getCenter(canvas));
+  await gesture.moveBy(const Offset(25, 30));
+  await gesture.up();
+  await tester.pump();
+}
+
 void main() {
   setUp(() async {
     await setUpHiveForTesting();
+    await HiveBoxes.settings.put('selected_grade', 2);
     // 关闭音效，避免 AudioPlayer 平台通道（poem_quiz_page_test 先例）。
     await Future<void>.delayed(Duration.zero);
   });
@@ -600,5 +616,146 @@ void main() {
     expect(HiveBoxes.learningActivities.length, 1);
     expect(HiveBoxes.userStats.get('default_stats')!.mathTotalProblems, 1);
     expect(PracticeDraftRepository().get('word'), isNull);
+  });
+
+  testWidgets('直接进入其他年级题目时拒绝练习且不创建草稿', (tester) async {
+    final problem = _problem(
+      id: 'grade-3',
+      questionText: '三年级题目',
+      answer: 8,
+      grade: 3,
+    );
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        _wrap(WordProblemPracticePage(problems: [problem])),
+      );
+    });
+    await _waitUntil(
+      tester,
+      () => find.textContaining('当前学习背景为2年级').evaluate().isNotEmpty,
+    );
+    expect(PracticeDraftRepository().get('word'), isNull);
+  });
+
+  testWidgets('直接进入题意元数据损坏的题目时拒绝练习且不创建草稿', (tester) async {
+    final problem = _problem(
+      id: 'invalid-metadata',
+      questionText: '题意无法校验的题目',
+      answer: 8,
+      generationMetadataJson: '{broken',
+    );
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        _wrap(WordProblemPracticePage(problems: [problem])),
+      );
+    });
+    await _waitUntil(
+      tester,
+      () => find.textContaining('题意或答案校验未通过').evaluate().isNotEmpty,
+    );
+    expect(PracticeDraftRepository().get('word'), isNull);
+  });
+
+  testWidgets('应用题画布按题号保存，隐藏重开与恢复均保留笔迹', (tester) async {
+    final first = _problem(
+      id: 'scratch-first',
+      questionText: '第一道草稿题',
+      answer: 8,
+    );
+    final second = _problem(
+      id: 'scratch-second',
+      questionText: '第二道草稿题',
+      answer: 7,
+    );
+    await _startPractice(
+      tester,
+      current: [first, second],
+      library: [first, second],
+    );
+
+    await _drawWordProblemScratchpad(tester);
+    await _waitUntil(tester, () {
+      final draft = PracticeDraftRepository().get('word');
+      final scratchpads = draft?['scratchpads'];
+      return scratchpads is Map && scratchpads['0'] is Map;
+    });
+    await tester.tap(find.byTooltip('隐藏草稿窗'));
+    await tester.pump();
+    await tester.tap(
+      find.byKey(const ValueKey('word-problem-scratchpad-open')),
+    );
+    await tester.pump();
+    expect(
+      tester
+          .widget<InfiniteScratchCanvas>(find.byType(InfiniteScratchCanvas))
+          .document
+          .strokes,
+      hasLength(1),
+    );
+    await tester.tap(find.byTooltip('隐藏草稿窗'));
+    await tester.pump();
+
+    await _answer(tester, '8');
+    await tester.runAsync(() => tester.tap(find.text('下一题')));
+    await _waitUntil(
+      tester,
+      () => find.text(second.questionText).evaluate().isNotEmpty,
+    );
+    await _drawWordProblemScratchpad(tester);
+    await _waitUntil(tester, () {
+      final draft = PracticeDraftRepository().get('word');
+      final scratchpads = draft?['scratchpads'];
+      return scratchpads is Map && scratchpads['1'] is Map;
+    });
+    final beforeRecovery = PracticeDraftRepository().get('word')!;
+    expect(
+      (beforeRecovery['scratchpads'] as Map).keys,
+      containsAll(['0', '1']),
+    );
+
+    await _closePractice(tester);
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        _wrap(const WordProblemPracticePage(problems: [], resume: true)),
+      );
+    });
+    await _waitUntil(
+      tester,
+      () => find
+          .byKey(const ValueKey('word-problem-scratchpad-open'))
+          .evaluate()
+          .isNotEmpty,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('word-problem-scratchpad-open')),
+    );
+    await tester.pump();
+    expect(
+      tester
+          .widget<InfiniteScratchCanvas>(find.byType(InfiniteScratchCanvas))
+          .document
+          .strokes,
+      hasLength(1),
+    );
+    await _closePractice(tester);
+  });
+
+  testWidgets('应用题结算记录包含已作答题目的手写草稿', (tester) async {
+    final problem = _problem(
+      id: 'scratch-history',
+      questionText: '结算草稿题',
+      answer: 8,
+    );
+    await _startPractice(tester, current: [problem], library: [problem]);
+    await _drawWordProblemScratchpad(tester);
+    await tester.tap(find.byTooltip('隐藏草稿窗'));
+    await tester.pump();
+    await _finishRound(tester, [8]);
+
+    final session = HiveBoxes.mathSessions.values.single;
+    final record = session.problemRecords.single;
+    expect(record.scratchpad, isNotNull);
+    expect(record.scratchpad!.strokes, hasLength(1));
+    await _closePractice(tester);
   });
 }

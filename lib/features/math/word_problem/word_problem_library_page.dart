@@ -16,6 +16,7 @@ import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/core/widgets/parent_access_boundary.dart';
 import 'package:poemath/data/models/llm_problem.dart';
+import 'package:poemath/features/math/providers/math_providers.dart';
 import 'package:poemath/features/math/word_problem/word_problem_providers.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 
@@ -51,11 +52,13 @@ class _WordProblemLibraryPageState
     final isWide = MediaQuery.sizeOf(context).width >= 420;
     final stats = ref.watch(llmLibraryStatsProvider);
     final all = ref.watch(llmProblemListProvider);
+    final currentGrade = ref.watch(mathGradeProvider);
 
     final filtered = all
         .where((p) => _topicFilter == null || p.topic == _topicFilter!.name)
         .where((p) => _doneFilter == null || p.done == _doneFilter)
         .toList();
+    final eligible = wordProblemPracticeCandidates(filtered, currentGrade);
 
     // 按批次分组（保持创建时间倒序）。
     final batchOrder = <String>[];
@@ -139,6 +142,7 @@ class _WordProblemLibraryPageState
                               context,
                               batchId,
                               problems,
+                              currentGrade,
                             );
                           },
                         ),
@@ -155,11 +159,11 @@ class _WordProblemLibraryPageState
                   children: [
                     Expanded(
                       child: FilledButton.icon(
-                        onPressed: filtered.isEmpty
+                        onPressed: eligible.isEmpty
                             ? null
-                            : () => _startPractice(filtered),
+                            : () => _startPractice(eligible),
                         icon: const Icon(Icons.play_arrow_rounded),
-                        label: Text('开始练习 · ${filtered.length} 题'),
+                        label: Text('开始练习 · ${eligible.length} 题'),
                       ),
                     ),
                     const SizedBox(width: SpacingTokens.sm),
@@ -283,6 +287,7 @@ class _WordProblemLibraryPageState
     BuildContext context,
     String batchId,
     List<LlmProblem> problems,
+    int currentGrade,
   ) {
     final theme = Theme.of(context);
     final first = problems.first;
@@ -329,65 +334,106 @@ class _WordProblemLibraryPageState
               // 该行需「正文可点击 + 卡内操作按钮 + 无前置图标」，超出 AppTile
               // 契约（trailing 非空即禁用 onTap、且图标必填），故直接用
               // ColoredCard（AppTile 的同款基底）组合。
-              child: ColoredCard(
-                color: theme.colorScheme.primary,
-                onTap: () => _startPractice([problem]),
-                padding: const EdgeInsets.fromLTRB(
-                  SpacingTokens.md,
-                  SpacingTokens.sm,
-                  SpacingTokens.sm,
-                  SpacingTokens.sm,
+              child: _buildProblemCard(context, problem, currentGrade),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProblemCard(
+    BuildContext context,
+    LlmProblem problem,
+    int currentGrade,
+  ) {
+    final theme = Theme.of(context);
+    final matchesGrade = wordProblemMatchesGrade(problem, currentGrade);
+    final contentIsSafe = wordProblemCanEnterPractice(problem);
+    final canPractice = matchesGrade && contentIsSafe;
+    return ColoredCard(
+      color: theme.colorScheme.primary,
+      onTap: canPractice ? () => _startPractice([problem]) : null,
+      padding: const EdgeInsets.fromLTRB(
+        SpacingTokens.md,
+        SpacingTokens.sm,
+        SpacingTokens.sm,
+        SpacingTokens.sm,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  problem.questionText,
+                  // 按可用宽度截断：宽屏能放下更多字，
+                  // 只有真放不下才出省略号（替代旧的 24 字硬切）。
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            problem.questionText,
-                            // 按可用宽度截断：宽屏能放下更多字，
-                            // 只有真放不下才出省略号（替代旧的 24 字硬切）。
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          if (_reviewLabel(problem) != null) ...[
-                            const SizedBox(height: SpacingTokens.xs),
-                            Text(
-                              _reviewLabel(problem)!,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                          if (problem.done) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              '已做 ${problem.attempts} 次 · 答对 ${problem.correctCount} 次',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
+                if (_reviewLabel(problem) != null) ...[
+                  const SizedBox(height: SpacingTokens.xs),
+                  Text(
+                    _reviewLabel(problem)!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.delete_outline_rounded, size: 20),
-                      tooltip: '删除此题',
-                      onPressed: _deleting
-                          ? null
-                          : () => _confirmDelete(context, problem),
-                      visualDensity: VisualDensity.compact,
+                  ),
+                ],
+                if (problem.done) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    '已做 ${problem.attempts} 次 · 答对 ${problem.correctCount} 次',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
-                  ],
-                ),
+                  ),
+                ],
+                if (!matchesGrade) ...[
+                  const SizedBox(height: SpacingTokens.xs),
+                  Text(
+                    '当前为$currentGrade年级，仅可练习本年级题目',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                if (matchesGrade && !contentIsSafe) ...[
+                  const SizedBox(height: SpacingTokens.xs),
+                  Text(
+                    '题意或答案校验未通过，暂不能练习',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.error,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (!canPractice)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(
+                start: SpacingTokens.xs,
+              ),
+              child: Icon(
+                Icons.lock_outline_rounded,
+                color: theme.colorScheme.onSurfaceVariant,
+                size: 20,
               ),
             ),
+          IconButton(
+            icon: const Icon(Icons.delete_outline_rounded, size: 20),
+            tooltip: '删除此题',
+            onPressed: _deleting
+                ? null
+                : () => _confirmDelete(context, problem),
+            visualDensity: VisualDensity.compact,
+          ),
         ],
       ),
     );
@@ -398,8 +444,20 @@ class _WordProblemLibraryPageState
   }
 
   void _startPractice(List<LlmProblem> problems) {
+    final eligible = wordProblemPracticeCandidates(
+      problems,
+      ref.read(mathGradeProvider),
+    );
+    if (eligible.isEmpty) {
+      AppFeedback.show(
+        context,
+        '当前年级没有可练习的应用题，或题目未通过题意校验',
+        kind: AppFeedbackKind.warning,
+      );
+      return;
+    }
     // 未做的题排在前面（已做的押后），整体仍保持创建时间倒序稳定性。
-    final sorted = [...problems]
+    final sorted = [...eligible]
       ..sort((a, b) {
         if (a.done != b.done) return a.done ? 1 : -1;
         return 0;

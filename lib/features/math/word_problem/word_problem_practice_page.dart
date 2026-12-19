@@ -27,6 +27,7 @@ import 'package:poemath/core/widgets/confetti_overlay.dart';
 import 'package:poemath/core/widgets/page_animation_scope.dart';
 import 'package:poemath/data/models/llm_problem.dart';
 import 'package:poemath/data/models/math_session.dart';
+import 'package:poemath/data/models/math_scratchpad.dart';
 import 'package:poemath/data/models/user_stats.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/providers/achievement_providers.dart';
@@ -38,6 +39,7 @@ import 'package:poemath/features/math/practice_clock.dart';
 import 'package:poemath/features/math/practice_resume_prompt.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
 import 'package:poemath/features/math/widgets/number_keypad.dart';
+import 'package:poemath/features/math/widgets/math_scratchpad_floating_panel.dart';
 import 'package:poemath/features/math/widgets/session_result_dialog.dart';
 import 'package:poemath/features/math/word_problem/word_problem_providers.dart';
 
@@ -54,6 +56,12 @@ class WordProblemPracticePage extends ConsumerStatefulWidget {
   @override
   ConsumerState<WordProblemPracticePage> createState() =>
       _WordProblemPracticePageState();
+}
+
+class _WordProblemEligibilityException implements Exception {
+  const _WordProblemEligibilityException(this.message);
+
+  final String message;
 }
 
 class _WordProblemPracticePageState
@@ -86,6 +94,11 @@ class _WordProblemPracticePageState
   bool _draftDisabled = false;
   String? _resumeError;
   Timer? _draftTimer;
+  final Map<int, MathScratchpadDocument> _scratchpads = {};
+  bool _scratchpadOpen = false;
+  bool _scratchpadExpanded = false;
+  Offset? _scratchpadPosition;
+  Size? _scratchpadSize;
 
   @override
   void initState() {
@@ -126,6 +139,11 @@ class _WordProblemPracticePageState
               (r) => ProblemRecord.fromJson(r as Map<String, dynamic>),
             ),
           );
+          _scratchpads
+            ..clear()
+            ..addAll(
+              _decodeScratchpads(draft['scratchpads'], _problems.length),
+            );
           _currentIndex = draft['index'] as int;
           if (_problems.isEmpty ||
               _currentIndex < 0 ||
@@ -142,6 +160,7 @@ class _WordProblemPracticePageState
           _petRewardIntentJson =
               draft['petRewardIntentJson'] as String? ??
               (_completedAt == null ? null : '');
+          _assertPracticeEligibility();
           _correctCount = _problemRecords.where((r) => r.isCorrect).length;
           _isCorrect = _problemRecords.length > _currentIndex
               ? _problemRecords[_currentIndex].isCorrect
@@ -165,7 +184,7 @@ class _WordProblemPracticePageState
         await _drafts.remove('word');
       }
       if (!mounted) return;
-      if (_problems.isEmpty) throw const FormatException('没有可恢复的应用题');
+      _assertPracticeEligibility();
       _clock.start();
       setState(() => _ready = true);
       await _saveDraft();
@@ -185,9 +204,48 @@ class _WordProblemPracticePageState
           kind: AppFeedbackKind.warning,
         );
       } else {
-        setState(() => _resumeError = '上次应用题暂时无法恢复，请返回首页放弃草稿后重试');
+        setState(
+          () => _resumeError = error is _WordProblemEligibilityException
+              ? error.message
+              : '上次应用题暂时无法恢复，请返回首页放弃草稿后重试',
+        );
       }
     }
+  }
+
+  void _assertPracticeEligibility() {
+    if (_problems.isEmpty) throw const FormatException('没有可恢复的应用题');
+    final grade = ref.read(mathGradeProvider);
+    if (_problems.any((problem) => !wordProblemMatchesGrade(problem, grade))) {
+      throw _WordProblemEligibilityException(
+        '当前学习背景为$grade年级，不能练习其他年级的应用题，请返回题库选择本年级题目',
+      );
+    }
+    if (_problems.any((problem) => !wordProblemCanEnterPractice(problem))) {
+      throw const _WordProblemEligibilityException(
+        '题意或答案校验未通过，不能开始练习，请返回题库检查该题',
+      );
+    }
+  }
+
+  Map<int, MathScratchpadDocument> _decodeScratchpads(
+    Object? raw,
+    int problemCount,
+  ) {
+    if (raw == null) return {};
+    if (raw is! Map) throw const FormatException('草稿画布索引无效');
+    final scratchpads = <int, MathScratchpadDocument>{};
+    for (final entry in raw.entries) {
+      final problemIndex = int.tryParse('${entry.key}');
+      if (problemIndex == null ||
+          problemIndex < 0 ||
+          problemIndex >= problemCount) {
+        throw const FormatException('草稿画布题号无效');
+      }
+      final document = MathScratchpadDocument.fromJson(entry.value);
+      if (!document.isEmpty) scratchpads[problemIndex] = document;
+    }
+    return scratchpads;
   }
 
   Future<void> _saveDraft() async {
@@ -202,7 +260,22 @@ class _WordProblemPracticePageState
       'input': _answerController.text,
       'problems': _problems.map((p) => p.toSnapshot()).toList(),
       'records': _problemRecords.map((r) => r.toJson()).toList(),
+      'scratchpads': {
+        for (final entry in _scratchpads.entries)
+          if (!entry.value.isEmpty) '${entry.key}': entry.value.toJson(),
+      },
     });
+  }
+
+  List<ProblemRecord> _recordsWithScratchpads() => [
+    for (final entry in _problemRecords.indexed)
+      entry.$2.withScratchpad(_scratchpads[entry.$1] ?? entry.$2.scratchpad),
+  ];
+
+  void _updateScratchpad(MathScratchpadDocument document) {
+    if (!mounted || !_ready || _draftDisabled || _completedAt != null) return;
+    setState(() => _scratchpads[_currentIndex] = document);
+    _queueDraftSave();
   }
 
   void _queueDraftSave() {
@@ -467,7 +540,9 @@ class _WordProblemPracticePageState
       finishedAt: completedAt,
       semester: first.semester,
       difficulty: _difficultyLabel(first.difficulty),
-      problemsJson: jsonEncode(_problemRecords.map((r) => r.toJson()).toList()),
+      problemsJson: jsonEncode(
+        _recordsWithScratchpads().map((r) => r.toJson()).toList(),
+      ),
     );
 
     final repo = ref.read(mathSessionRepoProvider);
@@ -609,6 +684,8 @@ class _WordProblemPracticePageState
         .where(
           (p) =>
               contexts.contains((p.grade, p.semester, p.topic)) &&
+              wordProblemMatchesGrade(p, ref.read(mathGradeProvider)) &&
+              wordProblemCanEnterPractice(p) &&
               !completedIds.contains(p.id) &&
               !completedTexts.contains(p.questionText.trim()),
         )
@@ -630,6 +707,7 @@ class _WordProblemPracticePageState
     _draftTimer?.cancel();
     _answerController.clear();
     _problemRecords.clear();
+    _scratchpads.clear();
     _startTime = DateTime.now();
     _sessionId = DateTime.now().microsecondsSinceEpoch.toString();
     _completedAt = null;
@@ -699,58 +777,65 @@ class _WordProblemPracticePageState
                 ),
                 const SizedBox(height: SpacingTokens.md),
                 Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      return SingleChildScrollView(
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            minHeight: constraints.maxHeight,
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              // 应用题题面（长文本自适应）
-                              KeyedSubtree(
-                                key: ValueKey('q_$_currentIndex'),
-                                child:
-                                    Text(
-                                          problem.questionText,
-                                          textAlign: TextAlign.center,
-                                          style: theme.textTheme.titleMedium
-                                              ?.copyWith(
-                                                height: 1.6,
-                                                color:
-                                                    theme.colorScheme.onSurface,
-                                              ),
-                                        )
-                                        .animatePage(context)
-                                        .fadeIn(duration: 350.ms)
-                                        .slideX(
-                                          begin: 0.12,
-                                          end: 0,
-                                          duration: 350.ms,
-                                          curve: Curves.easeOutCubic,
-                                        ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          return SingleChildScrollView(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: constraints.maxHeight,
                               ),
-                              const SizedBox(height: SpacingTokens.xl),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  // 应用题题面（长文本自适应）
+                                  KeyedSubtree(
+                                    key: ValueKey('q_$_currentIndex'),
+                                    child:
+                                        Text(
+                                              problem.questionText,
+                                              textAlign: TextAlign.center,
+                                              style: theme.textTheme.titleMedium
+                                                  ?.copyWith(
+                                                    height: 1.6,
+                                                    color: theme
+                                                        .colorScheme
+                                                        .onSurface,
+                                                  ),
+                                            )
+                                            .animatePage(context)
+                                            .fadeIn(duration: 350.ms)
+                                            .slideX(
+                                              begin: 0.12,
+                                              end: 0,
+                                              duration: 350.ms,
+                                              curve: Curves.easeOutCubic,
+                                            ),
+                                  ),
+                                  const SizedBox(height: SpacingTokens.xl),
 
-                              if (_isCorrect != null) ...[
-                                _buildJudgementFeedback(context)
-                                    .animatePage(context)
-                                    .fadeIn(duration: 300.ms)
-                                    .scale(
-                                      begin: const Offset(0.9, 0.9),
-                                      end: const Offset(1, 1),
-                                      duration: 300.ms,
-                                      curve: Curves.easeOutBack,
-                                    ),
-                                const SizedBox(height: SpacingTokens.md),
-                              ],
-                            ],
-                          ),
-                        ),
-                      );
-                    },
+                                  if (_isCorrect != null) ...[
+                                    _buildJudgementFeedback(context)
+                                        .animatePage(context)
+                                        .fadeIn(duration: 300.ms)
+                                        .scale(
+                                          begin: const Offset(0.9, 0.9),
+                                          end: const Offset(1, 1),
+                                          duration: 300.ms,
+                                          curve: Curves.easeOutBack,
+                                        ),
+                                    const SizedBox(height: SpacingTokens.md),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      _buildScratchpadLayer(context),
+                    ],
                   ),
                 ),
                 const SizedBox(height: SpacingTokens.sm),
@@ -846,19 +931,158 @@ class _WordProblemPracticePageState
     );
   }
 
+  Widget _buildScratchpadLayer(BuildContext context) => Positioned.fill(
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final inset = SpacingTokens.md;
+        final safePadding = MediaQuery.paddingOf(context);
+        final bounds = Rect.fromLTWH(
+          safePadding.left + inset,
+          inset,
+          (constraints.maxWidth - safePadding.horizontal - inset * 2)
+              .clamp(0.0, constraints.maxWidth)
+              .toDouble(),
+          (constraints.maxHeight - safePadding.bottom - inset * 2)
+              .clamp(0.0, constraints.maxHeight)
+              .toDouble(),
+        );
+        final maxWidth = bounds.width;
+        final maxHeight = bounds.height;
+        final landscape = maxWidth > maxHeight;
+        final defaultWidth = maxWidth
+            .clamp(0.0, MathScratchpadFloatingPanel.preferredWidth)
+            .toDouble();
+        final defaultHeight = maxHeight
+            .clamp(0.0, landscape ? 190.0 : 250.0)
+            .toDouble();
+        final panelWidth = _scratchpadExpanded
+            ? maxWidth
+            : (_scratchpadSize?.width ?? defaultWidth)
+                  .clamp(0.0, maxWidth)
+                  .toDouble();
+        final panelHeight = _scratchpadExpanded
+            ? maxHeight
+            : (_scratchpadSize?.height ?? defaultHeight)
+                  .clamp(0.0, maxHeight)
+                  .toDouble();
+        final initial = Offset(
+          landscape ? bounds.left : bounds.right - panelWidth,
+          bounds.top,
+        );
+        final position = _scratchpadExpanded
+            ? bounds.topLeft
+            : _scratchpadPosition ?? initial;
+        final clamped = Offset(
+          bounds.left +
+              (position.dx - bounds.left)
+                  .clamp(0.0, maxWidth - panelWidth)
+                  .toDouble(),
+          bounds.top +
+              (position.dy - bounds.top)
+                  .clamp(0.0, maxHeight - panelHeight)
+                  .toDouble(),
+        );
+
+        if (!_scratchpadOpen && _isCorrect != null) {
+          return const SizedBox.shrink();
+        }
+        if (!_scratchpadOpen) {
+          return Stack(
+            children: [
+              PositionedDirectional(
+                end: inset,
+                bottom: inset,
+                child: _buildScratchpadButton(),
+              ),
+            ],
+          );
+        }
+
+        return Stack(
+          children: [
+            Positioned(
+              left: clamped.dx,
+              top: clamped.dy,
+              width: panelWidth,
+              height: panelHeight,
+              child: MathScratchpadFloatingPanel(
+                key: ValueKey('$_sessionId-$_currentIndex'),
+                document:
+                    _scratchpads[_currentIndex] ??
+                    const MathScratchpadDocument.empty(),
+                onChanged: _updateScratchpad,
+                expanded: _scratchpadExpanded,
+                onResize: (expanded) => setState(() {
+                  _scratchpadExpanded = expanded;
+                }),
+                onSizeChanged: (size) => setState(() {
+                  final availableWidth = bounds.right - clamped.dx;
+                  final availableHeight = bounds.bottom - clamped.dy;
+                  _scratchpadSize = Size(
+                    size.width
+                        .clamp(
+                          MathScratchpadFloatingPanel.minimumWidth.clamp(
+                            0.0,
+                            availableWidth,
+                          ),
+                          availableWidth,
+                        )
+                        .toDouble(),
+                    size.height
+                        .clamp(
+                          MathScratchpadFloatingPanel.minimumHeight.clamp(
+                            0.0,
+                            availableHeight,
+                          ),
+                          availableHeight,
+                        )
+                        .toDouble(),
+                  );
+                  _scratchpadExpanded = false;
+                  _scratchpadPosition = clamped;
+                }),
+                onMove: (delta) => setState(() {
+                  _scratchpadPosition = clamped + delta;
+                }),
+                onClose: () => setState(() {
+                  _scratchpadOpen = false;
+                  _scratchpadExpanded = false;
+                }),
+              ),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+
+  Widget _buildScratchpadButton() => FilledButton.tonalIcon(
+    key: const ValueKey('word-problem-scratchpad-open'),
+    onPressed: () => setState(() => _scratchpadOpen = true),
+    icon: const Icon(Icons.edit_note_rounded),
+    label: const Text('草稿'),
+  );
+
   Widget _buildAnswerInput(BuildContext context) {
     final theme = Theme.of(context);
 
     if (_isCorrect != null) {
-      return SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: _submitting || _isFinishing ? null : _nextProblem,
-              icon: const Icon(Icons.arrow_forward_rounded),
-              label: Text(
-                _currentIndex + 1 >= _problems.length ? '查看成绩' : '下一题',
+      return Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _submitting || _isFinishing ? null : _nextProblem,
+                  icon: const Icon(Icons.arrow_forward_rounded),
+                  label: Text(
+                    _currentIndex + 1 >= _problems.length ? '查看成绩' : '下一题',
+                  ),
+                ),
               ),
-            ),
+              if (!_scratchpadOpen) ...[
+                const SizedBox(width: SpacingTokens.sm),
+                _buildScratchpadButton(),
+              ],
+            ],
           )
           .animatePage(context)
           .fadeIn(duration: 250.ms)

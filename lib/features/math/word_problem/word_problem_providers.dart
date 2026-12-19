@@ -46,6 +46,51 @@ final wordProblemGenerationServiceProvider =
 final Provider<LlmProblemRepository> llmProblemRepositoryProvider =
     llmProblemRepoDataProvider;
 
+/// 应用题练习只允许使用当前学习背景年级的题目。
+///
+/// 题库仍可展示跨年级题目供管理，所有进入练习的入口统一使用此判断，
+/// 避免页面各自实现不同的年级规则。
+bool wordProblemMatchesGrade(LlmProblem problem, int grade) =>
+    problem.grade == grade;
+
+/// 已有题目带有本地题意元数据时，只有元数据与题面、步骤、答案和课程一致
+/// 才能进入学生练习。空元数据是兼容旧题，未知未来版本继续按现有行为保留。
+bool wordProblemCanEnterPractice(LlmProblem problem) {
+  if (problem.generationMetadataJson.isEmpty) return true;
+  try {
+    final metadata = WordProblemMetadata.decode(problem.generationMetadataJson);
+    if (metadata == null) return true;
+    return metadata.matches(
+          text: problem.questionText,
+          explanation: problem.explanation,
+          operands: problem.operands,
+          operators: problem.operators,
+          answer: problem.answer,
+          unit: problem.unit,
+          difficulty: problem.difficulty,
+        ) &&
+        metadata.matchesContext(
+          grade: problem.grade,
+          semester: problem.semester,
+          topic: problem.topic,
+        );
+  } on FormatException {
+    return false;
+  }
+}
+
+List<LlmProblem> wordProblemPracticeCandidates(
+  Iterable<LlmProblem> problems,
+  int grade,
+) =>
+    problems
+        .where(
+          (problem) =>
+              wordProblemMatchesGrade(problem, grade) &&
+              wordProblemCanEnterPractice(problem),
+        )
+        .toList();
+
 /// LLM 配置（null = 未配置，生成页显示引导态）。
 final llmConfigProvider = FutureProvider.autoDispose((ref) async {
   ref.watch(llmSelectionVersionProvider);
