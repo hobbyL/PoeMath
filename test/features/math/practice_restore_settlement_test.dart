@@ -99,6 +99,7 @@ void main() {
             final draft = _checkpoint(_addition());
             if (!completed) draft.remove('completedAt');
             if (word) {
+              await HiveBoxes.settings.put('selected_grade', 2);
               final problem = LlmProblem(
                 id: 'word-1',
                 profileId: 'default',
