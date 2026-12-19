@@ -424,6 +424,7 @@ void main() {
     final p2 = problem('p2', 'second-question');
     await tester.runAsync(() async {
       await HiveBoxes.settings.put('sound_enabled', false);
+      await HiveBoxes.settings.put('selected_grade', 2);
       await HiveBoxes.llmProblems.put('default_p1', p1);
       await HiveBoxes.llmProblems.put('default_p2', p2);
     });
@@ -562,6 +563,7 @@ void main() {
     final next = problem('p2', 'another-question');
     await tester.runAsync(() async {
       await HiveBoxes.settings.put('sound_enabled', false);
+      await HiveBoxes.settings.put('selected_grade', 2);
       await HiveBoxes.llmProblems.put('default_p1', p);
       await HiveBoxes.llmProblems.put('default_p2', next);
     });
