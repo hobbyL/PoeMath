@@ -11,6 +11,7 @@ import 'package:poemath/domain/daily_goal_activity.dart';
 import 'package:poemath/domain/today_plan.dart';
 import 'package:poemath/features/home/home_page.dart';
 import 'package:poemath/features/home/home_check_in_header.dart';
+import 'package:poemath/features/home/home_section.dart';
 import 'package:poemath/features/home/practice_resume_section.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/home/providers/today_plan_providers.dart';
@@ -81,6 +82,20 @@ void main() {
                 kind: TodayTaskKind.mistake,
                 targetId: 'c',
                 title: '口算错题',
+                baseline: 0,
+                completed: true,
+              ),
+              TodayPlanTask(
+                kind: TodayTaskKind.newPoem,
+                targetId: 'd',
+                title: '第三项任务',
+                baseline: 0,
+                completed: true,
+              ),
+              TodayPlanTask(
+                kind: TodayTaskKind.review,
+                targetId: 'e',
+                title: '第四项任务',
                 baseline: 0,
                 completed: true,
               ),
@@ -187,7 +202,13 @@ void main() {
 
     final readingTitle = '继续读《${book.title}》';
     const goals = ['诗词 0/2 首', '口算 0/2 组'];
-    const tasks = ['新学 · 静夜思', '复习 · 登鹳雀楼', '错题回练 · 口算错题'];
+    const tasks = [
+      '新学 · 静夜思',
+      '复习 · 登鹳雀楼',
+      '错题回练 · 口算错题',
+      '新学 · 第三项任务',
+      '复习 · 第四项任务',
+    ];
     for (final (width, columns, scale) in [
       (320.0, 1, 1.0),
       (599.0, 1, 1.0),
@@ -195,6 +216,8 @@ void main() {
       (899.0, 2, 1.0),
       (900.0, 3, 1.0),
       (900.0, 3, 2.0),
+      (1200.0, 4, 1.0),
+      (1500.0, 5, 1.0),
     ]) {
       await pumpHome(width, scale);
       if (width == 320) await drainHiveWritesForTesting(tester);
@@ -211,6 +234,7 @@ void main() {
       (320.0, 1, 2.0),
       (600.0, 2, 1.0),
       (900.0, 3, 2.0),
+      (1200.0, 4, 1.0),
     ]) {
       await pumpHome(width, scale);
       checkGrid(allGoals, width, columns, gap: 0);
@@ -263,5 +287,60 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await drainHiveWritesForTesting(tester);
+  });
+
+  testWidgets('童趣首页目标在更宽屏幕扩展列数但保留海报目标宽度', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const titles = ['目标一', '目标二', '目标三', '目标四', '目标五', '目标六'];
+    final theme = AppTheme.resolve(
+      subject: AppSubject.candy,
+      brightness: Brightness.light,
+    );
+
+    for (final (width, columns) in [(900.0, 3), (1200.0, 4), (1500.0, 5)]) {
+      tester.view.physicalSize = Size(width, 800);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: width,
+                child: HomeEntryGroup(
+                  preferredTileWidth: 144,
+                  children: [
+                    for (final title in titles)
+                      AppTile(
+                        icon: Icons.school_outlined,
+                        iconColor: theme.colorScheme.primary,
+                        title: title,
+                        subtitle: '今日学习目标',
+                        onTap: () {},
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final cards = [
+        for (final title in titles)
+          tester.getRect(
+            find.ancestor(of: find.text(title), matching: find.byType(AppTile)),
+          ),
+      ];
+      final gap = SpacingTokens.sm;
+      final expectedWidth = (width - gap * (columns - 1)) / columns;
+      for (var index = 0; index < columns; index++) {
+        expect(cards[index].width, closeTo(expectedWidth, .01));
+        expect(cards[index].top, closeTo(cards.first.top, .01));
+      }
+      expect(cards[columns].top, greaterThan(cards.first.top));
+      expect(tester.takeException(), isNull);
+    }
   });
 }

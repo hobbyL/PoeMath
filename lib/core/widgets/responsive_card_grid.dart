@@ -11,7 +11,9 @@ class ResponsiveCardGrid extends StatelessWidget {
     required this.children,
     this.preferredTileWidth,
     this.divided = false,
-  }) : assert(preferredTileWidth == null || preferredTileWidth > 0);
+    this.maxColumns = 3,
+  }) : assert(preferredTileWidth == null || preferredTileWidth > 0),
+       assert(maxColumns > 0 && maxColumns <= ResponsiveLayout.maxGridColumns);
 
   final List<Widget> children;
 
@@ -21,20 +23,32 @@ class ResponsiveCardGrid extends StatelessWidget {
   /// 同一纸面内的功能组使用等高行与分隔线；独立卡片仍按自然高度排布。
   final bool divided;
 
+  /// 最大列数；普通栅格默认三列，首页入口可扩展到共享上限。
+  final int maxColumns;
+
   @override
   Widget build(BuildContext context) {
     if (children.isEmpty) return const SizedBox.shrink();
     return LayoutBuilder(
       builder: (context, constraints) {
+        // 使用目标列宽的卡片仍保留原有三列布局，超过宽屏断点后才随屏幕
+        // 继续扩列。普通卡片直接使用宽度驱动的响应式列数。
+        final maxColumnsAtWidth = ResponsiveLayout.columns(
+          preferredTileWidth == null ||
+                  constraints.maxWidth >= ResponsiveLayout.wideBreakpoint
+              ? constraints.maxWidth
+              : ResponsiveLayout.wideBreakpoint,
+          maxColumns: maxColumns,
+        );
         final columns =
             (preferredTileWidth == null
-                    ? ResponsiveLayout.columns(constraints.maxWidth)
+                    ? maxColumnsAtWidth
                     : (constraints.maxWidth /
                               (preferredTileWidth! *
                                   (MediaQuery.textScalerOf(context).scale(16) /
                                       16)))
                           .floor()
-                          .clamp(1, 3))
+                          .clamp(1, maxColumnsAtWidth))
                 .clamp(1, children.length);
         if (divided) {
           return Column(

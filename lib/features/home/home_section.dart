@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
+import 'package:poemath/core/utils/responsive_layout.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 
 /// 首页各区块共用标题样式，避免子模块自行加粗或更换字体。
@@ -38,6 +39,7 @@ class HomeEntryGroup extends StatelessWidget {
     final grid = ResponsiveCardGrid(
       preferredTileWidth: preferredTileWidth,
       divided: theme.appearance.ink,
+      maxColumns: ResponsiveLayout.maxGridColumns,
       children: children,
     );
     return theme.appearance.ink

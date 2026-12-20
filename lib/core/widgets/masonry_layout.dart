@@ -14,10 +14,11 @@
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
+import 'package:poemath/core/utils/responsive_layout.dart';
 
 /// 多列瀑布流：每个孩子按自身自然高度排入当前最矮的一列。
 ///
-/// [columnCount] 会被夹到 1..8；[gap] 同时作为列间距与行间距。
+/// [columnCount] 会被夹到共享栅格上限；[gap] 同时作为列间距与行间距。
 /// 孩子宽度固定为列宽（`BoxConstraints.tightFor(width: columnWidth)`），
 /// 因此孩子必须是「宽度可定、高度自适应」的组件（如卡片 Column）。
 class MasonryLayout extends MultiChildRenderObjectWidget {
@@ -80,9 +81,11 @@ class RenderMasonry extends RenderBox
     final width = constraints.hasBoundedWidth
         ? constraints.maxWidth
         : constraints.minWidth;
-    final columns = _columnCount.clamp(1, 8);
-    final columnWidth =
-        ((width - _gap * (columns - 1)) / columns).clamp(0.0, double.infinity);
+    final columns = _columnCount.clamp(1, ResponsiveLayout.maxGridColumns);
+    final columnWidth = ((width - _gap * (columns - 1)) / columns).clamp(
+      0.0,
+      double.infinity,
+    );
     final columnHeights = List<double>.filled(columns, 0);
     var maxHeight = 0.0;
 
@@ -100,10 +103,7 @@ class RenderMasonry extends RenderBox
       );
       final y = columnHeights[shortestColumn];
       final parentData = child.parentData! as MasonryParentData;
-      parentData.offset = Offset(
-        shortestColumn * (columnWidth + _gap),
-        y,
-      );
+      parentData.offset = Offset(shortestColumn * (columnWidth + _gap), y);
       columnHeights[shortestColumn] = y + child.size.height + _gap;
       maxHeight = maxHeight < columnHeights[shortestColumn]
           ? columnHeights[shortestColumn]
