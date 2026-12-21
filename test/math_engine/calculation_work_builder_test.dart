@@ -122,9 +122,10 @@ void main() {
         result: const Fraction(312),
       );
 
-      expect(work.lines.any((line) => line.trim() == '72'), isTrue);
-      expect(work.lines.any((line) => line.trim() == '240'), isTrue);
-      expect(work.lines, contains('312'));
+      expect(
+        work.lines.take(7).join('\n'),
+        '  24\n× 13\n----\n  72\n 240\n----\n 312',
+      );
     });
 
     test('小数加法对齐小数位并保留实际进位计算', () {
@@ -151,10 +152,9 @@ void main() {
       );
 
       expect(
-        work.lines.take(6).map((line) => line.trim()).join('\n'),
-        '24\n× 13\n---\n72\n240\n---',
+        work.lines.take(7).join('\n'),
+        '  24\n× 13\n----\n  72\n 240\n----\n 312',
       );
-      expect(work.lines, contains('312'));
       expect(work.lines.last, contains('3.12'));
     });
 

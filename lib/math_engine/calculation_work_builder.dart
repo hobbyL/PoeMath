@@ -300,15 +300,16 @@ class CalculationWorkBuilder {
         rightInteger.abs().toString().length,
       ),
     );
+    final columnWidth = partialWidth + 1;
     final lines = <String>[
-      leftInteger.abs().toString().padLeft(partialWidth),
+      leftInteger.abs().toString().padLeft(columnWidth),
       '×${rightInteger.abs().toString().padLeft(partialWidth)}',
-      '-' * partialWidth,
+      '-' * columnWidth,
       for (var i = 0; i < partials.length; i++)
-        partials[i].abs().toString().padLeft(partialWidth),
+        partials[i].abs().toString().padLeft(columnWidth),
       if (partials.length > 1) ...[
-        '-' * partialWidth,
-        integerProduct.abs().toString().padLeft(partialWidth),
+        '-' * columnWidth,
+        integerProduct.abs().toString().padLeft(columnWidth),
       ],
     ];
     if (leftScale + rightScale > 0) {
