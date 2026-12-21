@@ -55,8 +55,9 @@ final todayPlanProvider = FutureProvider.autoDispose<TodayPlan>((ref) async {
         continue;
       }
       await mistakes.syncConfirmedWorksheetAnswer(
-        worksheets.mistakeSourceForQuestion(question),
+        source,
         question.answerText,
+        fallbackProblemText: question.displayText,
       );
       break;
     }

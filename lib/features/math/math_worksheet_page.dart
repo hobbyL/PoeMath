@@ -313,8 +313,9 @@ class _MathWorksheetDetailPageState
           continue;
         }
         await mistakeRepository.syncConfirmedWorksheetAnswer(
-          worksheetRepository.mistakeSourceForQuestion(question),
+          source,
           question.answerText,
+          fallbackProblemText: question.displayText,
         );
       }
     }

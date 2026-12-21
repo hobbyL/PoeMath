@@ -76,10 +76,21 @@ void main() {
           const MathWorksheetMistakeSource(
             worksheetId: 'worksheet-id',
             pageId: 'old-page-id',
-            questionId: 'old-question-id',
+            questionId: 'unrelated-question-id',
           ),
         );
     await HiveBoxes.mathMistakes.put('default_worksheet-mistake', mistake);
+    await HiveBoxes.mathWorksheetQuestions.put(
+      'default_unrelated-question-id',
+      MathWorksheetQuestion(
+        id: 'unrelated-question-id',
+        profileId: 'default',
+        worksheetId: 'worksheet-id',
+        pageId: 'unrelated-page-id',
+        position: 0,
+        originalText: '6 + 7 = 13',
+      ),
+    );
     await HiveBoxes.mathWorksheetQuestions.put(
       'default_current-question-id',
       MathWorksheetQuestion(

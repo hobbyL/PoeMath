@@ -6,6 +6,7 @@ import 'package:poemath/core/services/math_worksheet_archive_service.dart';
 import 'package:poemath/core/services/math_worksheet_image_store.dart';
 import 'package:poemath/core/services/backup_history_service.dart';
 import 'package:poemath/core/services/backup_service.dart';
+import 'package:poemath/data/models/math_mistake.dart';
 import 'package:poemath/data/models/math_worksheet.dart';
 import 'package:poemath/data/repositories/math_worksheet_repository.dart';
 
@@ -54,6 +55,64 @@ void main() {
     ]);
     expect(repository.questionsFor(worksheet.id).single.id, question.id);
     expect(repository.questionById(question.id)?.canAutoGrade, isFalse);
+  });
+
+  test('错题来源题目 ID 指向同卷其他题时按唯一题面恢复关联', () async {
+    final worksheet = await repository.createWorksheet(title: '关联恢复测试');
+    final page = await repository.addPageFromBytes(
+      worksheet.id,
+      Uint8List.fromList([1]),
+    );
+    final currentQuestion = await repository.addQuestion(
+      worksheetId: worksheet.id,
+      pageId: page.id,
+      originalText: '7 × 9 ○ 40 ÷ 5',
+    );
+    final unrelatedQuestion = await repository.addQuestion(
+      worksheetId: worksheet.id,
+      pageId: page.id,
+      originalText: '6 + 7 = 13',
+    );
+
+    final result = repository.questionForMistakeSource(
+      MathWorksheetMistakeSource(
+        worksheetId: worksheet.id,
+        pageId: page.id,
+        questionId: unrelatedQuestion.id,
+        problemText: r'$$ 7\times9\bigcirc40\div5 $$',
+      ),
+    );
+
+    expect(result?.id, currentQuestion.id);
+  });
+
+  test('错题来源题面在试卷内重复时不会猜测关联题目', () async {
+    final worksheet = await repository.createWorksheet(title: '重复题面测试');
+    final page = await repository.addPageFromBytes(
+      worksheet.id,
+      Uint8List.fromList([1]),
+    );
+    await repository.addQuestion(
+      worksheetId: worksheet.id,
+      pageId: page.id,
+      originalText: '7 × 9 ○ 40 ÷ 5',
+    );
+    await repository.addQuestion(
+      worksheetId: worksheet.id,
+      pageId: page.id,
+      originalText: '7×9○40÷5',
+    );
+
+    final result = repository.questionForMistakeSource(
+      MathWorksheetMistakeSource(
+        worksheetId: worksheet.id,
+        pageId: 'old-page-id',
+        questionId: 'old-question-id',
+        problemText: '7×9○40÷5',
+      ),
+    );
+
+    expect(result, isNull);
   });
 
   test('中断时只将进行中的页标记为中断', () async {

@@ -303,8 +303,9 @@ class _TodayPlanSectionState extends ConsumerState<TodayPlanSection> {
                 : null;
             if (source != null && confirmedAnswer != null) {
               await mistakes.syncConfirmedWorksheetAnswer(
-                worksheets.mistakeSourceForQuestion(question!),
+                source,
                 confirmedAnswer,
+                fallbackProblemText: question!.displayText,
               );
               mistake = mistakes.getById(task.targetId) ?? mistake;
             } else {
@@ -346,8 +347,9 @@ class _TodayPlanSectionState extends ConsumerState<TodayPlanSection> {
                   return;
                 }
                 await mistakes.syncConfirmedWorksheetAnswer(
-                  worksheets.mistakeSourceForQuestion(updatedQuestion),
+                  source,
                   updatedQuestion.answerText,
+                  fallbackProblemText: updatedQuestion.displayText,
                 );
                 mistake = mistakes.getById(task.targetId) ?? mistake;
               } else {

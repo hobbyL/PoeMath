@@ -105,13 +105,17 @@ class MathWorksheetRepository {
     MathWorksheetMistakeSource source, {
     String? fallbackProblemText,
   }) {
-    final exact = questionById(source.questionId);
-    if (exact?.worksheetId == source.worksheetId) return exact;
     final sourceTexts = {
       for (final text in [source.problemText, fallbackProblemText])
         if (_normalizeQuestionText(text ?? '').isNotEmpty)
           _normalizeQuestionText(text!),
     };
+    final exact = questionById(source.questionId);
+    if (exact?.worksheetId == source.worksheetId &&
+        (sourceTexts.isEmpty ||
+            sourceTexts.contains(_normalizeQuestionText(exact!.displayText)))) {
+      return exact;
+    }
     if (sourceTexts.isEmpty) return null;
     final questions = questionsFor(source.worksheetId);
     final samePage = questions
