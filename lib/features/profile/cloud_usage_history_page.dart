@@ -5,7 +5,7 @@
 //
 // 数据来源：`CloudUsageService.recentDaily`（读 `HiveBoxes.meta` 的
 // `cloud_usage:YYYY-MM-DD:<kind>`）。存储层只保留最近 32 天，本页展示
-// 7 天。本页**只读**，不改计数与限额（那是家长保护页的职责）。
+// 7 天。本页只读，不改计数。
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';

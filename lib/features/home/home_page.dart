@@ -721,15 +721,6 @@ class _HomePageState extends ConsumerState<HomePage> {
         const HomeSectionHeading('今日学习目标 · 完成后可打卡'),
         const SizedBox(height: SpacingTokens.sm),
         goalGroup,
-        Padding(
-          padding: const EdgeInsets.only(top: SpacingTokens.xs),
-          child: Text(
-            '今日练习清单提供额外复习建议，不影响打卡目标。',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
       ],
     );
   }

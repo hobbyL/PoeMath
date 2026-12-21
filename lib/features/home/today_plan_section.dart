@@ -68,6 +68,7 @@ class _TodayPlanSectionState extends ConsumerState<TodayPlanSection> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Expanded(
                     child: HomeSectionHeading(

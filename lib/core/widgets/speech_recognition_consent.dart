@@ -49,7 +49,7 @@ Future<bool> ensureSpeechRecognitionConsent(
       content: Text(
         '请家长确认：孩子主动录音时，当次音频会直接发送至$destination，'
         '不经过韵算服务器。$detail\n\n'
-        '确认后，本机的跟读、认字、看图说话和录音测试可使用这一服务。'
+        '确认后，本机的 AI 助手语音输入、跟读、认字、看图说话和录音测试可使用这一服务。'
         '您也可以在语音识别设置中选择独立离线模式。',
       ),
       actions: [

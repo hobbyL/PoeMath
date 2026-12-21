@@ -4,18 +4,16 @@ import 'package:hive/hive.dart';
 
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/core/utils/calendar_dates.dart';
-import 'package:poemath/core/services/parent_access_service.dart';
 
 enum CloudUsageKind {
-  llm('AI', 'llm', 30),
-  asr('语音识别', 'asr', 60),
-  tts('云朗读', 'tts', 120),
-  imageGeneration('图片生成', 'image', null);
+  llm('AI', 'llm'),
+  asr('语音识别', 'asr'),
+  tts('云朗读', 'tts'),
+  imageGeneration('图片生成', 'image');
 
-  const CloudUsageKind(this.label, this.key, this.defaultLimit);
+  const CloudUsageKind(this.label, this.key);
   final String label;
   final String key;
-  final int? defaultLimit;
 
   /// AI 改为统计成功结果，旧请求计数不能推断成功次数，保留原值但不沿用。
   String get counterKey => this == llm ? 'llm_success_v1' : key;
@@ -25,11 +23,8 @@ class CloudQuotaExceededException implements Exception {
   const CloudQuotaExceededException(this.kind, {this.inProgress = false});
   final CloudUsageKind kind;
   final bool inProgress;
-  String get message => inProgress
-      ? 'AI 正在处理中，请稍后重试'
-      : kind == CloudUsageKind.llm
-      ? '今日AI成功次数已达上限，可请家长调整额度'
-      : '今日${kind.label}请求额度已用完，可请家长调整额度';
+  String get message =>
+      inProgress ? 'AI 正在处理中，请稍后重试' : '云${kind.label}服务暂时受限，请稍后重试或检查服务账户额度';
   @override
   String toString() => message;
 }
@@ -48,8 +43,7 @@ class DailyCloudUsage {
   int get total => CloudUsageKind.values.fold(0, (sum, k) => sum + of(k));
 }
 
-/// 设备本地的用量限制；AI 按成功结果计次，其余服务按发送请求计次。
-/// 图片生成只统计用量，不设置应用内每日上限。
+/// 设备本地的云服务用量统计；AI 按成功结果计次，其余服务按请求计次。
 /// 不是供应商账单，也不随备份恢复归零。
 class CloudUsageService {
   CloudUsageService({DateTime Function()? clock})
@@ -57,22 +51,11 @@ class CloudUsageService {
   static final instance = CloudUsageService();
   static Future<void> _tail = Future<void>.value();
   static final _llmScope = Object();
-  static final _pendingLlm = Expando<Set<_LlmUsageReservation>>();
   final DateTime Function() _clock;
 
   // 纯客户端单元测试可以不启动应用；生产应用在 Hive 就绪前不会创建服务。
-  bool get _ready => Hive.isBoxOpen('meta') && Hive.isBoxOpen('settings');
+  bool get _ready => Hive.isBoxOpen('meta');
   String get dayKey => _dateKey(_clock());
-
-  int? limit(CloudUsageKind kind) {
-    if (kind == CloudUsageKind.imageGeneration) return null;
-    if (!_ready) return kind.defaultLimit;
-    final value = HiveBoxes.settings.get('cloud_daily_limit_${kind.key}');
-    if (value == -1) return null;
-    return value is int && value >= 0 && value <= 100000
-        ? value
-        : kind.defaultLimit;
-  }
 
   int used(CloudUsageKind kind) {
     if (!_ready) return 0;
@@ -114,22 +97,11 @@ class CloudUsageService {
       '${date.year}-${date.month.toString().padLeft(2, '0')}'
       '-${date.day.toString().padLeft(2, '0')}';
 
-  Future<void> setLimit(CloudUsageKind kind, int? value) async {
-    ParentAccessService.instance.assertAllowed();
-    if (kind == CloudUsageKind.imageGeneration && value != null) {
-      throw const FormatException('图片生成不设置应用内每日上限');
-    }
-    if (value != null && (value < 0 || value > 100000)) {
-      throw const FormatException('每日额度须为 0–100000，留空表示不限');
-    }
-    await HiveBoxes.settings.put('cloud_daily_limit_${kind.key}', value ?? -1);
-  }
-
   static const String _usagePrefix = 'cloud_usage:';
 
-  /// 同一逻辑操作中的工具探测、重试和嵌套 AI 调用共用一个临时名额。
-  /// 只有成功结果才落盘；异常、取消与无有效结果均释放名额。
-  /// 成功次数归属操作开始日，跨午夜不会占用新一天的名额。
+  /// 同一逻辑操作中的工具探测、重试和嵌套 AI 调用共用一个成功计数上下文。
+  /// 只有成功结果才落盘；异常、取消与无效结果均不增加成功计数。
+  /// 成功次数按操作开始日期记录，跨午夜仍归属开始日期。
   Future<T> trackLlmSuccess<T>(
     Future<T> Function() action, {
     void Function()? check,
@@ -188,23 +160,7 @@ class CloudUsageService {
       check?.call();
       final box = _ready ? HiveBoxes.meta : null;
       final day = dayKey;
-      if (box != null) {
-        final pending = _pendingLlm[box] ??= <_LlmUsageReservation>{};
-        final maximum = limit(CloudUsageKind.llm);
-        final completed = used(CloudUsageKind.llm);
-        final count =
-            completed +
-            pending.where((reservation) => reservation.day == day).length;
-        if (maximum != null && count >= maximum) {
-          throw CloudQuotaExceededException(
-            CloudUsageKind.llm,
-            inProgress: completed < maximum,
-          );
-        }
-      }
-      final reservation = _LlmUsageReservation(this, box, day);
-      if (box != null) _pendingLlm[box]!.add(reservation);
-      return reservation;
+      return _LlmUsageReservation(this, box, day);
     });
   }
 
@@ -229,7 +185,7 @@ class CloudUsageService {
   }
 
   /// 内部替换本机计数（显式本机重置/测试用途）。
-  /// 备份恢复不得调用：当日已消耗额度是设备事实，不能由备份覆盖。
+  /// 备份恢复不得调用：本机用量是设备事实，不能由备份覆盖。
   static Future<void> replaceCounts(Map<String, int> counts) async {
     final valid = <String, int>{};
     for (final entry in counts.entries) {
@@ -259,13 +215,9 @@ class CloudUsageService {
         /* 失败不阻塞下一次请求。 */
       }
       check?.call();
-      final maximum = limit(kind);
       final key = '$_usagePrefix$dayKey:${kind.counterKey}';
       final saved = HiveBoxes.meta.get(key);
       final current = saved is int && saved >= 0 ? saved : 0;
-      if (maximum != null && current >= maximum) {
-        throw CloudQuotaExceededException(kind);
-      }
       await HiveBoxes.meta.put(key, current + 1);
       await _pruneCounts(HiveBoxes.meta);
     }();
@@ -320,7 +272,5 @@ class _LlmUsageReservation {
   void release() {
     if (!_active) return;
     _active = false;
-    final target = box;
-    if (target != null) CloudUsageService._pendingLlm[target]?.remove(this);
   }
 }

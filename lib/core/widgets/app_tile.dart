@@ -47,6 +47,7 @@ class AppTile extends StatelessWidget {
     this.allowTapWithTrailing = false,
     this.trailing,
     this.trailingPrefix,
+    this.trailingPrefixGap,
     this.trailingText,
     this.trailingTextMaxLines = 1,
     this.trailingAction,
@@ -63,6 +64,7 @@ class AppTile extends StatelessWidget {
     this.layout = AppTileLayout.row,
   }) : assert(trailing == null || trailingAction == null),
        assert(trailing == null || trailingPrefix == null),
+       assert(trailingPrefixGap == null || trailingPrefix != null),
        assert(
          onTrailingTap == null || (trailing == null && trailingAction == null),
        ),
@@ -125,6 +127,9 @@ class AppTile extends StatelessWidget {
   /// 如“放弃草稿”按钮。不能与替换整段尾部的 [trailing] 同时使用。
   final Widget? trailingPrefix;
 
+  /// 设置后指定前置操作与箭头图形之间的可见间距，箭头仍贴齐原有右边缘。
+  final double? trailingPrefixGap;
+
   /// 箭头前靠右显示的状态文字；保留整行点击，长文字省略。
   final String? trailingText;
 
@@ -184,6 +189,7 @@ class AppTile extends StatelessWidget {
     allowTapWithTrailing: allowTapWithTrailing,
     trailing: trailing,
     trailingPrefix: trailingPrefix,
+    trailingPrefixGap: trailingPrefixGap,
     trailingText: trailingText,
     trailingTextMaxLines: trailingTextMaxLines,
     trailingAction: trailingAction,
@@ -337,6 +343,19 @@ class AppTile extends StatelessWidget {
                     child: trailingContent,
                   ),
                 )
+              : trailingPrefixGap != null
+              ? SizedBox(
+                  width: SpacingTokens.navigationArrowSize,
+                  height: SpacingTokens.minTapTarget,
+                  child: Align(
+                    alignment: switch (crossAxisAlignment) {
+                      CrossAxisAlignment.start => AlignmentDirectional.topEnd,
+                      CrossAxisAlignment.end => AlignmentDirectional.bottomEnd,
+                      _ => AlignmentDirectional.centerEnd,
+                    },
+                    child: trailingContent,
+                  ),
+                )
               : SizedBox.square(
                   dimension: SpacingTokens.minTapTarget,
                   child: Align(
@@ -356,7 +375,7 @@ class AppTile extends StatelessWidget {
             children: [
               const SizedBox(width: SpacingTokens.sm),
               trailingPrefix!,
-              const SizedBox(width: SpacingTokens.sm),
+              SizedBox(width: trailingPrefixGap ?? SpacingTokens.sm),
               trailingSlot,
             ],
           );

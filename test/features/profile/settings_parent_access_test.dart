@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:poemath/core/routing/app_router.dart';
 import 'package:poemath/core/routing/app_routes.dart';
+import 'package:poemath/core/services/cloud_usage_service.dart';
 import 'package:poemath/core/services/parent_access_service.dart';
 import 'package:poemath/core/services/secure_credential_store.dart';
 import 'package:poemath/core/widgets/parent_access_boundary.dart';
@@ -389,6 +390,29 @@ void main() {
     expect(router.routerDelegate.state.uri.path, AppRoutes.parentProtection);
     expect(find.byType(ParentProtectionPage), findsOneWidget);
     expect(find.text('查看历史'), findsOneWidget);
+  });
+
+  testWidgets('家长页只读展示每日云用量并保留历史入口', (tester) async {
+    await tester.runAsync(unlockParentForTesting);
+    await tester.runAsync(
+      () => CloudUsageService.instance.reserve(CloudUsageKind.llm),
+    );
+    final router = createAppRouter(initialLocation: AppRoutes.parentProtection);
+    await _mount(tester, router);
+    await _pumpUntil(
+      tester,
+      () => find.textContaining('今日云请求用量').evaluate().isNotEmpty,
+    );
+
+    expect(find.text('今日成功 1 次'), findsOneWidget);
+    expect(find.textContaining('每日上限'), findsNothing);
+    expect(find.textContaining('每日额度'), findsNothing);
+    expect(find.text('查看历史'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+
+    await tester.runAsync(() => tester.tap(find.text('查看历史')));
+    await _pumpUntil(tester, () => find.text('用量历史').evaluate().isNotEmpty);
+    expect(find.text('今日 1 · 近 7 天 1'), findsOneWidget);
   });
 
   testWidgets('取消首次配置回到锁定入口，不自动循环，重试只推一个家长页', (tester) async {

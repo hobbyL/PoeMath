@@ -332,16 +332,21 @@ void main() {
           of: card,
           matching: find.widgetWithText(TextButton, '放弃草稿'),
         );
+        final discardLabel = find.descendant(
+          of: card,
+          matching: find.text('放弃草稿'),
+        );
+        final expectedGap = Theme.of(tester.element(card)).appearance.ink
+            ? SpacingTokens.xs
+            : SpacingTokens.xs / 2;
         expect(
           tester.getCenter(discard).dy,
           closeTo(tester.getCenter(arrow).dy, .01),
         );
         expect(
-          tester.getTopRight(discard).dx +
-              SpacingTokens.sm +
-              SpacingTokens.minTapTarget -
-              tester.getSize(arrow).width,
+          tester.getTopRight(discardLabel).dx + expectedGap,
           closeTo(tester.getTopLeft(arrow).dx, .01),
+          reason: '放弃草稿文字与箭头的距离缩短为原来的一半',
         );
         expect(
           tester.getRect(card).contains(tester.getBottomRight(discard)),
@@ -481,10 +486,7 @@ void main() {
         expect(arrowRect.center.dy, closeTo(cardRect.center.dy, .01));
         expect(discardRect.center.dy, closeTo(arrowRect.center.dy, .01));
         expect(
-          discardRect.right +
-              SpacingTokens.sm +
-              SpacingTokens.minTapTarget -
-              arrowRect.width,
+          discardRect.right + SpacingTokens.xs,
           closeTo(arrowRect.left, .01),
         );
         expect(discardRect.center.dx, greaterThan(cardRect.center.dx));

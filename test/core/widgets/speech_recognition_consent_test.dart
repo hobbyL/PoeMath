@@ -107,6 +107,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('允许使用豆包输入法识别录音？'), findsOneWidget);
     expect(find.textContaining('字节跳动'), findsOneWidget);
+    expect(find.textContaining('AI 助手语音输入'), findsOneWidget);
     expect(starts, 0);
     await tester.tap(find.text('暂不使用'));
     await tester.pumpAndSettle();

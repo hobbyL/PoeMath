@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -7,14 +6,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:poemath/core/services/backup_service.dart';
 import 'package:poemath/core/services/cloud_usage_service.dart';
-import 'package:poemath/core/services/parent_access_service.dart';
 import 'package:poemath/core/services/llm/llm_client.dart';
 import 'package:poemath/core/services/llm/llm_config.dart';
 import 'package:poemath/core/services/llm/llm_models.dart';
-import 'package:poemath/core/services/speech/speech_recognition_models.dart';
-import 'package:poemath/core/services/speech/tencent_asr_client.dart';
-import 'package:poemath/core/services/tts/tts_models.dart';
-import 'package:poemath/core/services/tts/worker_tts_client.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 
 import '../../helpers/hive_test_helper.dart';
@@ -45,76 +39,38 @@ void main() {
     await tearDownHiveForTesting();
   });
 
-  test('未设置家长PIN不能直改每日额度，普通学习请求仍可预留', () async {
+  test('所有云服务不受每日用量计数影响，仍持续记录请求', () async {
     final usage = CloudUsageService();
-    await expectLater(
-      usage.setLimit(CloudUsageKind.llm, null),
-      throwsA(isA<ParentAccessDenied>()),
-    );
-    expect(usage.limit(CloudUsageKind.llm), 30);
-    await usage.reserve(CloudUsageKind.llm);
-    expect(usage.used(CloudUsageKind.llm), 1);
+    for (final kind in CloudUsageKind.values) {
+      await HiveBoxes.settings.put('cloud_daily_limit_${kind.key}', 0);
+      await usage.reserve(kind);
+      await usage.reserve(kind);
+      expect(usage.used(kind), 2);
+    }
   });
 
-  test('默认每日AI30/识别60/云朗读120，生图不设应用内每日上限', () async {
-    await unlockParentForTesting();
-    final usage = CloudUsageService();
-    expect(CloudUsageKind.values.map(usage.limit), [30, 60, 120, null]);
-    await usage.setLimit(CloudUsageKind.llm, 0);
-    await expectLater(
-      usage.reserve(CloudUsageKind.llm),
-      throwsA(isA<CloudQuotaExceededException>()),
-    );
-    await usage.setLimit(CloudUsageKind.llm, null);
-    expect(usage.limit(CloudUsageKind.llm), isNull);
-    await usage.reserve(CloudUsageKind.llm);
-  });
-
-  test('生图忽略旧备份额度并允许持续预留，只保留请求用量统计', () async {
-    await unlockParentForTesting();
-    final usage = CloudUsageService();
-    await HiveBoxes.settings.put('cloud_daily_limit_image', 0);
-
-    expect(usage.limit(CloudUsageKind.imageGeneration), isNull);
-    await expectLater(
-      usage.setLimit(CloudUsageKind.imageGeneration, 1),
-      throwsA(isA<FormatException>()),
-    );
-    await usage.reserve(CloudUsageKind.imageGeneration);
-    await usage.reserve(CloudUsageKind.imageGeneration);
-
-    expect(usage.used(CloudUsageKind.imageGeneration), 2);
-    expect(usage.limit(CloudUsageKind.imageGeneration), isNull);
-  });
-
-  test('多个实例并发请求也不能超额，拒绝的请求不计数', () async {
-    await unlockParentForTesting();
+  test('多个实例并发请求均可使用且准确累计用量', () async {
     final first = CloudUsageService();
     final second = CloudUsageService();
-    await first.setLimit(CloudUsageKind.llm, 3);
     final accepted = await Future.wait(
       List.generate(20, (index) async {
-        try {
-          await (index.isEven ? first : second).reserve(CloudUsageKind.llm);
-          return true;
-        } on CloudQuotaExceededException {
-          return false;
-        }
+        await (index.isEven ? first : second).reserve(CloudUsageKind.llm);
+        return true;
       }),
     );
-    expect(accepted.where((value) => value), hasLength(3));
-    expect(second.used(CloudUsageKind.llm), 3);
+    expect(accepted, everyElement(isTrue));
+    expect(second.used(CloudUsageKind.llm), 20);
   });
 
-  test('额度及用量跨实例保留，备份只迁移额度而保留本机用量', () async {
+  test('旧备份额度不阻止使用，用量跨实例保留且不随备份覆盖', () async {
     await unlockParentForTesting();
     var now = DateTime(2026, 10, 16, 23, 59);
     final usage = CloudUsageService(clock: () => now);
-    await usage.setLimit(CloudUsageKind.asr, 1);
+    await HiveBoxes.settings.put('cloud_daily_limit_asr', 1);
     await usage.reserve(CloudUsageKind.asr);
     final backup = BackupService();
     final json = await backup.exportToJson();
-    // 家长额度配置可迁移，用量是设备事实，恢复不能降低本机已用量。
+    // 旧版本的设置仍可能随旧备份迁移，但不再限制请求。
     expect(json, contains('cloud_daily_limit'));
     expect(json, isNot(contains('cloud_usage')));
     final legacy = jsonDecode(json) as Map<String, dynamic>;
@@ -126,86 +82,21 @@ void main() {
     await HiveBoxes.init();
     final reopened = CloudUsageService(clock: () => now);
     expect(reopened.used(CloudUsageKind.asr), 1);
-    expect(reopened.limit(CloudUsageKind.asr), 1);
-    await expectLater(
-      reopened.reserve(CloudUsageKind.asr),
-      throwsA(isA<CloudQuotaExceededException>()),
-    );
+    await reopened.reserve(CloudUsageKind.asr);
+    expect(reopened.used(CloudUsageKind.asr), 2);
     now = DateTime(2026, 10, 17);
     expect(usage.used(CloudUsageKind.asr), 0);
     await usage.reserve(CloudUsageKind.asr);
     expect(usage.used(CloudUsageKind.asr), 1);
   });
 
-  test('AI/识别/云朗读的0额度均在HTTP之前拒绝', () async {
-    await unlockParentForTesting();
-    var sends = 0;
-    final httpClient = MockClient((request) async {
-      sends++;
-      return http.Response('', 500);
-    });
+  test('旧备份中的零额度不影响任何服务的用量记录', () async {
     final usage = CloudUsageService();
-    for (final kind in CloudUsageKind.values.where(
-      (kind) => kind != CloudUsageKind.imageGeneration,
-    )) {
-      await usage.setLimit(kind, 0);
+    for (final kind in CloudUsageKind.values) {
+      await HiveBoxes.settings.put('cloud_daily_limit_${kind.key}', 0);
+      await usage.reserve(kind);
     }
-    final llm = LlmClient(httpClient: httpClient, usage: usage);
-    await expectLater(
-      llm.explain(
-        config: const LlmConfig(
-          baseUrl: 'https://api.example.com',
-          apiKey: 'key',
-          model: 'm',
-        ),
-        systemPrompt: '',
-        userPrompt: '',
-      ),
-      throwsA(isA<LlmNetworkError>()),
-    );
-    await expectLater(
-      llm
-          .chatStream(
-            config: const LlmConfig(
-              baseUrl: 'https://api.example.com',
-              apiKey: 'key',
-              model: 'm',
-            ),
-            systemPrompt: '学习助手',
-            messages: const [],
-          )
-          .toList(),
-      throwsA(isA<LlmNetworkError>()),
-    );
-    final asr = TencentAsrClient(httpClient: httpClient, usage: usage);
-    await expectLater(
-      asr.recognizePcm16(
-        pcmBytes: Uint8List.fromList([0, 0]),
-        credentials: const TencentAsrCredentials(
-          secretId: 'id',
-          secretKey: 'secret',
-        ),
-      ),
-      throwsA(
-        isA<TencentAsrException>().having(
-          (e) => e.kind,
-          'kind',
-          TencentAsrErrorKind.quota,
-        ),
-      ),
-    );
-    final tts = WorkerTtsClient(httpClient: httpClient, usage: usage);
-    await expectLater(
-      tts.verify(
-        WorkerTtsConfig(
-          base: Uri.parse('https://tts.example.com'),
-          apiKey: 'key',
-        ),
-      ),
-      throwsA(isA<CloudQuotaExceededException>()),
-    );
-    expect(sends, 0);
-    expect(CloudUsageKind.values.map(usage.used), everyElement(0));
+    expect(CloudUsageKind.values.map(usage.used), everyElement(1));
   });
 
   const config = LlmConfig(
@@ -228,10 +119,8 @@ void main() {
     200,
   );
 
-  test('失败不扣次，成功后才达额，连接测试不扣且可在达额后使用', () async {
-    await unlockParentForTesting();
+  test('失败不扣成功次数，多次成功均可使用且连接测试不扣次', () async {
     final usage = CloudUsageService();
-    await usage.setLimit(CloudUsageKind.llm, 1);
     var sends = 0;
     var fail = true;
     LlmClient client() => LlmClient(
@@ -260,14 +149,19 @@ void main() {
       '有效回答',
     );
     expect(usage.used(CloudUsageKind.llm), 1);
-    await expectLater(
-      retry.explain(config: config, systemPrompt: '', userPrompt: ''),
-      throwsA(isA<LlmNetworkError>()),
+    expect(
+      (await retry.explain(
+        config: config,
+        systemPrompt: '',
+        userPrompt: '',
+      )).text,
+      '有效回答',
     );
-    expect(sends, 2);
-    await retry.testConnection(config);
+    expect(usage.used(CloudUsageKind.llm), 2);
     expect(sends, 3);
-    expect(usage.used(CloudUsageKind.llm), 1);
+    await retry.testConnection(config);
+    expect(sends, 4);
+    expect(usage.used(CloudUsageKind.llm), 2);
   });
 
   for (final crossProvider in [false, true]) {
@@ -275,10 +169,8 @@ void main() {
       test(
         '${crossProvider ? '跨供应商' : '模型'}重试${succeeds ? '最终成功只扣一次' : '全部失败不扣次'}',
         () async {
-          await unlockParentForTesting();
           var sends = 0;
           final usage = CloudUsageService();
-          await usage.setLimit(CloudUsageKind.llm, 1);
           final promoted = <String>[];
           final client = LlmClient(
             usage: usage,
@@ -327,9 +219,7 @@ void main() {
   }
 
   test('升级后保留旧请求计数但不拿它判断成功次数，成功计数跨重启保留', () async {
-    await unlockParentForTesting();
     final usage = CloudUsageService();
-    await usage.setLimit(CloudUsageKind.llm, 1);
     final oldKey = 'cloud_usage:${usage.dayKey}:llm';
     await HiveBoxes.meta.put(oldKey, 30);
     expect(usage.used(CloudUsageKind.llm), 0);
@@ -339,10 +229,8 @@ void main() {
     await HiveBoxes.close();
     await HiveBoxes.init();
     expect(CloudUsageService().used(CloudUsageKind.llm), 1);
-    await expectLater(
-      CloudUsageService().trackLlmSuccess(() async => '不应执行'),
-      throwsA(isA<CloudQuotaExceededException>()),
-    );
+    await CloudUsageService().trackLlmSuccess(() async => '继续使用');
+    expect(CloudUsageService().used(CloudUsageKind.llm), 2);
   });
 
   test('嵌套客户端操作和内部流合并一次，工具结果不单独扣次', () async {
@@ -358,10 +246,8 @@ void main() {
     expect(usage.used(CloudUsageKind.llm), 1);
   });
 
-  test('在途名额不落盘且区分忙碌提示，失败释放名额后可继续请求', () async {
-    await unlockParentForTesting();
+  test('在途 AI 不计成功次数，并发成功可以完成且失败释放上下文', () async {
     final usage = CloudUsageService();
-    await usage.setLimit(CloudUsageKind.llm, 1);
     final started = Completer<void>();
     final finish = Completer<void>();
     final first = usage.trackLlmSuccess(() async {
@@ -372,20 +258,12 @@ void main() {
     final failure = expectLater(first, throwsStateError);
     await started.future;
     expect(usage.used(CloudUsageKind.llm), 0);
-    await expectLater(
-      CloudUsageService().trackLlmSuccess(() async => '不应执行'),
-      throwsA(
-        isA<CloudQuotaExceededException>().having(
-          (error) => error.message,
-          'message',
-          'AI 正在处理中，请稍后重试',
-        ),
-      ),
-    );
+    await CloudUsageService().trackLlmSuccess(() async => '并发成功');
+    expect(usage.used(CloudUsageKind.llm), 1);
     finish.complete();
     await failure;
     await usage.trackLlmSuccess(() async => '成功');
-    expect(usage.used(CloudUsageKind.llm), 1);
+    expect(usage.used(CloudUsageKind.llm), 2);
   });
 
   test('无效结果与完成前取消不扣，队列仍可接受成功结果', () async {
@@ -426,10 +304,8 @@ void main() {
   });
 
   test('跨午夜按操作开始日计次，新一天可独立使用且清理过期用量', () async {
-    await unlockParentForTesting();
     var now = DateTime(2026, 10, 16, 23, 59);
     final usage = CloudUsageService(clock: () => now);
-    await usage.setLimit(CloudUsageKind.llm, 1);
     await HiveBoxes.meta.put('cloud_usage:2026-09-01:llm', 10);
     await usage.trackLlmSuccess(() async {
       now = DateTime(2026, 10, 17);
@@ -446,9 +322,7 @@ void main() {
       test(
         '${explain ? '讲解' : '助手'}流遇到 $ending ${ending == 'stop' ? '正常完成才扣次' : '不扣次数'}',
         () async {
-          await unlockParentForTesting();
           final usage = CloudUsageService();
-          await usage.setLimit(CloudUsageKind.llm, 1);
           String event(Map<String, Object?> payload) =>
               'data: ${jsonEncode(payload)}\n\n';
           final partial = event({

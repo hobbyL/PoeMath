@@ -18,11 +18,15 @@ import 'package:go_router/go_router.dart';
 
 import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/core/services/llm/chat_message.dart';
+import 'package:poemath/core/services/speech/preferred_speech_recognition_service.dart';
+import 'package:poemath/core/services/speech/speech_recognition_models.dart';
+import 'package:poemath/core/services/speech/tencent_speech_recognition_service.dart';
 import 'package:poemath/core/services/tts/markdown_speech_text.dart';
 import 'package:poemath/core/services/tts_service.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/utils/logger.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
+import 'package:poemath/core/widgets/speech_recognition_consent.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/features/assistant/assistant_chat_controller.dart';
 import 'package:poemath/features/assistant/assistant_chat_state.dart';
@@ -41,7 +45,9 @@ class AssistantPage extends ConsumerStatefulWidget {
   ConsumerState<AssistantPage> createState() => _AssistantPageState();
 }
 
-class _AssistantPageState extends ConsumerState<AssistantPage> {
+class _AssistantPageState extends ConsumerState<AssistantPage>
+    with WidgetsBindingObserver {
+  final TextEditingController _inputController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   bool _followLatest = true;
   bool _scrollScheduled = false;
@@ -51,6 +57,15 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
 
   /// TTS 服务（dispose 阶段 ref 不可用，initState 先捕获）。
   late final TtsService _tts;
+
+  /// 本页独占的语音识别服务，按用户当前选择的模式识别。
+  SpeechRecognitionService? _speechService;
+  StreamSubscription<String>? _speechTranscriptSubscription;
+  int _speechGeneration = 0;
+  bool _voicePreparing = false;
+  bool _voiceRecording = false;
+  bool _voiceStopping = false;
+  String _voiceBaseText = '';
 
   /// 正在朗读的回答（对象身份跟踪：重发截断 / 切换会话后据此停播）。
   ChatMessage? _speakingMessage;
@@ -72,6 +87,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _session = ref.read(assistantSessionProvider.notifier);
     _tts = ref.read(ttsServiceProvider);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -86,6 +102,17 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _speechGeneration++;
+    final speechSubscription = _speechTranscriptSubscription;
+    _speechTranscriptSubscription = null;
+    unawaited(speechSubscription?.cancel());
+    final speechService = _speechService;
+    _speechService = null;
+    if (speechService != null) {
+      unawaited(_disposeSpeechService(speechService, cancel: true));
+    }
+    _inputController.dispose();
     // 仅丢弃在途流晚到回调，不写状态（避免对已卸载 element markNeedsBuild）。
     _session.discardPending();
     // 退出页面即停朗读（同讲解弹层「关闭停播」）：stop 同步段递增服务
@@ -103,6 +130,218 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     _scrollController.dispose();
     super.dispose();
   }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      unawaited(_cancelVoiceInput());
+    }
+  }
+
+  Future<void> _startVoiceInput() async {
+    if (!mounted ||
+        _voicePreparing ||
+        _voiceRecording ||
+        _voiceStopping ||
+        ref.read(assistantChatControllerProvider).isBusy) {
+      return;
+    }
+
+    final generation = ++_speechGeneration;
+    final feedback = AppFeedback.targetOf(context);
+    final settings = ref.read(settingsRepositoryProvider);
+    final speechFactory = ref.read(speechRecognitionServiceFactoryProvider);
+    SpeechRecognitionService? speech;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _voicePreparing = true);
+    try {
+      if (!await ensureSpeechRecognitionConsent(context, settings)) {
+        if (mounted && generation == _speechGeneration) {
+          setState(() => _voicePreparing = false);
+        }
+        return;
+      }
+      if (!mounted || generation != _speechGeneration) return;
+
+      _voiceBaseText = _inputController.text;
+      speech = speechFactory();
+      _speechService = speech;
+      await speech.initialize();
+      if (!mounted || generation != _speechGeneration) return;
+
+      await _stopSpeechTranscriptUpdates();
+      if (speech is StreamingSpeechRecognitionService) {
+        _speechTranscriptSubscription =
+            (speech as StreamingSpeechRecognitionService).transcriptStream
+                .listen((text) {
+                  if (!mounted || generation != _speechGeneration) return;
+                  _applyVoiceTranscript(text);
+                });
+      }
+
+      await speech.start();
+      if (!mounted || generation != _speechGeneration) return;
+      setState(() {
+        _voicePreparing = false;
+        _voiceRecording = true;
+      });
+    } on Object catch (error, stackTrace) {
+      AppLogger.e(
+        'AI 助手语音输入启动失败',
+        tag: 'Assistant',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (generation != _speechGeneration) return;
+      await _stopSpeechTranscriptUpdates();
+      if (speech != null) {
+        await _disposeSpeechService(speech, cancel: true);
+      }
+      if (mounted && generation == _speechGeneration) {
+        _setComposerText(_voiceBaseText);
+        setState(() {
+          _voicePreparing = false;
+          _voiceRecording = false;
+          _voiceStopping = false;
+        });
+        feedback.show(_speechInputError(error), kind: AppFeedbackKind.error);
+      }
+    }
+  }
+
+  Future<void> _stopVoiceInput() async {
+    if (!mounted || !_voiceRecording) return;
+    final speech = _speechService;
+    if (speech == null) return;
+    final generation = _speechGeneration;
+    final feedback = AppFeedback.targetOf(context);
+    var cancelAfterStop = false;
+    setState(() {
+      _voiceRecording = false;
+      _voiceStopping = true;
+    });
+    try {
+      final result = await speech.stop();
+      if (!mounted || generation != _speechGeneration) return;
+      // 流式服务可能已经给出有效修订，但结束结果为空。此时保留输入框
+      // 中的最后一版实时转写，避免停止录音时把它清掉。
+      if (result.text.trim().isNotEmpty) {
+        _applyVoiceTranscript(result.text);
+      }
+      if (result.usedFallback) {
+        feedback.show('实时识别资源包暂不可用，本次已在录音结束后完成识别。', kind: AppFeedbackKind.info);
+      }
+    } on Object catch (error, stackTrace) {
+      AppLogger.e(
+        'AI 助手语音识别失败',
+        tag: 'Assistant',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted && generation == _speechGeneration) {
+        feedback.show(_speechInputError(error), kind: AppFeedbackKind.error);
+      }
+      cancelAfterStop = true;
+    } finally {
+      if (generation == _speechGeneration) {
+        await _stopSpeechTranscriptUpdates();
+        await _disposeSpeechService(speech, cancel: cancelAfterStop);
+        if (mounted) setState(() => _voiceStopping = false);
+      }
+    }
+  }
+
+  Future<void> _cancelVoiceInput() async {
+    if (!_voicePreparing && !_voiceRecording && !_voiceStopping) return;
+    _speechGeneration++;
+    final speech = _speechService;
+    _speechService = null;
+    final subscription = _speechTranscriptSubscription;
+    _speechTranscriptSubscription = null;
+    if (mounted) {
+      setState(() {
+        _voicePreparing = false;
+        _voiceRecording = false;
+        _voiceStopping = false;
+      });
+    }
+    try {
+      await subscription?.cancel();
+      if (speech != null) {
+        await _disposeSpeechService(speech, cancel: true);
+      }
+    } on Object catch (error, stackTrace) {
+      AppLogger.e(
+        '取消 AI 助手语音输入失败',
+        tag: 'Assistant',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
+  Future<void> _stopSpeechTranscriptUpdates() async {
+    final subscription = _speechTranscriptSubscription;
+    _speechTranscriptSubscription = null;
+    await subscription?.cancel();
+  }
+
+  Future<void> _disposeSpeechService(
+    SpeechRecognitionService speech, {
+    required bool cancel,
+  }) async {
+    if (identical(_speechService, speech)) _speechService = null;
+    if (cancel) {
+      try {
+        await speech.cancel();
+      } on Object catch (error, stackTrace) {
+        AppLogger.e(
+          '取消 AI 助手语音输入失败',
+          tag: 'Assistant',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+    }
+    try {
+      await speech.dispose();
+    } on Object catch (error, stackTrace) {
+      AppLogger.e(
+        '释放 AI 助手语音识别服务失败',
+        tag: 'Assistant',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
+  void _applyVoiceTranscript(String transcript) {
+    final recognized = transcript.trim();
+    if (recognized.isEmpty) {
+      _setComposerText(_voiceBaseText);
+      return;
+    }
+    final prefix = _voiceBaseText;
+    final separator =
+        prefix.isEmpty || prefix.endsWith('\n') || prefix.endsWith(' ')
+        ? ''
+        : '\n';
+    _setComposerText('$prefix$separator$recognized');
+  }
+
+  void _setComposerText(String text) {
+    _inputController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
+  String _speechInputError(Object error) => switch (error) {
+    SpeechPermissionDeniedException() => '未获得麦克风权限，请在系统设置中允许访问麦克风后重试。',
+    SpeechRecognitionException() => error.message,
+    _ => '语音识别暂时不可用，请检查网络或语音识别设置后重试。',
+  };
 
   void _scrollToBottomSoon() {
     if (_scrollScheduled) return;
@@ -246,7 +485,13 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
         if (chatState.isError && chatState.message != null)
           _buildErrorBanner(theme, chatState.message!),
         ChatInputBar(
+          controller: _inputController,
           isBusy: chatState.isBusy,
+          isVoicePreparing: _voicePreparing,
+          isVoiceRecording: _voiceRecording,
+          isVoiceStopping: _voiceStopping,
+          onStartVoice: _startVoiceInput,
+          onStopVoice: _stopVoiceInput,
           onSend: (text) {
             _showLatest();
             ref.read(assistantSessionProvider.notifier).send(text);

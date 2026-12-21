@@ -16,12 +16,24 @@ import 'package:poemath/core/theme/design_tokens.dart';
 class ChatInputBar extends StatefulWidget {
   const ChatInputBar({
     super.key,
+    required this.controller,
     required this.isBusy,
+    required this.isVoicePreparing,
+    required this.isVoiceRecording,
+    required this.isVoiceStopping,
+    required this.onStartVoice,
+    required this.onStopVoice,
     required this.onSend,
     required this.onStop,
   });
 
+  final TextEditingController controller;
   final bool isBusy;
+  final bool isVoicePreparing;
+  final bool isVoiceRecording;
+  final bool isVoiceStopping;
+  final VoidCallback onStartVoice;
+  final VoidCallback onStopVoice;
   final ValueChanged<String> onSend;
   final VoidCallback onStop;
 
@@ -30,32 +42,40 @@ class ChatInputBar extends StatefulWidget {
 }
 
 class _ChatInputBarState extends State<ChatInputBar> {
-  final TextEditingController _controller = TextEditingController();
   bool _canSend = false;
 
   @override
   void initState() {
     super.initState();
-    _controller.addListener(_onTextChanged);
+    _canSend = widget.controller.text.trim().isNotEmpty;
+    widget.controller.addListener(_onTextChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant ChatInputBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller == widget.controller) return;
+    oldWidget.controller.removeListener(_onTextChanged);
+    widget.controller.addListener(_onTextChanged);
+    _canSend = widget.controller.text.trim().isNotEmpty;
   }
 
   @override
   void dispose() {
-    _controller.removeListener(_onTextChanged);
-    _controller.dispose();
+    widget.controller.removeListener(_onTextChanged);
     super.dispose();
   }
 
   void _onTextChanged() {
-    final canSend = _controller.text.trim().isNotEmpty;
+    final canSend = widget.controller.text.trim().isNotEmpty;
     if (canSend != _canSend) setState(() => _canSend = canSend);
   }
 
   void _handleSend() {
-    final text = _controller.text.trim();
+    final text = widget.controller.text.trim();
     if (text.isEmpty) return;
     widget.onSend(text);
-    _controller.clear();
+    widget.controller.clear();
   }
 
   @override
@@ -71,12 +91,25 @@ class _ChatInputBarState extends State<ChatInputBar> {
           children: <Widget>[
             Expanded(
               child: TextField(
-                controller: _controller,
+                controller: widget.controller,
+                readOnly:
+                    widget.isVoicePreparing ||
+                    widget.isVoiceRecording ||
+                    widget.isVoiceStopping,
                 minLines: 1,
                 maxLines: 5,
                 textInputAction: TextInputAction.newline,
                 decoration: InputDecoration(
-                  hintText: '问问 AI 助手…',
+                  hintText: switch ((
+                    widget.isVoicePreparing,
+                    widget.isVoiceRecording,
+                    widget.isVoiceStopping,
+                  )) {
+                    (true, _, _) => '正在准备语音输入…',
+                    (_, true, _) => '正在录音，点麦克风结束…',
+                    (_, _, true) => '正在识别语音…',
+                    _ => '问问 AI 助手…',
+                  },
                   filled: true,
                   fillColor: theme.colorScheme.surfaceContainerHighest,
                   contentPadding: const EdgeInsets.symmetric(
@@ -84,14 +117,17 @@ class _ChatInputBarState extends State<ChatInputBar> {
                     vertical: SpacingTokens.sm + 2,
                   ),
                   border: OutlineInputBorder(
-                    borderRadius:
-                        BorderRadius.circular(SpacingTokens.radiusLarge),
+                    borderRadius: BorderRadius.circular(
+                      SpacingTokens.radiusLarge,
+                    ),
                     borderSide: BorderSide.none,
                   ),
                 ),
               ),
             ),
             const SizedBox(width: SpacingTokens.sm),
+            _buildVoiceButton(theme),
+            const SizedBox(width: SpacingTokens.xs),
             _buildButton(theme),
           ],
         ),
@@ -111,10 +147,50 @@ class _ChatInputBarState extends State<ChatInputBar> {
         ),
       );
     }
+    if (widget.isVoicePreparing ||
+        widget.isVoiceRecording ||
+        widget.isVoiceStopping) {
+      return const IconButton.filled(
+        onPressed: null,
+        icon: Icon(Icons.arrow_upward),
+        tooltip: '语音识别完成后发送',
+      );
+    }
     return IconButton.filled(
       onPressed: _canSend ? _handleSend : null,
       icon: const Icon(Icons.arrow_upward),
       tooltip: '发送',
+    );
+  }
+
+  Widget _buildVoiceButton(ThemeData theme) {
+    if (widget.isVoicePreparing || widget.isVoiceStopping) {
+      return IconButton(
+        onPressed: null,
+        tooltip: widget.isVoicePreparing ? '正在准备麦克风' : '正在识别语音',
+        icon: const SizedBox.square(
+          dimension: 18,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+
+    if (widget.isVoiceRecording) {
+      return IconButton.filled(
+        onPressed: widget.onStopVoice,
+        icon: const Icon(Icons.stop),
+        tooltip: '结束语音输入',
+        style: IconButton.styleFrom(
+          backgroundColor: theme.colorScheme.error,
+          foregroundColor: theme.colorScheme.onError,
+        ),
+      );
+    }
+
+    return IconButton(
+      onPressed: widget.isBusy ? null : widget.onStartVoice,
+      icon: const Icon(Icons.mic_none_outlined),
+      tooltip: '开始语音输入',
     );
   }
 }

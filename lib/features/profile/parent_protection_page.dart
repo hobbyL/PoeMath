@@ -138,55 +138,6 @@ class _ParentProtectionPageState extends State<ParentProtectionPage> {
     }
   }
 
-  Future<void> _changeLimit(CloudUsageKind kind) async {
-    if (!await ensureParentAccess(context) || !mounted) return;
-    final usage = CloudUsageService.instance;
-    final input = TextEditingController(
-      text: usage.limit(kind)?.toString() ?? '',
-    );
-    final value = await showDialog<String>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(
-          kind == CloudUsageKind.llm ? 'AI每日成功次数' : '${kind.label}每日请求额度',
-        ),
-        content: TextField(
-          controller: input,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(
-            labelText: '0–100000，留空表示不限',
-            helperText: '0 表示暂停此类云请求',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, input.text.trim()),
-            child: const Text('保存'),
-          ),
-        ],
-      ),
-    );
-    // 路由退出动画结束后再释放输入控制器。
-    WidgetsBinding.instance.addPostFrameCallback((_) => input.dispose());
-    if (value != null && mounted) {
-      try {
-        assertParentAccess(context);
-        final parsed = value.isEmpty ? null : int.tryParse(value);
-        if (value.isNotEmpty && parsed == null) {
-          throw const FormatException('请输入有效整数');
-        }
-        await usage.setLimit(kind, parsed);
-      } on Object catch (error) {
-        if (mounted) setState(() => _error = '$error');
-      }
-      if (mounted) setState(() {});
-    }
-  }
-
   @override
   void dispose() {
     _pin.dispose();
@@ -335,16 +286,11 @@ class _ParentProtectionPageState extends State<ParentProtectionPage> {
                 iconColor: theme.colorScheme.primary,
                 title: kind.label,
                 subtitle:
-                    '${kind == CloudUsageKind.llm ? '已成功' : '已用'} ${usage.used(kind)} 次 · ${usage.limit(kind) == null ? '不限' : '每日上限 ${usage.limit(kind)} 次'}',
-                onTap: kind == CloudUsageKind.imageGeneration
-                    ? null
-                    : () => _changeLimit(kind),
+                    '${kind == CloudUsageKind.llm ? '今日成功' : '今日使用'} ${usage.used(kind)} 次',
               ),
             ],
             const SizedBox(height: SpacingTokens.md),
-            const Text(
-              '默认每天 AI 成功 30 次、语音识别 60 次、云朗读 120 次。图片生成不设应用内每日上限；其余项目可按需调整、暂停或设为不限。',
-            ),
+            const Text('本应用不限制每日云服务使用次数。这里显示本机今日用量，历史页展示近 7 天趋势，本机记录保留 32 天。'),
             const SizedBox(height: SpacingTokens.sm),
             const Text(
               'AI 按成功结果计次：一次完整回答、讲解或有效生成扣 1 次，同轮工具探测、自动重试、失败、取消和连接测试不扣。旧版 AI 请求计数不沿用。图片生成、识别和云朗读按实际请求计次，失败、验证与重试也计数；朗读缓存和本地朗读不计。用量跨重启保留，不随备份重置。图片生成的可用性和费用仍受供应商账户配额与计费规则影响。',

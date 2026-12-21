@@ -17,8 +17,13 @@ import 'package:mocktail/mocktail.dart';
 
 import 'package:poemath/core/services/llm/chat_completion.dart';
 import 'package:poemath/core/services/llm/chat_message.dart';
+import 'package:poemath/core/services/speech/preferred_speech_recognition_service.dart';
+import 'package:poemath/core/services/speech/speech_recognition_models.dart';
+import 'package:poemath/core/services/speech/tencent_speech_recognition_service.dart';
 import 'package:poemath/core/services/tts_service.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
+import 'package:poemath/data/hive/hive_boxes.dart';
+import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/features/assistant/assistant_chat_controller.dart';
 import 'package:poemath/features/assistant/assistant_chat_state.dart';
 import 'package:poemath/features/assistant/assistant_page.dart';
@@ -31,6 +36,63 @@ import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/hive_test_helper.dart';
 
 class _MockTtsService extends Mock implements TtsService {}
+
+class _FakeSpeechService
+    implements SpeechRecognitionService, StreamingSpeechRecognitionService {
+  final StreamController<String> _transcripts =
+      StreamController<String>.broadcast(sync: true);
+  @override
+  bool isRecording = false;
+  int startCount = 0;
+  int stopCount = 0;
+  int cancelCount = 0;
+  int disposeCount = 0;
+  Object? startError;
+  SpeechRecognitionResult result = const SpeechRecognitionResult(
+    text: '最终识别结果',
+    mode: 'offline',
+  );
+
+  @override
+  Stream<String> get transcriptStream => _transcripts.stream;
+
+  @override
+  String get recognitionMode => 'offline';
+
+  @override
+  bool get usedFallback => false;
+
+  void emitTranscript(String text) => _transcripts.add(text);
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<void> start() async {
+    startCount++;
+    if (startError case final error?) throw error;
+    isRecording = true;
+  }
+
+  @override
+  Future<SpeechRecognitionResult> stop() async {
+    stopCount++;
+    isRecording = false;
+    return result;
+  }
+
+  @override
+  Future<void> cancel() async {
+    cancelCount++;
+    isRecording = false;
+  }
+
+  @override
+  Future<void> dispose() {
+    disposeCount++;
+    return Future<void>.value();
+  }
+}
 
 /// 固定状态的假对话控制器：build 返回目标状态，所有变更方法空操作，
 /// 使注入状态在渲染期间保持不变（不触发真实 chatStream / 网络）。
@@ -124,6 +186,7 @@ typedef _Harness = ({
 _Harness _harness(
   AssistantChatState chatState, {
   AssistantSessionState sessionState = const AssistantSessionState(),
+  _FakeSpeechService? speech,
 }) {
   final chat = _FakeChat(chatState);
   final session = _FakeSession(sessionState);
@@ -137,6 +200,8 @@ _Harness _harness(
       assistantChatControllerProvider.overrideWith(() => chat),
       assistantSessionProvider.overrideWith(() => session),
       ttsServiceProvider.overrideWithValue(tts),
+      if (speech != null)
+        speechRecognitionServiceFactoryProvider.overrideWithValue(() => speech),
     ],
   );
   addTearDown(container.dispose);
@@ -295,6 +360,128 @@ void main() {
     // 空输入 → 发送按钮在、停止按钮不在。
     expect(find.byIcon(Icons.arrow_upward), findsOneWidget);
     expect(find.byIcon(Icons.stop), findsNothing);
+    expect(find.byTooltip('开始语音输入'), findsOneWidget);
+  });
+
+  testWidgets('语音输入显示实时修订结果，结束后保留草稿并等待用户发送', (tester) async {
+    await tester.runAsync(
+      () => HiveBoxes.settings.put(
+        SettingsRepository.speechRecognitionModeKey,
+        SpeechRecognitionMode.offline.name,
+      ),
+    );
+    final speech = _FakeSpeechService();
+    final h = _harness(const AssistantChatState(), speech: speech);
+    await _pump(tester, h.container);
+    await tester.pumpAndSettle();
+
+    final input = find.byType(TextField);
+    await tester.enterText(input, '先输入的问题');
+    await tester.tap(find.byTooltip('开始语音输入'));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(speech.startCount, 1);
+    expect(find.byTooltip('结束语音输入'), findsOneWidget);
+
+    speech.emitTranscript('我想了解');
+    await tester.pump();
+    expect(tester.widget<TextField>(input).controller!.text, '先输入的问题\n我想了解');
+    speech.emitTranscript('我想了解分数怎么比较');
+    await tester.pump();
+    expect(
+      tester.widget<TextField>(input).controller!.text,
+      '先输入的问题\n我想了解分数怎么比较',
+    );
+
+    speech.result = const SpeechRecognitionResult(
+      text: '我想知道分数怎么比较',
+      mode: 'offline',
+    );
+    await tester.tap(find.byTooltip('结束语音输入'));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    expect(find.byTooltip('开始语音输入'), findsOneWidget);
+    expect(speech.stopCount, 1);
+    expect(
+      tester.widget<TextField>(input).controller!.text,
+      '先输入的问题\n我想知道分数怎么比较',
+    );
+    expect(h.session.sent, isEmpty);
+
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+    expect(h.session.sent, ['先输入的问题\n我想知道分数怎么比较']);
+    await _teardownAnim(tester);
+  });
+
+  testWidgets('麦克风权限拒绝时恢复输入并显示错误提示', (tester) async {
+    await tester.runAsync(
+      () => HiveBoxes.settings.put(
+        SettingsRepository.speechRecognitionModeKey,
+        SpeechRecognitionMode.offline.name,
+      ),
+    );
+    final speech = _FakeSpeechService()
+      ..startError = const SpeechPermissionDeniedException();
+    final h = _harness(const AssistantChatState(), speech: speech);
+    await _pump(tester, h.container);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '保留这段草稿');
+
+    await tester.tap(find.byTooltip('开始语音输入'));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('未获得麦克风权限，请在系统设置中允许访问麦克风后重试。'), findsOneWidget);
+    expect(find.byTooltip('开始语音输入'), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      '保留这段草稿',
+    );
+    expect(speech.cancelCount, 1);
+    expect(speech.disposeCount, 1);
+    await _teardownAnim(tester);
+  });
+
+  testWidgets('结束结果为空时保留最后一版实时识别草稿', (tester) async {
+    await tester.runAsync(
+      () => HiveBoxes.settings.put(
+        SettingsRepository.speechRecognitionModeKey,
+        SpeechRecognitionMode.offline.name,
+      ),
+    );
+    final speech = _FakeSpeechService()
+      ..result = const SpeechRecognitionResult(text: '', mode: 'offline');
+    final h = _harness(const AssistantChatState(), speech: speech);
+    await _pump(tester, h.container);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('开始语音输入'));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    speech.emitTranscript('实时识别草稿');
+    await tester.pump();
+    await tester.tap(find.byTooltip('结束语音输入'));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      '实时识别草稿',
+    );
+    expect(h.session.sent, isEmpty);
+    await _teardownAnim(tester);
   });
 
   testWidgets('清除上下文后：消息列表在清除点出现分割线', (tester) async {

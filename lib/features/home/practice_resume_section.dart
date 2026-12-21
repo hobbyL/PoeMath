@@ -229,6 +229,9 @@ class PracticeResumeSection extends ConsumerWidget {
                       ? draft['route'] as String
                       : '${draft['kind'] == 'math' ? AppRoutes.mathPractice : AppRoutes.wordProblemPractice}?resume=1',
                 ),
+          trailingPrefixGap: theme.appearance.ink
+              ? SpacingTokens.xs
+              : SpacingTokens.xs / 2,
           trailingPrefix: TextButton(
             style: TextButton.styleFrom(
               padding: EdgeInsets.zero,

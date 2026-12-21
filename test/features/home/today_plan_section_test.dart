@@ -7,6 +7,7 @@ import '../../helpers/app_feedback_test_host.dart';
 import 'package:go_router/go_router.dart';
 import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/core/theme/app_theme.dart';
+import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/poem.dart';
@@ -213,6 +214,7 @@ void main() {
       expect(find.text('今日练习清单 0/1'), findsOneWidget);
       expect(find.textContaining('年级'), findsNothing);
       expect(find.textContaining('每天首次生成后固定'), findsNothing);
+      final headingRect = tester.getRect(find.text('今日练习清单 0/1'));
       final taskCard = find.ancestor(
         of: find.text('新学 · 静夜思'),
         matching: find.byType(AppTile),
@@ -225,6 +227,11 @@ void main() {
       final cardRect = tester.getRect(taskCard);
       final arrowRect = tester.getRect(arrow);
       final adjustRect = tester.getRect(adjust);
+      expect(
+        cardRect.top - headingRect.bottom,
+        closeTo(SpacingTokens.sm, .1),
+        reason: '练习清单标题与卡片保持和其他首页区块一致的间距',
+      );
       expect(arrowRect.center.dy, closeTo(cardRect.center.dy, .01));
       expect(
         tester

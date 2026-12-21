@@ -647,6 +647,7 @@ void main() {
       expect(find.text('还差 1 首 · 去学诗词'), poem ? findsNothing : findsOneWidget);
       expect(find.text('还差 1 组 · 去练口算'), findsOneWidget);
       expect(find.text('今日学习目标 · 完成后可打卡'), findsOneWidget);
+      expect(find.text('今日练习清单提供额外复习建议，不影响打卡目标。'), findsNothing);
       final target = find.text(poem ? '还差 1 首 · 去学诗词' : '还差 1 组 · 去练口算');
       if (poem) {
         await tester.tap(find.text('去学诗词 1/4'));
