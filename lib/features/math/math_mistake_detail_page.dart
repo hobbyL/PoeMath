@@ -336,6 +336,9 @@ class MathMistakeDetailPage extends ConsumerWidget {
         ...lines.map((line) {
           final parts = line.split('|||');
           final description = parts.isNotEmpty ? parts[0] : '';
+          final calculationWork = parts.length > 3
+              ? parts[3].replaceAll(r'\n', '\n')
+              : '';
           return Padding(
             padding: const EdgeInsets.only(bottom: SpacingTokens.xs),
             child: Row(
@@ -343,7 +346,26 @@ class MathMistakeDetailPage extends ConsumerWidget {
               children: [
                 const Text('• ', style: TextStyle(fontWeight: FontWeight.bold)),
                 Expanded(
-                  child: Text(description, style: theme.textTheme.bodyMedium),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(description, style: theme.textTheme.bodyMedium),
+                      if (calculationWork.isNotEmpty) ...[
+                        const SizedBox(height: SpacingTokens.xs),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: SelectableText(
+                            calculationWork,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                              fontFamily: 'monospace',
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ],
             ),

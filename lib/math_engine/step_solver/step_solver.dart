@@ -2,7 +2,9 @@
 //
 // 分步解答生成器：为每道题生成面向小学生的自然语言解题步骤。
 
+import '../calculation_work_builder.dart';
 import '../models/answer_judgement.dart';
+import '../models/calculation_work.dart';
 import '../models/math_problem.dart';
 import '../models/number_value.dart';
 import '../validators/expression_evaluator.dart';
@@ -40,10 +42,27 @@ class StepSolver {
     final right =
         '${p.rightOperands[0]} ${p.rightOperators.single.symbol} ${p.rightOperands[1]}';
     return [
-      SolutionStep(description: '先算左边', expression: '$left = ${p.result}'),
+      SolutionStep(
+        description: '先算左边',
+        expression: '$left = ${p.result}',
+        calculationWork: CalculationWorkBuilder.build(
+          left: p.operands[0],
+          operator: p.operators.single,
+          right: p.operands[1],
+          result: p.result.asFraction,
+          resultForm: p.resultForm,
+        ),
+      ),
       SolutionStep(
         description: '再算右边',
         expression: '$right = ${p.compareTarget}',
+        calculationWork: CalculationWorkBuilder.build(
+          left: p.rightOperands[0],
+          operator: p.rightOperators.single,
+          right: p.rightOperands[1],
+          result: p.compareTarget!.asFraction,
+          resultForm: p.resultForm,
+        ),
       ),
       SolutionStep(
         description: '比较两边的结果',
@@ -82,6 +101,35 @@ class StepSolver {
       return '${values[0]} ${p.operators.single.symbol} ${values[1]} = ${format(value)}';
     }
 
+    CalculationWork calculationFor(int n) {
+      final values = List<NumberValue>.of(p.operands)
+        ..[index] = NumberValue.fromInt(n);
+      final result = ExpressionEvaluator.evaluate(values, p.operators)!;
+      return CalculationWorkBuilder.build(
+        left: values[0],
+        operator: p.operators.single,
+        right: values[1],
+        result: result,
+        resultForm: p.resultForm,
+      );
+    }
+
+    final thresholdLeft = p.operators.single == Operator.multiply
+        ? p.compareTarget!
+        : decreasing
+        ? p.operands[0]
+        : p.compareTarget!;
+    final thresholdOperator = p.operators.single == Operator.multiply
+        ? Operator.divide
+        : decreasing
+        ? Operator.divide
+        : Operator.multiply;
+    final thresholdRight = p.operators.single == Operator.multiply
+        ? p.operands[1]
+        : decreasing
+        ? p.compareTarget!
+        : p.operands[0];
+
     return [
       const SolutionStep(
         description: '空格填正整数；除法必须整除，商也必须是正整数。',
@@ -92,10 +140,18 @@ class StepSolver {
             ? '未知数作除数，用乘除法的关系确定范围，比较方向反转。'
             : '用乘除法的关系确定空格的取值范围。',
         expression: '空格 $sign ${format(threshold)}',
+        calculationWork: CalculationWorkBuilder.build(
+          left: thresholdLeft,
+          operator: thresholdOperator,
+          right: thresholdRight,
+          result: threshold,
+          resultForm: p.resultForm,
+        ),
       ),
       SolutionStep(
         description: '代入 ${p.answerText}，满足原不等式。',
         expression: expression(p.result.asInteger),
+        calculationWork: calculationFor(p.result.asInteger),
       ),
       if (neighbor != null)
         SolutionStep(
@@ -103,6 +159,7 @@ class StepSolver {
               '检验${maximum ? '下一个更大' : '上一个更小'}的${p.operators.single == Operator.divide ? '可整除的' : ''}正整数 $neighbor，已经不满足不等式；所以${maximum ? '最大' : '最小'}填 ${p.answerText}。',
           expression: expression(neighbor),
           resultHint: p.answerText,
+          calculationWork: calculationFor(neighbor),
         )
       else
         SolutionStep(
@@ -121,6 +178,14 @@ class StepSolver {
     // findMissing 模式下 result 是答案(缺失项)，需要用 expressionResult 做解题步骤
     final exprResult = problem.expressionResult ?? problem.result;
     final steps = <SolutionStep>[];
+    final hasExistingColumnSteps =
+        a.isInteger &&
+        b.isInteger &&
+        a.asInteger >= 0 &&
+        b.asInteger >= 0 &&
+        a.asInteger < 100 &&
+        b.asInteger < 100 &&
+        (op == Operator.add || a.asInteger >= b.asInteger);
 
     switch (op) {
       case Operator.add:
@@ -167,6 +232,14 @@ class StepSolver {
             description: '所以 $a + $b = $exprResult',
             expression: '$a + $b = $exprResult',
             resultHint: '$exprResult',
+            calculationWork: CalculationWorkBuilder.build(
+              left: a,
+              operator: op,
+              right: b,
+              result: exprResult.asFraction,
+              resultForm: problem.resultForm,
+              includePlaceSteps: !hasExistingColumnSteps,
+            ),
           ),
         );
 
@@ -213,6 +286,14 @@ class StepSolver {
             description: '所以 $a - $b = $exprResult',
             expression: '$a - $b = $exprResult',
             resultHint: '$exprResult',
+            calculationWork: CalculationWorkBuilder.build(
+              left: a,
+              operator: op,
+              right: b,
+              result: exprResult.asFraction,
+              resultForm: problem.resultForm,
+              includePlaceSteps: !hasExistingColumnSteps,
+            ),
           ),
         );
 
@@ -222,6 +303,13 @@ class StepSolver {
             description: '计算 $a × $b',
             expression: '$a × $b = $exprResult',
             resultHint: '$exprResult',
+            calculationWork: CalculationWorkBuilder.build(
+              left: a,
+              operator: op,
+              right: b,
+              result: exprResult.asFraction,
+              resultForm: problem.resultForm,
+            ),
           ),
         );
 
@@ -236,6 +324,14 @@ class StepSolver {
               description: '$dividend ÷ $divisor = $quotient…$remainder',
               expression: '$divisor × $quotient = ${divisor * quotient}',
               resultHint: '余 $remainder',
+              calculationWork: CalculationWorkBuilder.build(
+                left: a,
+                operator: op,
+                right: b,
+                result: exprResult.asFraction,
+                resultForm: problem.resultForm,
+                remainder: remainder,
+              ),
             ),
           );
           steps.add(
@@ -250,6 +346,13 @@ class StepSolver {
               description: '计算 $a ÷ $b',
               expression: '$a ÷ $b = $exprResult',
               resultHint: '$exprResult',
+              calculationWork: CalculationWorkBuilder.build(
+                left: a,
+                operator: op,
+                right: b,
+                result: exprResult.asFraction,
+                resultForm: problem.resultForm,
+              ),
             ),
           );
         }
@@ -302,6 +405,13 @@ class StepSolver {
           description: '${step.expression} = $text',
           expression: '${step.expression} = $text',
           resultHint: text,
+          calculationWork: CalculationWorkBuilder.build(
+            left: NumberValue.fromFractionObj(step.left),
+            operator: step.operator,
+            right: NumberValue.fromFractionObj(step.right),
+            result: step.value,
+            resultForm: problem.resultForm,
+          ),
         ),
       );
     }

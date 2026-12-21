@@ -25,6 +25,7 @@ import 'package:poemath/features/math/widgets/infinite_scratch_canvas.dart';
 import 'package:poemath/features/math/widgets/math_scratchpad_floating_panel.dart';
 import 'package:poemath/features/math/widgets/number_keypad.dart';
 import 'package:poemath/features/math/word_problem/word_problem_practice_page.dart';
+import 'package:poemath/features/math/widgets/calculation_work_view.dart';
 
 import '../../../helpers/app_feedback_test_host.dart';
 import '../../../helpers/hive_test_helper.dart';
@@ -434,6 +435,13 @@ void main() {
     expect(mistake.userAnswer, equals('9'));
     expect(mistake.problemText, contains('苹果'));
     expect(mistake.solutionStepsJson, contains('减法'));
+    expect(mistake.solutionStepsJson, contains('第1步计算'));
+    expect(mistake.solutionStepsJson, contains('个位不够减'));
+
+    await tester.tap(find.text('查看讲解'));
+    await tester.pump();
+    expect(find.byType(CalculationWorkView), findsOneWidget);
+    expect(find.textContaining('个位不够减'), findsOneWidget);
 
     final stored = HiveBoxes.llmProblems.get('default_p1');
     expect(stored!.done, isTrue);

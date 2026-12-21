@@ -3,6 +3,7 @@
 // 口算引擎模型 barrel export。
 
 export 'answer_judgement.dart';
+export 'calculation_work.dart';
 export 'difficulty_level.dart';
 export 'grade_config.dart';
 export 'math_problem.dart';

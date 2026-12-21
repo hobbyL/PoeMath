@@ -10,6 +10,7 @@ export 'presets/grade_presets.dart';
 export 'diagnostics/error_cause_labels.dart';
 export 'diagnostics/mistake_rule.dart';
 export 'step_solver/step_solver.dart';
+export 'calculation_work_builder.dart';
 export 'validators/constraint_checker.dart';
 export 'word_problem_skeleton.dart';
 export 'word_problem_catalog.dart';

@@ -42,6 +42,8 @@ import 'package:poemath/features/math/widgets/number_keypad.dart';
 import 'package:poemath/features/math/widgets/math_scratchpad_floating_panel.dart';
 import 'package:poemath/features/math/widgets/session_result_dialog.dart';
 import 'package:poemath/features/math/word_problem/word_problem_providers.dart';
+import 'package:poemath/features/math/word_problem/word_problem_calculation_steps.dart';
+import 'package:poemath/features/math/widgets/calculation_work_view.dart';
 
 class WordProblemPracticePage extends ConsumerStatefulWidget {
   const WordProblemPracticePage({
@@ -383,6 +385,9 @@ class _WordProblemPracticePageState
         final record = records[i];
         if (!record.isCorrect) {
           final problem = sessionProblems[i];
+          final explanation = WordProblemCalculationSteps.explanationWithWork(
+            problem,
+          );
           await mistakes.recordWrong(
             problemText: problem.questionText,
             correctAnswer: problem.answer.toString(),
@@ -390,9 +395,7 @@ class _WordProblemPracticePageState
             problemType: 'llm_word_problem',
             grade: problem.grade,
             semester: problem.semester,
-            solutionStepsJson: problem.explanation.isEmpty
-                ? null
-                : problem.explanation,
+            solutionStepsJson: explanation.isEmpty ? null : explanation,
             activityId: 'word_mistake_attempt:$_sessionId:$i',
           );
         }
@@ -852,6 +855,7 @@ class _WordProblemPracticePageState
   Widget _buildJudgementFeedback(BuildContext context) {
     final theme = Theme.of(context);
     final problem = _current;
+    final calculationSteps = WordProblemCalculationSteps.build(problem);
 
     return Container(
       width: double.infinity,
@@ -917,11 +921,27 @@ class _WordProblemPracticePageState
               if (_showExplanation)
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: Text(
-                    problem.explanation,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        problem.explanation,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      for (var i = 0; i < calculationSteps.length; i++) ...[
+                        const SizedBox(height: SpacingTokens.sm),
+                        Text(
+                          '第${i + 1}步计算',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        CalculationWorkView(work: calculationSteps[i].work),
+                      ],
+                    ],
                   ),
                 ),
             ],

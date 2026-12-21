@@ -726,7 +726,8 @@ class MathTextbookLearningRepository {
             : judgement.correctSteps
                   .map(
                     (step) =>
-                        '${step.description}|||${step.expression}|||${step.resultHint}',
+                        '${step.description}|||${step.expression}|||${step.resultHint}|||'
+                        '${step.calculationWork?.readableText.replaceAll('\n', r'\n') ?? ''}',
                   )
                   .join('\n'),
         activityId: 'math_textbook_mistake:${draft.operationIds[index]}',

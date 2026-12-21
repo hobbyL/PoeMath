@@ -10,6 +10,7 @@ import 'package:poemath/features/math/application/math_practice_state.dart';
 import 'package:poemath/features/math/widgets/math_ai_explain_sheet.dart';
 import 'package:poemath/features/math/widgets/math_scratchpad_floating_panel.dart';
 import 'package:poemath/features/math/widgets/math_text.dart';
+import 'package:poemath/features/math/widgets/calculation_work_view.dart';
 import 'package:poemath/features/math/widgets/number_keypad.dart';
 import 'package:poemath/features/math/widgets/vertical_calc_widget.dart';
 import 'package:poemath/features/math/widgets/vertical_process_input.dart';
@@ -483,8 +484,11 @@ class _MathPracticeViewState extends State<MathPracticeView> {
     final problem = _state.currentProblem!;
     final theme = Theme.of(context);
 
-    final feedbackRow = Row(
-      mainAxisSize: MainAxisSize.min,
+    final feedbackRow = Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: SpacingTokens.sm,
+      runSpacing: SpacingTokens.xs,
       children: [
         Icon(
           judgement.isCorrect
@@ -495,7 +499,6 @@ class _MathPracticeViewState extends State<MathPracticeView> {
               : theme.colorScheme.error,
           size: 24,
         ),
-        const SizedBox(width: SpacingTokens.sm),
         Text(
           judgement.isCorrect ? '回答正确！' : '再想想',
           style: theme.textTheme.titleSmall?.copyWith(
@@ -506,7 +509,6 @@ class _MathPracticeViewState extends State<MathPracticeView> {
           ),
         ),
         if (!judgement.isCorrect) ...[
-          const SizedBox(width: SpacingTokens.md),
           Text(
             '正确答案：${problem.answerText}',
             style: theme.textTheme.bodyMedium?.copyWith(
@@ -627,7 +629,7 @@ class _MathPracticeViewState extends State<MathPracticeView> {
                     if (i > 0) const SizedBox(height: SpacingTokens.sm),
                     Row(
                       mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Container(
                           key: ValueKey('math-practice-step-marker-${i + 1}'),
@@ -659,6 +661,8 @@ class _MathPracticeViewState extends State<MathPracticeView> {
                                   color: theme.colorScheme.onSurface,
                                 ),
                               ),
+                              if (steps[i].calculationWork case final work?)
+                                CalculationWorkView(work: work),
                               if (_shouldShowStepResultHint(
                                 steps[i],
                                 index: i,
