@@ -628,12 +628,18 @@ void main() {
     expect(stepsPosition.maxScrollExtent, greaterThan(0));
     final questionBeforeScroll = tester.getRect(question);
     final questionViewportRect = tester.getRect(questionViewport);
+    final stepsViewportRect = tester.getRect(stepsViewport);
     expect(questionBeforeScroll.top, greaterThanOrEqualTo(0));
     expect(
       questionBeforeScroll.bottom,
       lessThanOrEqualTo(questionViewportRect.bottom),
       reason:
           'question $questionBeforeScroll should remain within $questionViewportRect',
+    );
+    expect(
+      stepsViewportRect.top - questionBeforeScroll.bottom,
+      lessThanOrEqualTo(24),
+      reason: 'the steps area should follow the question without a large gap',
     );
 
     await tester.drag(stepsViewport, const Offset(0, -120));

@@ -811,29 +811,36 @@ class _WordProblemPracticePageState
                     fit: StackFit.expand,
                     children: [
                       if (keepQuestionVisible)
-                        Column(
-                          children: [
-                            Expanded(
-                              flex: 3,
-                              child: SingleChildScrollView(
-                                key: const ValueKey(
-                                  'word-problem-landscape-question-scroll',
+                        LayoutBuilder(
+                          builder: (context, constraints) => Column(
+                            children: [
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxHeight: constraints.maxHeight * 0.6,
                                 ),
-                                primary: false,
-                                child: Center(child: questionContent),
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: SingleChildScrollView(
-                                key: const ValueKey(
-                                  'word-problem-landscape-explanation-scroll',
+                                child: SingleChildScrollView(
+                                  key: const ValueKey(
+                                    'word-problem-landscape-question-scroll',
+                                  ),
+                                  primary: false,
+                                  child: Align(
+                                    alignment: Alignment.topCenter,
+                                    child: questionContent,
+                                  ),
                                 ),
-                                primary: false,
-                                child: _buildJudgementFeedback(context),
                               ),
-                            ),
-                          ],
+                              const SizedBox(height: SpacingTokens.sm),
+                              Expanded(
+                                child: SingleChildScrollView(
+                                  key: const ValueKey(
+                                    'word-problem-landscape-explanation-scroll',
+                                  ),
+                                  primary: false,
+                                  child: _buildJudgementFeedback(context),
+                                ),
+                              ),
+                            ],
+                          ),
                         )
                       else
                         LayoutBuilder(

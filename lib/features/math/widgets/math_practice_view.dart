@@ -437,36 +437,45 @@ class _MathPracticeViewState extends State<MathPracticeView> {
               !_state.judgement!.isCorrect &&
               _showSteps;
           if (keepQuestionVisible) {
-            return Column(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: SingleChildScrollView(
-                    key: const ValueKey(
-                      'math-practice-landscape-question-scroll',
+            return LayoutBuilder(
+              builder: (context, constraints) => Column(
+                children: [
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: constraints.maxHeight * 0.6,
                     ),
-                    primary: false,
-                    child: Center(child: questionContent),
-                  ),
-                ),
-                Expanded(
-                  flex: 2,
-                  child: SingleChildScrollView(
-                    key: const ValueKey('math-practice-landscape-steps-scroll'),
-                    primary: false,
-                    child: Column(
-                      children: [
-                        judgementFeedback!,
-                        const SizedBox(height: SpacingTokens.md),
-                        _buildStepsSection(
-                          context,
-                          showNextProblemButton: showNextProblemButton,
-                        ),
-                      ],
+                    child: SingleChildScrollView(
+                      key: const ValueKey(
+                        'math-practice-landscape-question-scroll',
+                      ),
+                      primary: false,
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: questionContent,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: SpacingTokens.sm),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      key: const ValueKey(
+                        'math-practice-landscape-steps-scroll',
+                      ),
+                      primary: false,
+                      child: Column(
+                        children: [
+                          judgementFeedback!,
+                          const SizedBox(height: SpacingTokens.md),
+                          _buildStepsSection(
+                            context,
+                            showNextProblemButton: showNextProblemButton,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             );
           }
           final question = Column(

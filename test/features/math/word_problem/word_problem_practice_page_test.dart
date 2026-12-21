@@ -492,6 +492,12 @@ void main() {
         .position;
     expect(explanationPosition.maxScrollExtent, greaterThan(0));
     final questionBeforeScroll = tester.getRect(question);
+    final explanationViewportRect = tester.getRect(explanationViewport);
+    expect(
+      explanationViewportRect.top - questionBeforeScroll.bottom,
+      lessThanOrEqualTo(24),
+      reason: 'the explanation should follow the question without a large gap',
+    );
 
     await tester.drag(explanationViewport, const Offset(0, -120));
     await tester.pump();
