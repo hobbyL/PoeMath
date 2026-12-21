@@ -146,11 +146,7 @@ class _TodayPlanSectionState extends ConsumerState<TodayPlanSection> {
                               )
                             : null,
                         titleMaxLines: 1,
-                        subtitle: task.completed
-                            ? '今日已完成'
-                            : _available(task)
-                            ? '开始这一项'
-                            : '内容已移除，今天不补发',
+                        subtitle: _subtitle(task),
                         onTap: task.completed || _opening || !_available(task)
                             ? null
                             : () => _open(task),
@@ -174,15 +170,36 @@ class _TodayPlanSectionState extends ConsumerState<TodayPlanSection> {
     TodayTaskKind.newPoem => Icons.menu_book_outlined,
   };
 
+  String _subtitle(TodayPlanTask task) {
+    if (task.completed) return '今日已完成';
+    if (task.kind == TodayTaskKind.mistake) {
+      final mistake = ref
+          .read(mathMistakeRepositoryProvider)
+          .getById(task.targetId);
+      if (mistake == null) return '内容已移除，今天不补发';
+      if (!mistake.answerConfirmed || mistake.correctAnswer.trim().isEmpty) {
+        return '标准答案待家长确认';
+      }
+      return '开始这一项';
+    }
+    return _available(task) ? '开始这一项' : '内容已移除，今天不补发';
+  }
+
   bool _available(TodayPlanTask task) => switch (task.kind) {
-    TodayTaskKind.mistake =>
-      ref.read(mathMistakeRepositoryProvider).getById(task.targetId) != null,
+    TodayTaskKind.mistake => _mistakeAvailable(task.targetId),
     TodayTaskKind.newPoem =>
       ref.read(poemRepositoryProvider).getById(task.targetId) != null,
     TodayTaskKind.review =>
       ref.read(poemRepositoryProvider).getById(task.targetId) != null &&
           ref.read(reviewRepositoryProvider).get(task.targetId) != null,
   };
+
+  bool _mistakeAvailable(String id) {
+    final mistake = ref.read(mathMistakeRepositoryProvider).getById(id);
+    return mistake != null &&
+        mistake.answerConfirmed &&
+        mistake.correctAnswer.trim().isNotEmpty;
+  }
 
   Future<void> _open(TodayPlanTask task) async {
     if (_opening) return;

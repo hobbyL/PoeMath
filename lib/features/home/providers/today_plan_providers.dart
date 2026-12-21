@@ -46,17 +46,21 @@ final todayPlanProvider = FutureProvider.autoDispose<TodayPlan>((ref) async {
         for (final review in due)
           if (poems.getById(review.poemId) case final poem?)
             TodayTaskCandidate(
-                id: poem.id,
-                title: poem.title,
-                baseline: reviews.completedReviewCount(poem.id),),
+              id: poem.id,
+              title: poem.title,
+              baseline: reviews.completedReviewCount(poem.id),
+            ),
       ],
       TodayTaskKind.mistake: [
         for (final mistake in mistakes.getAll())
-          if (mistake.isUnmastered || mistake.isConsolidationDue)
+          if (mistake.answerConfirmed &&
+              mistake.correctAnswer.trim().isNotEmpty &&
+              (mistake.isUnmastered || mistake.isConsolidationDue))
             TodayTaskCandidate(
-                id: mistake.id,
-                title: mistake.problemText,
-                baseline: mistake.retryCount,),
+              id: mistake.id,
+              title: mistake.problemText,
+              baseline: mistake.retryCount,
+            ),
       ],
       TodayTaskKind.newPoem: [
         for (final poem in requiredTextbookPoems(
@@ -67,9 +71,10 @@ final todayPlanProvider = FutureProvider.autoDispose<TodayPlan>((ref) async {
           if (progress.get(poem.id)?.status == null ||
               progress.get(poem.id)?.status == LearningStatus.notStarted)
             TodayTaskCandidate(
-                id: poem.id,
-                title: poem.title,
-                baseline: progress.get(poem.id)?.studyCount ?? 0,),
+              id: poem.id,
+              title: poem.title,
+              baseline: progress.get(poem.id)?.studyCount ?? 0,
+            ),
       ],
     },
   );

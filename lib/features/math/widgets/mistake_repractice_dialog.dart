@@ -34,6 +34,14 @@ Future<bool?> showMistakeRepractice(
     );
     return Future.value();
   }
+  if (!mistake.answerConfirmed || mistake.correctAnswer.trim().isEmpty) {
+    AppFeedback.show(
+      context,
+      '这道题的标准答案还未由家长确认，暂时不能回练',
+      kind: AppFeedbackKind.info,
+    );
+    return Future.value();
+  }
   return showDialog<bool>(
     context: context,
     barrierDismissible: barrierDismissible,
@@ -42,6 +50,7 @@ Future<bool?> showMistakeRepractice(
       problemText: mistake.problemText,
       correctAnswer: mistake.correctAnswer,
       problem: problem,
+      worksheetQuestion: mistake.worksheetSources.isNotEmpty,
     ),
   );
 }
@@ -55,12 +64,14 @@ class MistakeRepracticeDialog extends StatefulWidget {
     required this.problemText,
     required this.correctAnswer,
     this.problem,
+    this.worksheetQuestion = false,
     this.title = '再练一次',
   });
 
   final String problemText;
   final String correctAnswer;
   final MathProblem? problem;
+  final bool worksheetQuestion;
   final String title;
 
   @override
@@ -105,15 +116,22 @@ class _MistakeRepracticeDialogState extends State<MistakeRepracticeDialog> {
 
   // ============ 特殊键自适应（correctAnswer 是错题入库时的答案快照） ============
 
-  bool get _showEllipsis => widget.correctAnswer.contains('…');
+  bool get _showEllipsis => _normalizedCorrectAnswer.contains('…');
   bool get _isCompare =>
-      const ['<', '=', '>'].contains(_normalizedCorrectAnswer);
+      const ['<', '=', '>'].contains(_normalizedCorrectAnswer) ||
+      (widget.worksheetQuestion && _hasComparisonPlaceholder);
+
+  bool get _hasComparisonPlaceholder =>
+      RegExp(r'\\(?:bigcirc|circ|square)\b').hasMatch(widget.problemText) ||
+      RegExp(r'[○◯□▢]').hasMatch(widget.problemText);
 
   bool get _showSlash => _normalizedCorrectAnswer.contains('/');
 
   /// 小数点仅在非余数、非分数形态下出现（'…' 与 '/' 互斥优先）
   bool get _showDecimal =>
-      !_showEllipsis && !_showSlash && _normalizedCorrectAnswer.contains('.');
+      !_showEllipsis &&
+      !_showSlash &&
+      (widget.worksheetQuestion || _normalizedCorrectAnswer.contains('.'));
 
   /// 负号：负整数与负分数（如 -5/6）均以 '-' 开头
   bool get _showNegative => _normalizedCorrectAnswer.startsWith('-');
@@ -265,7 +283,7 @@ class _MistakeRepracticeDialogState extends State<MistakeRepracticeDialog> {
                 ),
               const SizedBox(height: SpacingTokens.md),
               // 数字键盘（特殊键按正确答案形态自适应）
-              if (_isCompare)
+              if (_isCompare) ...[
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
@@ -278,8 +296,10 @@ class _MistakeRepracticeDialogState extends State<MistakeRepracticeDialog> {
                         child: Text(symbol),
                       ),
                   ],
-                )
-              else
+                ),
+                const SizedBox(height: SpacingTokens.sm),
+              ],
+              if (!_isCompare || widget.worksheetQuestion)
                 NumberKeypad(
                   onNumberTap: _onNumberTap,
                   onBackspace: _onBackspace,

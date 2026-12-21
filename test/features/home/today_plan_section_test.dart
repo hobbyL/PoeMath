@@ -11,6 +11,7 @@ import 'package:poemath/core/theme/app_theme.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
+import 'package:poemath/data/models/math_mistake.dart';
 import 'package:poemath/data/models/poem.dart';
 import 'package:poemath/data/models/poem_progress.dart';
 import 'package:poemath/data/models/review_schedule.dart';
@@ -88,6 +89,57 @@ void main() {
     expect(find.byType(OcrMarkdownContent), findsOneWidget);
     expect(find.byType(Math), findsOneWidget);
     expect(find.text('错题回练 · $problemText'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await drainHiveWritesForTesting(tester);
+  });
+
+  testWidgets('今日清单中的旧错题任务在标准答案待家长确认时不可继续', (tester) async {
+    const problemText = r'$$ 7\times9\bigcirc40\div5 $$';
+    await tester.runAsync(() async {
+      await HiveBoxes.mathMistakes.put(
+        'default_worksheet-mistake',
+        MathMistake(
+          id: 'worksheet-mistake',
+          profileId: 'default',
+          problemText: problemText,
+          correctAnswer: '',
+          userAnswer: '',
+          problemType: 'worksheet',
+          grade: 3,
+          answerConfirmed: false,
+        ),
+      );
+    });
+    const plan = TodayPlan(
+      dateKey: '2026-10-16',
+      profileId: 'default',
+      grade: 3,
+      semester: '上',
+      tasks: [
+        TodayPlanTask(
+          kind: TodayTaskKind.mistake,
+          targetId: 'worksheet-mistake',
+          title: problemText,
+          baseline: 0,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [todayPlanProvider.overrideWith((ref) async => plan)],
+        child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: Scaffold(body: TodayPlanSection()),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('标准答案待家长确认'), findsOneWidget);
+    expect(find.text('开始这一项'), findsNothing);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
