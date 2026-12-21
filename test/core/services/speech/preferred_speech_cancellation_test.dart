@@ -18,7 +18,6 @@ import 'package:poemath/core/services/tencent/tencent_app_id_client.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 
 import '../../../helpers/hive_test_helper.dart';
-import '../../../helpers/parent_access_test_helper.dart';
 import '../../../helpers/tencent_realtime_socket.dart';
 
 class _Settings extends Mock implements SettingsRepository {}
@@ -380,14 +379,10 @@ void main() {
     expect(usage.used(CloudUsageKind.asr), 1);
   });
 
-  test('本地额度耗尽不会通过实时回退绕过保护', () async {
+  test('已有用量不限制后续实时识别', () async {
     when(() => settings.readTencentAsrCredentials())
         .thenAnswer((_) async => _realtimeCredentials);
     await usage.reserve(CloudUsageKind.asr);
-    // 将临时测试库中的每日额度设为一次。
-    await unlockParentForTesting();
-    addTearDown(lockParentForTesting);
-    await usage.setLimit(CloudUsageKind.asr, 1);
     var connections = 0;
     final service = build(
       realtime: TencentRealtimeAsrClient(
@@ -398,27 +393,22 @@ void main() {
         },
       ),
     );
-    await expectLater(
-      service.start(),
-      throwsA(
-        isA<TencentRealtimeAsrException>().having((e) => e.code, 'code', -1),
-      ),
-    );
-    expect(connections, 0);
-    expect(recorder.starts, 0);
+    await service.start();
+    recorder.emit();
+    expect((await service.stop()).text, '实时新结果');
+    expect(connections, 1);
+    expect(recorder.starts, 1);
     expect(sends, 0);
+    expect(usage.used(CloudUsageKind.asr), 2);
   });
 
-  test('直接一句话识别计入本地额度，耗尽后不发送请求', () async {
+  test('直接一句话识别持续记录用量且每日次数不限', () async {
     when(() => settings.readTencentAsrCredentials()).thenAnswer(
       (_) async => const TencentAsrCredentials(
         secretId: 'synthetic-id',
         secretKey: 'synthetic-key',
       ),
     );
-    await unlockParentForTesting();
-    addTearDown(lockParentForTesting);
-    await usage.setLimit(CloudUsageKind.asr, 1);
     var connections = 0;
     final service = build(
       realtime: TencentRealtimeAsrClient(
@@ -440,19 +430,10 @@ void main() {
 
     await service.start();
     recorder.emit();
-    await expectLater(
-      service.stop(),
-      throwsA(
-        isA<TencentAsrException>().having(
-          (error) => error.kind,
-          'kind',
-          TencentAsrErrorKind.quota,
-        ),
-      ),
-    );
-    expect(sends, 1);
+    expect((await service.stop()).text, '正常新结果');
+    expect(sends, 2);
     expect(connections, 0);
-    expect(usage.used(CloudUsageKind.asr), 1);
+    expect(usage.used(CloudUsageKind.asr), 2);
   });
 }
 

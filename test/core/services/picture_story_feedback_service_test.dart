@@ -42,7 +42,6 @@ void main() {
   });
 
   test('发送完整题目和图片，非法原话触发备用；只回写独立点评绑定', () async {
-    await CloudUsageService.instance.setLimit(CloudUsageKind.llm, 1);
     await settings.setScenarioSelection(
       LlmScenario.assistant,
       providerId: 'a',
@@ -150,7 +149,6 @@ void main() {
     'grok-4.6',
   ]) {
     test('格式错误和 502/503 后继续轮转到已配置的视觉模型 $model', () async {
-      await CloudUsageService.instance.setLimit(CloudUsageKind.llm, 1);
       await settings.saveLlmProviderConfig(
         id: 'a',
         name: 'a',

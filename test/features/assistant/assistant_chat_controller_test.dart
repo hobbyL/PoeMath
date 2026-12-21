@@ -168,7 +168,6 @@ void main() {
 
   test('仅重试失败单跳，工具不重放，最终回答成功才提升默认并刷新选择', () async {
     await unlockParentForTesting();
-    await CloudUsageService.instance.setLimit(CloudUsageKind.llm, 1);
     final repo = SettingsRepository(credentialStore: store);
     await repo.saveLlmProviderConfig(
       id: 'p1',
@@ -543,10 +542,10 @@ void main() {
     expect(state.messages.single.content, '你好');
   });
 
-  test('历史失败请求耗尽旧额度时仍可成功回答，成功后再达额', () async {
+  test('历史失败请求计数和旧额度设置都不限制继续提问', () async {
     await seedProviders();
     final usage = CloudUsageService.instance;
-    await usage.setLimit(CloudUsageKind.llm, 1);
+    await HiveBoxes.settings.put('cloud_daily_limit_llm', 1);
     await HiveBoxes.meta.put('cloud_usage:${usage.dayKey}:llm', 30);
     var requests = 0;
     final container = containerWith(
@@ -565,15 +564,15 @@ void main() {
     );
     expect(usage.used(CloudUsageKind.llm), 1);
     await notifier.send('再问一次');
-    expect(container.read(assistantChatControllerProvider).isError, isTrue);
-    expect(requests, 2);
+    expect(container.read(assistantChatControllerProvider).isReady, isTrue);
+    expect(usage.used(CloudUsageKind.llm), 2);
+    expect(requests, 4);
   });
 
   for (final failure in ['探测失败', '回答失败', '回答中断']) {
-    test('$failure不扣次，限额为1时可再次成功回答', () async {
+    test('$failure不计成功次数，之后可再次成功回答', () async {
       await seedProviders();
       final usage = CloudUsageService.instance;
-      await usage.setLimit(CloudUsageKind.llm, 1);
       var fail = true;
       final container = containerWith(
         MockClient((request) async {
@@ -602,10 +601,9 @@ void main() {
   }
 
   for (final retry in ['再次提问', '重新生成', '重发提问']) {
-    test('本机 AI 额度用尽后改为不限，$retry立即使用新额度', () async {
+    test('本机 AI 每日用量不限，$retry可继续成功', () async {
       await seedProviders();
       final usage = CloudUsageService.instance;
-      await usage.setLimit(CloudUsageKind.llm, 1);
       final requests = <bool>[];
       final container = containerWith(
         MockClient((request) async {
@@ -616,23 +614,10 @@ void main() {
       );
       final notifier = container.read(assistantChatControllerProvider.notifier);
 
-      // 最后一次额度足以完成工具探测和最终回答，只扣一次。
       await notifier.send('第一次提问');
       expect(container.read(assistantChatControllerProvider).isReady, isTrue);
       expect(requests, [false, true]);
       expect(usage.used(CloudUsageKind.llm), 1);
-      await notifier.send('达额后的提问');
-      final limited = container.read(assistantChatControllerProvider);
-      expect(limited.isError, isTrue);
-      expect(limited.message, '今日AI成功次数已达上限，可请家长调整额度');
-      expect(limited.messages.last.content, '达额后的提问');
-      expect(requests, [false, true]);
-      expect(usage.used(CloudUsageKind.llm), 1);
-
-      // 模拟去设置修改，再回到同一个常驻对话控制器；孩子提问无需家长解锁。
-      notifier.discardPending();
-      await usage.setLimit(CloudUsageKind.llm, null);
-      lockParentForTesting();
       switch (retry) {
         case '再次提问':
           await notifier.send('第二次提问');
@@ -647,7 +632,6 @@ void main() {
       expect(recovered.message, isNull);
       expect(recovered.messages.last.content, '恢复后的回答');
       expect(requests, [false, true, false, true]);
-      expect(usage.limit(CloudUsageKind.llm), isNull);
       expect(usage.used(CloudUsageKind.llm), 2);
     });
   }
@@ -655,7 +639,6 @@ void main() {
   for (final streaming in [false, true]) {
     test('${streaming ? '流式回答' : '工具探测'}的英文服务商限额转中文，不进入聊天历史且可再次提问', () async {
       await seedProviders();
-      await CloudUsageService.instance.setLimit(CloudUsageKind.llm, null);
       var limited = true;
       final container = containerWith(
         MockClient((request) async {
@@ -1213,7 +1196,6 @@ void main() {
 
   test('工具一轮：chatComplete 回 tool_calls → 执行 → 回灌 role:tool → 流式收尾', () async {
     await seedProviders();
-    await CloudUsageService.instance.setLimit(CloudUsageKind.llm, 1);
     final completeBodies = <String>[];
     var completeCall = 0;
     final container = containerWith(
@@ -1259,7 +1241,6 @@ void main() {
 
   test('工具循环 4 轮硬上限：始终回 tool_calls → 到顶强制流式收尾', () async {
     await seedProviders();
-    await CloudUsageService.instance.setLimit(CloudUsageKind.llm, 1);
     var completeCall = 0;
     final container = containerWith(
       MockClient((request) async {

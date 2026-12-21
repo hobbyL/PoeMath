@@ -19,7 +19,6 @@ import 'package:poemath/core/services/cloud_usage_service.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 
 import '../../helpers/hive_test_helper.dart';
-import '../../helpers/parent_access_test_helper.dart';
 
 class _MockSettingsRepository extends Mock implements SettingsRepository {}
 
@@ -358,9 +357,6 @@ void main() {
   test('云端缓存按总字节淘汰旧段，停止立即取消在途合成', () async {
     await setUpHiveForTesting();
     addTearDown(tearDownHiveForTesting);
-    await unlockParentForTesting();
-    addTearDown(lockParentForTesting);
-    await CloudUsageService.instance.setLimit(CloudUsageKind.tts, null);
     final counter = _RequestCounter();
     final client = WorkerTtsClient(
       httpClient: _ScriptedHttpClient(
@@ -403,13 +399,10 @@ void main() {
     await aborted.future;
   });
 
-  test('云额度耗尽时朗读降级本地，已缓存段落仍播放且不计数', () async {
+  test('每日用量不限制云朗读，缓存命中不重复计数', () async {
     await setUpHiveForTesting();
     addTearDown(tearDownHiveForTesting);
     final usage = CloudUsageService.instance;
-    await unlockParentForTesting();
-    addTearDown(lockParentForTesting);
-    await usage.setLimit(CloudUsageKind.tts, 1);
     final counter = _RequestCounter();
     final tts = _FakeFlutterTts();
     final player = _FakeCloudAudioPlayer();
@@ -427,8 +420,10 @@ void main() {
     expect(usage.used(CloudUsageKind.tts), 1);
     expect(player.played, hasLength(2));
     await service.speak('疑是地上霜');
-    expect(counter.value, 1);
-    expect(tts.spokenTexts, ['疑是地上霜']);
+    expect(counter.value, 2);
+    expect(usage.used(CloudUsageKind.tts), 2);
+    expect(player.played, hasLength(3));
+    expect(tts.spokenTexts, isEmpty);
   });
 
   test('开关关闭时走系统引擎且不发起云请求', () async {

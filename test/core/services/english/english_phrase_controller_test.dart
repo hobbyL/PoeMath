@@ -409,16 +409,16 @@ void main() {
     });
   }
 
-  test('双击只运行一批；额度耗尽不发请求，已有内容保留', () async {
+  test('双击只运行一批；后续生成不受每日次数限制', () async {
     await configure();
     final entered = Completer<void>(), release = Completer<void>();
     var calls = 0;
     final controller = make(
       MockClient((_) async {
-        calls++;
-        entered.complete();
+        final request = ++calls;
+        if (!entered.isCompleted) entered.complete();
         await release.future;
-        return reply(phraseResponse());
+        return reply(phraseResponse(word: request == 1 ? 'father' : 'mother'));
       }),
     );
     final run = controller.generate();
@@ -427,13 +427,13 @@ void main() {
     expect(calls, 1);
     release.complete();
     await run;
-    await CloudUsageService.instance.setLimit(CloudUsageKind.llm, 1);
     await controller.generate();
-    expect(calls, 1);
-    expect(controller.message, contains('上限'));
+    expect(calls, 2);
+    expect(controller.message, isNull);
+    expect(CloudUsageService.instance.used(CloudUsageKind.llm), 2);
     expect(
       (await courses.load(englishBook()))!.lessons.single.phrases,
-      hasLength(2),
+      hasLength(4),
     );
   });
 }
