@@ -105,7 +105,46 @@ class _TodayPlanSectionState extends ConsumerState<TodayPlanSection> {
                         crossAxisAlignment: theme.appearance.ink
                             ? CrossAxisAlignment.center
                             : CrossAxisAlignment.start,
-                        title: '${task.kind.label} · ${task.title}',
+                        title: task.kind == TodayTaskKind.mistake
+                            ? ''
+                            : '${task.kind.label} · ${task.title}',
+                        titleContent: task.kind == TodayTaskKind.mistake
+                            ? Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                runSpacing: SpacingTokens.xs,
+                                children: [
+                                  Text(
+                                    '${task.kind.label} · ',
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontFamily:
+                                          theme.appearance.ink ||
+                                              theme.appearance.storybook
+                                          ? null
+                                          : theme
+                                                .textTheme
+                                                .titleLarge
+                                                ?.fontFamily,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  OcrMarkdownContent(
+                                    task.title,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontFamily:
+                                          theme.appearance.ink ||
+                                              theme.appearance.storybook
+                                          ? null
+                                          : theme
+                                                .textTheme
+                                                .titleLarge
+                                                ?.fontFamily,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    allowHorizontalLatexScroll: false,
+                                  ),
+                                ],
+                              )
+                            : null,
                         titleMaxLines: 1,
                         subtitle: task.completed
                             ? '今日已完成'

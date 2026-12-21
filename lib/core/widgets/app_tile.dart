@@ -34,9 +34,11 @@ class AppTile extends StatelessWidget {
     this.icon,
     this.leading,
     this.leadingEdgeWidth,
+    this.leadingGap,
     required this.iconColor,
     this.backgroundColor,
     required this.title,
+    this.titleContent,
     this.titleMaxLines,
     this.titleWrap = false,
     this.titleSuffix,
@@ -69,10 +71,12 @@ class AppTile extends StatelessWidget {
          onTrailingTap == null || (trailing == null && trailingAction == null),
        ),
        assert(titleMaxLines == null || titleMaxLines > 0),
+       assert(titleContent == null || titleSuffix == null),
        assert(subtitleMaxLines == null || subtitleMaxLines > 0),
        assert(trailingTextMaxLines == null || trailingTextMaxLines > 0),
        assert(!selected || flat),
        assert(leadingEdgeWidth == null || leadingEdgeWidth > 0),
+       assert(leadingGap == null || leadingGap >= 0),
        assert(leadingEdgeWidth == null || (leading != null && !flat)),
        assert(layout == AppTileLayout.row || leadingEdgeWidth == null);
 
@@ -86,6 +90,9 @@ class AppTile extends StatelessWidget {
   /// 仅适用于提供 [leading] 的卡片列表行，文字和尾部操作保留默认内边距。
   final double? leadingEdgeWidth;
 
+  /// 行布局中前导内容与标题之间的间距，默认使用 [SpacingTokens.md]。
+  final double? leadingGap;
+
   /// 图标前景；未指定 [backgroundColor] 时也决定卡片的背景色调。
   final Color iconColor;
 
@@ -94,6 +101,10 @@ class AppTile extends StatelessWidget {
 
   /// 标题文本；为空时省略标题行，仅显示副标题内容。
   final String title;
+
+  /// 富文本标题内容，例如 OCR 识别出的公式。
+  /// 设置后 [title] 仅保留构造参数兼容性，且不能同时设置 [titleSuffix]。
+  final Widget? titleContent;
 
   /// 标题最大行数；设置后超出部分以省略号显示。
   final int? titleMaxLines;
@@ -179,6 +190,7 @@ class AppTile extends StatelessWidget {
     iconColor: iconColor,
     backgroundColor: backgroundColor,
     title: title,
+    titleContent: titleContent,
     titleMaxLines: titleMaxLines,
     titleWrap: titleWrap,
     titleSuffix: titleSuffix,
@@ -224,51 +236,53 @@ class AppTile extends StatelessWidget {
       overflow: maxTitleLines == null ? null : TextOverflow.ellipsis,
       style: titleStyle,
     );
-    final titleWidget = titleSuffix == null
-        ? titleText
-        : LayoutBuilder(
-            builder: (context, constraints) {
-              final suffixStyle = theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              );
-              if (titleSuffixInline) {
-                return Text.rich(
-                  TextSpan(
-                    text: title,
+    final titleWidget =
+        titleContent ??
+        (titleSuffix == null
+            ? titleText
+            : LayoutBuilder(
+                builder: (context, constraints) {
+                  final suffixStyle = theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  );
+                  if (titleSuffixInline) {
+                    return Text.rich(
+                      TextSpan(
+                        text: title,
+                        children: [
+                          TextSpan(text: ' $titleSuffix', style: suffixStyle),
+                        ],
+                      ),
+                      style: titleStyle,
+                      maxLines: titleMaxLines,
+                      overflow: titleMaxLines == null
+                          ? null
+                          : TextOverflow.ellipsis,
+                    );
+                  }
+                  final suffix = Text(titleSuffix!, style: suffixStyle);
+                  final painter = TextPainter(
+                    text: TextSpan(text: titleSuffix, style: suffixStyle),
+                    textDirection: Directionality.of(context),
+                    textScaler: MediaQuery.textScalerOf(context),
+                  )..layout();
+                  final suffixWidth = painter.width;
+                  painter.dispose();
+                  if (suffixWidth + SpacingTokens.xs > constraints.maxWidth) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [titleText, suffix],
+                    );
+                  }
+                  return Row(
                     children: [
-                      TextSpan(text: ' $titleSuffix', style: suffixStyle),
+                      Flexible(child: titleText),
+                      const SizedBox(width: SpacingTokens.xs),
+                      suffix,
                     ],
-                  ),
-                  style: titleStyle,
-                  maxLines: titleMaxLines,
-                  overflow: titleMaxLines == null
-                      ? null
-                      : TextOverflow.ellipsis,
-                );
-              }
-              final suffix = Text(titleSuffix!, style: suffixStyle);
-              final painter = TextPainter(
-                text: TextSpan(text: titleSuffix, style: suffixStyle),
-                textDirection: Directionality.of(context),
-                textScaler: MediaQuery.textScalerOf(context),
-              )..layout();
-              final suffixWidth = painter.width;
-              painter.dispose();
-              if (suffixWidth + SpacingTokens.xs > constraints.maxWidth) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [titleText, suffix],
-                );
-              }
-              return Row(
-                children: [
-                  Flexible(child: titleText),
-                  const SizedBox(width: SpacingTokens.xs),
-                  suffix,
-                ],
-              );
-            },
-          );
+                  );
+                },
+              ));
 
     final subtitleStyle = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
@@ -380,7 +394,10 @@ class AppTile extends StatelessWidget {
             ],
           );
     final hasTitleRow =
-        title.isNotEmpty || titleSuffix != null || trailingInTitle;
+        title.isNotEmpty ||
+        titleContent != null ||
+        titleSuffix != null ||
+        trailingInTitle;
     Widget buildContent(double maxTrailingWidth) {
       final trailingWithText = trailingText == null
           ? trailingWidget
@@ -459,7 +476,7 @@ class AppTile extends StatelessWidget {
           if (leadingEdgeWidth == null &&
               (leading != null || icon != null)) ...[
             leadingWidget!,
-            const SizedBox(width: SpacingTokens.md),
+            SizedBox(width: leadingGap ?? SpacingTokens.md),
           ],
           Expanded(
             child: Column(

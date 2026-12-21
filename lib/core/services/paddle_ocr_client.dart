@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:poemath/core/services/bounded_http_client.dart';
 import 'package:poemath/core/services/paddle_ocr_model.dart';
+import 'package:poemath/core/services/paddle_ocr_token.dart';
 
 const _paddleOcrJobsEndpoint =
     'https://paddleocr.aistudio-app.com/api/v2/ocr/jobs';
@@ -16,11 +17,28 @@ typedef PaddleOcrSentenceRecognizer = Future<String> Function({
   required PaddleOcrCancelToken cancelToken,
 });
 
+typedef PaddleOcrDocumentRecognizer = Future<PaddleOcrDocumentResult> Function({
+  required Uint8List imageBytes,
+  required String token,
+  required PaddleOcrModel model,
+  required PaddleOcrCancelToken cancelToken,
+});
+
+/// 一页试卷的结构化识别结果。只保留题目编辑所需文字和安全的版面块，
+/// 不把远程 JSONL、任务 ID 或结果地址持久化。
+final class PaddleOcrDocumentResult {
+  const PaddleOcrDocumentResult({required this.text, this.blocks = const []});
+
+  final String text;
+  final List<Map<String, Object?>> blocks;
+}
+
 enum PaddleOcrFailure {
   noText,
   timeout,
   network,
   credentials,
+  quotaExceeded,
   rateLimited,
   invalidResult,
   service,
@@ -30,10 +48,14 @@ final class PaddleOcrException implements Exception {
   const PaddleOcrException(
     this.message, [
     this.failure = PaddleOcrFailure.service,
+    this.httpStatusCode,
+    this.apiCode,
   ]);
 
   final String message;
   final PaddleOcrFailure failure;
+  final int? httpStatusCode;
+  final int? apiCode;
 
   @override
   String toString() => 'PaddleOcrException: $message';
@@ -88,6 +110,60 @@ final class PaddleOcrClient {
   static const _pollInterval = Duration(seconds: 3);
   static const _maxWait = Duration(seconds: 75);
   static const maxImageBytes = 5 * 1024 * 1024;
+  static const maxDocumentImageBytes = 20 * 1024 * 1024;
+
+  Future<PaddleOcrDocumentResult> recognizeDocument({
+    required Uint8List imageBytes,
+    required String token,
+    PaddleOcrModel model = PaddleOcrModel.defaultModel,
+    required PaddleOcrCancelToken cancelToken,
+  }) async {
+    if (imageBytes.isEmpty || imageBytes.length > maxDocumentImageBytes) {
+      throw const PaddleOcrException('试卷图片为空或超出 20 MiB 限制');
+    }
+    final normalizedToken = normalizePaddleOcrToken(token);
+    if (normalizedToken.isEmpty) {
+      throw const PaddleOcrException(
+        'PaddleOCR Token 未配置',
+        PaddleOcrFailure.credentials,
+      );
+    }
+    cancelToken.check();
+    final startedAt = DateTime.now();
+    try {
+      final jobId = await _submitJob(
+        imageBytes: imageBytes,
+        token: normalizedToken,
+        model: model,
+        cancelToken: cancelToken,
+        singleCharacter: false,
+      );
+      final resultUrl = await _waitForResult(
+        jobId: jobId,
+        token: normalizedToken,
+        startedAt: startedAt,
+        cancelToken: cancelToken,
+      );
+      final jsonl = await _getJsonl(resultUrl, cancelToken);
+      final result = _documentResultFromJsonl(jsonl, model);
+      if (result.text.trim().isEmpty) {
+        throw const PaddleOcrException(
+          'PaddleOCR 没有识别出文字',
+          PaddleOcrFailure.noText,
+        );
+      }
+      cancelToken.check();
+      return result;
+    } on PaddleOcrException {
+      rethrow;
+    } on Object {
+      cancelToken.check();
+      throw const PaddleOcrException(
+        'PaddleOCR 网络请求失败',
+        PaddleOcrFailure.network,
+      );
+    }
+  }
 
   Future<String> recognizeSentence({
     required Uint8List imageBytes,
@@ -99,7 +175,7 @@ final class PaddleOcrClient {
     if (imageBytes.isEmpty || imageBytes.length > maxImageBytes) {
       throw const PaddleOcrException('书写图片为空或超出大小限制');
     }
-    final normalizedToken = token.trim();
+    final normalizedToken = normalizePaddleOcrToken(token);
     if (normalizedToken.isEmpty) {
       throw const PaddleOcrException(
         'PaddleOCR Token 未配置',
@@ -271,16 +347,25 @@ final class PaddleOcrClient {
       final result = await http.Response.fromStream(response);
       cancelToken.check();
       if (request.url.host == 'paddleocr.aistudio-app.com') {
-        if (result.statusCode == 401 || result.statusCode == 403) {
+        final apiCode = _responseApiCode(result.body);
+        if (apiCode == 12001) {
           throw const PaddleOcrException(
-            'PaddleOCR 授权失败',
-            PaddleOcrFailure.credentials,
+            'PaddleOCR 当日页数额度已用完',
+            PaddleOcrFailure.quotaExceeded,
           );
         }
-        if (result.statusCode == 429) {
+        if (apiCode == 12002 || result.statusCode == 429) {
           throw const PaddleOcrException(
             'PaddleOCR 请求受限',
             PaddleOcrFailure.rateLimited,
+          );
+        }
+        if (result.statusCode == 401 || result.statusCode == 403) {
+          throw PaddleOcrException(
+            'PaddleOCR 授权失败',
+            PaddleOcrFailure.credentials,
+            result.statusCode,
+            apiCode,
           );
         }
       }
@@ -321,9 +406,45 @@ final class PaddleOcrClient {
   void _requireSuccessCode(Map<String, dynamic> payload) {
     final code = payload['code'];
     if (code is num && code != 0) {
+      if (code == 401) {
+        throw const PaddleOcrException(
+          'PaddleOCR 授权失败',
+          PaddleOcrFailure.credentials,
+          null,
+          401,
+        );
+      }
+      if (code == 12001) {
+        throw const PaddleOcrException(
+          'PaddleOCR 当日页数额度已用完',
+          PaddleOcrFailure.quotaExceeded,
+        );
+      }
+      if (code == 12002) {
+        throw const PaddleOcrException(
+          'PaddleOCR 请求受限',
+          PaddleOcrFailure.rateLimited,
+        );
+      }
       throw const PaddleOcrException('PaddleOCR 请求未成功');
     }
   }
+
+  int? _responseApiCode(String body) {
+    try {
+      final payload = jsonDecode(body);
+      final code = payload is Map<String, dynamic> ? payload['code'] : null;
+      return _parseApiCode(code);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  int? _parseApiCode(Object? value) => switch (value) {
+    final num code => code.toInt(),
+    final String code => int.tryParse(code),
+    _ => null,
+  };
 
   String _recognizedTextFromJsonl(String jsonl, PaddleOcrModel model) {
     const invalidResult = PaddleOcrException(
@@ -364,6 +485,105 @@ final class PaddleOcrClient {
       }
     }
     return recognized.join('\n');
+  }
+
+  PaddleOcrDocumentResult _documentResultFromJsonl(
+    String jsonl,
+    PaddleOcrModel model,
+  ) {
+    const invalidResult = PaddleOcrException(
+      'PaddleOCR 结果格式无效',
+      PaddleOcrFailure.invalidResult,
+    );
+    final texts = <String>[];
+    final blocks = <Map<String, Object?>>[];
+    final isTextOcr = model == PaddleOcrModel.ppOcrV5;
+    final resultKey = isTextOcr ? 'ocrResults' : 'layoutParsingResults';
+    for (final line in const LineSplitter().convert(jsonl)) {
+      if (line.trim().isEmpty) continue;
+      try {
+        final decoded = jsonDecode(line);
+        final result = decoded is Map<String, dynamic>
+            ? decoded['result']
+            : null;
+        final pages = result is Map<String, dynamic> ? result[resultKey] : null;
+        if (pages is! List<Object?>) throw invalidResult;
+        for (final page in pages) {
+          if (isTextOcr) {
+            final pruned = page is Map<String, dynamic>
+                ? page['prunedResult']
+                : null;
+            final rawTexts = pruned is Map<String, dynamic>
+                ? pruned['rec_texts']
+                : null;
+            if (rawTexts is! List<Object?>) throw invalidResult;
+            for (var textIndex = 0; textIndex < rawTexts.length; textIndex++) {
+              final value = rawTexts[textIndex];
+              if (value is! String) throw invalidResult;
+              if (value.trim().isNotEmpty) {
+                texts.add(value);
+                final polygon = pruned is Map<String, dynamic>
+                    ? _polygonAt(pruned, textIndex)
+                    : null;
+                blocks.add({
+                  'text': value,
+                  if (polygon != null) 'polygon': polygon,
+                });
+              }
+            }
+          } else {
+            final markdown = page is Map<String, dynamic>
+                ? page['markdown']
+                : null;
+            final value = markdown is Map<String, dynamic>
+                ? markdown['text']
+                : null;
+            if (value is! String) throw invalidResult;
+            if (value.trim().isNotEmpty) {
+              texts.add(value);
+              blocks.add({'text': value});
+            }
+          }
+        }
+      } on FormatException {
+        throw invalidResult;
+      }
+    }
+    return PaddleOcrDocumentResult(
+      text: texts.join('\n'),
+      blocks: List.unmodifiable(blocks),
+    );
+  }
+
+  Object? _polygonAt(Map<String, dynamic> result, int index) {
+    final rawPolygons =
+        result['rec_polys'] ?? result['dt_polys'] ?? result['rec_boxes'];
+    if (rawPolygons is! List || index >= rawPolygons.length) return null;
+    final raw = rawPolygons[index];
+    if (raw is! List) return null;
+    if (raw.length == 4 && raw.every((value) => value is num)) {
+      final x1 = raw[0] as num;
+      final y1 = raw[1] as num;
+      final x2 = raw[2] as num;
+      final y2 = raw[3] as num;
+      return [
+        [x1, y1],
+        [x2, y1],
+        [x2, y2],
+        [x1, y2],
+      ];
+    }
+    final points = <List<num>>[];
+    for (final point in raw) {
+      if (point is! List ||
+          point.length < 2 ||
+          point[0] is! num ||
+          point[1] is! num) {
+        return null;
+      }
+      points.add([point[0] as num, point[1] as num]);
+    }
+    return points.length >= 3 ? points : null;
   }
 
   Uint8List _multipartBody(

@@ -11,6 +11,7 @@ import 'package:poemath/features/math/providers/math_providers.dart';
 
 /// 错题卡片状态标签：已掌握 / 待巩固第 N 关 / 未掌握。
 String mistakeStatusLabel(MathMistake mistake) {
+  if (mistake.isPendingAnswer) return '待家长确认答案';
   if (mistake.isResolved) return '已掌握';
   if (mistake.isConsolidating) {
     return '待巩固 第 ${mistake.consolidationRound} 关';
@@ -35,8 +36,7 @@ String repracticeOutcomeMessage(
 ) {
   const intervals = MathMistakeRepository.consolidationIntervals;
   return switch (outcome) {
-    RepracticeOutcome.enteredConsolidation =>
-      '答对了！${intervals.first} 天后抽查一次',
+    RepracticeOutcome.enteredConsolidation => '答对了！${intervals.first} 天后抽查一次',
     RepracticeOutcome.advanced =>
       '巩固第 ${mistake.consolidationRound - 1} 关通过，'
           '${intervals[mistake.consolidationRound - 1]} 天后再抽查',

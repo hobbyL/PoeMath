@@ -52,6 +52,86 @@ class MathMistakeRepository {
     await HiveBoxes.mathMistakes.put(key, mistake);
   }
 
+  /// 家长确认试卷题目的标准答案后，才允许进入自动判题/重练流程。
+  Future<void> confirmWorksheetAnswer(
+    String id,
+    String answer, {
+    bool answerConfirmed = true,
+  }) async {
+    ParentAccessService.instance.assertAllowed();
+    final mistake = getById(id)?.copy();
+    if (mistake == null) return;
+    final normalized = answer.trim();
+    if (normalized.isEmpty && answerConfirmed) {
+      throw const FormatException('标准答案不能为空');
+    }
+    mistake
+      ..correctAnswer = normalized
+      ..answerConfirmed = answerConfirmed && normalized.isNotEmpty;
+    await add(mistake);
+  }
+
+  /// 更新试卷题目的错题记录，避免家长二次核对后生成重复错题。
+  Future<void> recordWorksheetReview({
+    required String problemText,
+    required String correctAnswer,
+    required String userAnswer,
+    required String problemType,
+    required int grade,
+    required MathWorksheetMistakeSource source,
+    required bool answerConfirmed,
+  }) async {
+    final existing = getAll().where((mistake) {
+      return mistake.worksheetSources.any(
+        (item) =>
+            item.worksheetId == source.worksheetId &&
+            item.questionId == source.questionId,
+      );
+    }).firstOrNull;
+    if (existing == null) {
+      await recordWrong(
+        problemText: problemText,
+        correctAnswer: correctAnswer,
+        userAnswer: userAnswer,
+        problemType: problemType,
+        grade: grade,
+        worksheetSource: source,
+        answerConfirmed: answerConfirmed,
+      );
+      return;
+    }
+    final updated = existing.copy()
+      ..correctAnswer = correctAnswer
+      ..userAnswer = userAnswer
+      ..problemType = problemType
+      ..grade = grade
+      ..answerConfirmed = answerConfirmed && correctAnswer.trim().isNotEmpty
+      ..isResolved = false
+      ..consolidationRound = 0
+      ..nextConsolidationDate = null
+      ..lastWrongAt = DateTime.now();
+    updated.addWorksheetSource(source);
+    await add(updated);
+  }
+
+  Future<void> resolveWorksheetQuestion(
+    MathWorksheetMistakeSource source,
+  ) async {
+    final existing = getAll().where((mistake) {
+      return mistake.worksheetSources.any(
+        (item) =>
+            item.worksheetId == source.worksheetId &&
+            item.questionId == source.questionId,
+      );
+    }).firstOrNull;
+    if (existing == null) return;
+    final updated = existing.copy()
+      ..isResolved = true
+      ..consolidationRound = 0
+      ..nextConsolidationDate = null;
+    await add(updated);
+  }
+
   /// 按 ID 获取
   MathMistake? getById(String id) {
     return HiveBoxes.mathMistakes.get(ProfileScope.key(id));
@@ -86,6 +166,8 @@ class MathMistakeRepository {
     String? attemptJson,
     String? activityId,
     MathTextbookSessionContext? textbookSource,
+    MathWorksheetMistakeSource? worksheetSource,
+    bool answerConfirmed = true,
   }) async {
     final id = problemKey(
       problemText: problemText,
@@ -106,6 +188,7 @@ class MathMistakeRepository {
           ..semester = semester
           ..problemJson = problemJson
           ..attemptJson = attemptJson
+          ..answerConfirmed = existing.answerConfirmed || answerConfirmed
           ..wrongCount += 1
           ..lastWrongAt = now
           // 又错一次就不再算掌握，重新回到待复练队列。
@@ -119,6 +202,9 @@ class MathMistakeRepository {
           ];
         }
         if (textbookSource != null) existing.addTextbookSource(textbookSource);
+        if (worksheetSource != null) {
+          existing.addWorksheetSource(worksheetSource);
+        }
         await add(existing);
         return;
       }
@@ -139,8 +225,10 @@ class MathMistakeRepository {
         attemptJson: attemptJson,
         lastWrongAt: now,
         appliedActivityIds: activityId == null ? const [] : [activityId],
+        answerConfirmed: answerConfirmed,
       );
       if (textbookSource != null) mistake.addTextbookSource(textbookSource);
+      if (worksheetSource != null) mistake.addWorksheetSource(worksheetSource);
       await add(mistake);
     }
 

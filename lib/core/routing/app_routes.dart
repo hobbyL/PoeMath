@@ -186,6 +186,10 @@ class AppRoutes {
   static const String mathSessionDetail = '/math/session';
   static const String mathMistakeDetail = '/math/mistake/detail';
   static const String challengeHistory = '/math/challenge/history';
+  static const String mathWorksheets = '/math/worksheets';
+  static const String mathWorksheetDetail = '/math/worksheets/:id';
+  static const String mathWorksheetQuestionReview =
+      '/math/worksheets/:id/questions/:questionId/review';
 
   // ============ 应用题（AI 出题） ============
   static const String wordProblemGenerate = '/word-problem/generate';
@@ -223,6 +227,13 @@ class AppRoutes {
   static String poemReadAlongOf(String id) => '/poem/read-along/$id';
   static String poemDictationOf(String id) => '/poem/dictation/$id';
   static String formulaDetailOf(String id) => '/formula/detail/$id';
+  static String mathWorksheetOf(String id) =>
+      '/math/worksheets/${Uri.encodeComponent(id)}';
+  static String mathWorksheetQuestionReviewOf(
+    String worksheetId,
+    String questionId,
+  ) =>
+      '/math/worksheets/${Uri.encodeComponent(worksheetId)}/questions/${Uri.encodeComponent(questionId)}/review';
   static String textbookDetailOf(String id) => '/textbook/detail/$id';
   static String textbookReadOf(String id) => '/textbook/read/$id';
   static String textbookReviewOf(String id) => '/textbook/review/$id';

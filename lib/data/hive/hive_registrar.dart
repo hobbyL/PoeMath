@@ -28,6 +28,7 @@ import 'package:poemath/data/models/llm_problem.dart';
 import 'package:poemath/data/models/assistant_conversation.dart';
 import 'package:poemath/data/models/assistant_message.dart';
 import 'package:poemath/data/models/picture_story_practice_record.dart';
+import 'package:poemath/data/models/math_worksheet.dart';
 
 bool _adaptersRegistered = false;
 
@@ -59,6 +60,9 @@ void registerHiveAdapters() {
   _register(MessageAdapter()); // typeId: 18
   _register(PictureStoryPracticeRecordAdapter()); // typeId: 21
   _register(MathAdventureProgressAdapter()); // typeId: 22
+  _register(MathWorksheetAdapter()); // typeId: 23
+  _register(MathWorksheetPageAdapter()); // typeId: 24
+  _register(MathWorksheetQuestionAdapter()); // typeId: 25
 
   // 枚举 Adapter
   _register(LearningStatusAdapter()); // typeId: 20

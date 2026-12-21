@@ -381,10 +381,10 @@ void main() {
       jsonDecode(saved)['pictureStoryCatalog'],
       plain['pictureStoryCatalog'],
     );
-    final fileText = await File(
+    final fileBytes = await File(
       '${directory.path}/backup_history/${snapshot.id}',
-    ).readAsString();
-    expect(isEncryptedBackup(fileText), isTrue);
+    ).readAsBytes();
+    expect(fileBytes.take(4), [0x50, 0x4b, 0x03, 0x04]);
     await HiveBoxes.settings.delete(PictureStoryRepository.catalogKey);
     await backup().restoreFromJson(
       encrypted,
@@ -661,11 +661,11 @@ void main() {
     final snapshot = await history.create();
     final protected = File('${directory.path}/backup_history/${snapshot.id}');
     expect(await protected.length(), greaterThan(formerLimit));
-    final encryptedPrefix = await protected
-        .openRead(0, 48)
-        .transform(utf8.decoder)
-        .join();
-    expect(encryptedPrefix, startsWith('{"format":"poemath-encrypted-backup"'));
+    final archivePrefix = await protected
+        .openRead(0, 4)
+        .expand((chunk) => chunk)
+        .toList();
+    expect(archivePrefix, [0x50, 0x4b, 0x03, 0x04]);
     final recovered = await history.read(snapshot.id);
     // UTF-16 code units never outnumber the UTF-8 bytes stored in the file.
     expect(recovered.length, greaterThan(formerLimit));

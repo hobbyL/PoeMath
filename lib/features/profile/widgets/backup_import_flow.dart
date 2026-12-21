@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:poemath/core/services/backup_payload_cipher.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,17 +20,24 @@ Future<RestoreResult?> previewAndRestoreBackup(
   String json, {
   NotificationService? notifications,
   String source = '备份文件',
+  Uint8List? archiveBytes,
+  String? archivePath,
+  String? archivePassphrase,
 }) async {
   final backup = ref.read(backupServiceProvider);
   final coordinator = ref.read(restoreCoordinatorProvider(notifications));
   String? passphrase;
   if (isEncryptedBackup(json)) {
-    passphrase = await showBackupPassphraseInputDialog(
-      context,
-      requiredForPayload: true,
-    );
-    if (passphrase == null || !context.mounted) return null;
-    json = await decryptBackupPayload(json, passphrase: passphrase);
+    if (archivePassphrase != null) {
+      json = await decryptBackupPayload(json, passphrase: archivePassphrase);
+    } else {
+      passphrase = await showBackupPassphraseInputDialog(
+        context,
+        requiredForPayload: true,
+      );
+      if (passphrase == null || !context.mounted) return null;
+      json = await decryptBackupPayload(json, passphrase: passphrase);
+    }
     if (!context.mounted) return null;
   }
   final preview = backup.inspectJson(json);
@@ -54,9 +63,7 @@ Future<RestoreResult?> previewAndRestoreBackup(
               for (final entry in preview.counts.entries)
                 Text('${entry.key}：${entry.value}'),
               const SizedBox(height: SpacingTokens.sm),
-              Text(
-                preview.hasCredentials ? '包含独立加密凭据，可恢复或跳过。' : '不含安全凭据。',
-              ),
+              Text(preview.hasCredentials ? '包含独立加密凭据，可恢复或跳过。' : '不含安全凭据。'),
               if (preview.hasCredentials && passphrase != null)
                 StatefulBuilder(
                   builder: (context, setState) => AppTile(
@@ -65,16 +72,13 @@ Future<RestoreResult?> previewAndRestoreBackup(
                     subtitle: '关闭可只恢复学习数据',
                     trailing: Checkbox(
                       value: restoreCredentials,
-                      onChanged: (value) => setState(
-                        () => restoreCredentials = value ?? false,
-                      ),
+                      onChanged: (value) =>
+                          setState(() => restoreCredentials = value ?? false),
                     ),
                   ),
                 ),
               if (preview.endpointChanges case final changes?) ...[
-                Text(
-                  changes.isEmpty ? '服务地址：无新增或变更' : '服务地址变更（下一步需再次确认）：',
-                ),
+                Text(changes.isEmpty ? '服务地址：无新增或变更' : '服务地址变更（下一步需再次确认）：'),
                 for (final host in changes.added) Text('新增：$host'),
                 for (final change in changes.changed)
                   Text('${change.label}：${change.from} → ${change.to}'),
@@ -112,5 +116,8 @@ Future<RestoreResult?> previewAndRestoreBackup(
   return coordinator.restore(
     preview,
     passphrase: restoreCredentials ? passphrase : '',
+    archivePassphrase: archivePassphrase ?? passphrase,
+    archiveBytes: archiveBytes,
+    archivePath: archivePath,
   );
 }

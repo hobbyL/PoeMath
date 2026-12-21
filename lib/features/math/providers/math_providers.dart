@@ -186,7 +186,11 @@ final unresolvedMistakesProvider = Provider<List<MathMistake>>((ref) {
 /// 待重练队列：未掌握 + 今日到期的待巩固（批量重练数据源）
 final repracticeQueueProvider = Provider<List<MathMistake>>((ref) {
   final mistakes = ref.watch(mathMistakesProvider);
-  return mistakes.where((m) => m.isUnmastered || m.isConsolidationDue).toList();
+  return mistakes
+      .where(
+        (m) => m.answerConfirmed && (m.isUnmastered || m.isConsolidationDue),
+      )
+      .toList();
 });
 
 /// 错题数量

@@ -4,6 +4,7 @@ import 'package:flutter/painting.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:poemath/core/services/cache_activity.dart';
 import 'package:poemath/core/services/cache_file_storage.dart';
+import 'package:poemath/core/services/math_worksheet_image_store.dart';
 import 'package:poemath/core/services/parent_access_service.dart';
 import 'package:poemath/core/services/picture_story_editor_service.dart';
 import 'package:poemath/core/services/picture_story_image_service.dart';
@@ -12,6 +13,7 @@ import 'package:poemath/core/services/textbook_content_cache.dart';
 import 'package:poemath/core/services/textbook_file_service.dart';
 import 'package:poemath/core/services/tts_service.dart';
 import 'package:poemath/core/utils/logger.dart';
+import 'package:poemath/data/repositories/math_worksheet_repository.dart';
 
 enum StorageCacheKind {
   textbookCovers,
@@ -20,6 +22,8 @@ enum StorageCacheKind {
   cloudAudio,
   images,
   pictureStoryImages,
+  mathWorksheetImages,
+  mathWorksheetData,
   updates,
   pickers,
   sharing,
@@ -28,7 +32,10 @@ enum StorageCacheKind {
   englishRecordings;
 
   bool get isMemory => this == cloudAudio || this == images;
-  bool get canClear => this != pictureStoryImages && this != englishRecordings;
+  bool get canClear =>
+      this != pictureStoryImages &&
+      this != mathWorksheetData &&
+      this != englishRecordings;
 }
 
 class StorageCacheEntry {
@@ -55,12 +62,14 @@ class StorageCacheSnapshot {
       .fold(0, (bytes, entry) => bytes + (entry.usage?.bytes ?? 0));
 }
 
-/// 由实际文件所有者统计占用；正式题图只读，其他持久数据不在清理范围。
+/// 由实际文件所有者统计占用；试卷原图只清理已删除试卷留下的孤立文件。
 class StorageManagementService {
   StorageManagementService({
     required this._textbooks,
     required this._tts,
     PictureStoryImageService? pictureStoryImages,
+    MathWorksheetImageStore? mathWorksheetImages,
+    this._mathWorksheets,
     Future<Directory> Function()? supportDirectoryProvider,
     Future<Directory> Function()? temporaryDirectoryProvider,
     ImageCache? imageCache,
@@ -71,6 +80,9 @@ class StorageManagementService {
            PictureStoryImageService(
              directoryProvider: supportDirectoryProvider,
            ),
+       _mathWorksheetImages =
+           mathWorksheetImages ??
+           MathWorksheetImageStore(directoryProvider: supportDirectoryProvider),
        _supportDirectory =
            supportDirectoryProvider ?? getApplicationSupportDirectory,
        _temporaryDirectory =
@@ -82,6 +94,8 @@ class StorageManagementService {
   final TextbookFileService _textbooks;
   final TtsService _tts;
   final PictureStoryImageService _pictureStoryImages;
+  final MathWorksheetImageStore _mathWorksheetImages;
+  final MathWorksheetRepository? _mathWorksheets;
   final Future<Directory> Function() _supportDirectory;
   final Future<Directory> Function() _temporaryDirectory;
   final ImageCache _imageCache;
@@ -152,6 +166,10 @@ class StorageManagementService {
             );
       case StorageCacheKind.pictureStoryImages:
         return _pictureStoryImages.storageUsage();
+      case StorageCacheKind.mathWorksheetImages:
+        return _mathWorksheetImages.usage();
+      case StorageCacheKind.mathWorksheetData:
+        return _mathWorksheets?.structuredDataUsage ?? const CacheUsage();
       case StorageCacheKind.legacySpeechModels:
         final files = await CacheFileStorage.files(
           Directory('${(await _supportDirectory()).path}/speech_models'),
@@ -188,6 +206,15 @@ class StorageManagementService {
         _imageCache.clear();
       case StorageCacheKind.pictureStoryImages:
         throw UnsupportedError('题图只能随题目删除，存储管理不提供清理');
+      case StorageCacheKind.mathWorksheetImages:
+        final repository = _mathWorksheets;
+        if (repository == null) return;
+        final orphaned = await _mathWorksheetImages.orphaned(
+          repository.allImagePaths,
+        );
+        await CacheFileStorage.clear(orphaned, authorize: _authorize);
+      case StorageCacheKind.mathWorksheetData:
+        throw UnsupportedError('试卷识别结果和题目数据属于学习记录，不能按缓存清理');
       case StorageCacheKind.legacySpeechModels:
         final files = await CacheFileStorage.files(
           Directory('${(await _supportDirectory()).path}/speech_models'),

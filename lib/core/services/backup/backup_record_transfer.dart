@@ -124,8 +124,11 @@ class BackupRecordTransfer {
   }
 
   static List<Map<String, dynamic>> exportMathMistakes() {
-    return HiveBoxes.mathMistakes.values.map((m) {
-      return <String, dynamic>{
+    return HiveBoxes.mathMistakes.values.map(exportMathMistake).toList();
+  }
+
+  static Map<String, dynamic> exportMathMistake(MathMistake m) =>
+      <String, dynamic>{
         'appliedActivityIds': m.appliedActivityIds,
         'id': m.id,
         'profileId': m.profileId,
@@ -149,9 +152,9 @@ class BackupRecordTransfer {
         'attemptJson': m.attemptJson,
         'repracticeHistoryJson': m.repracticeHistoryJson,
         'textbookSourcesJson': m.textbookSourcesJson,
+        'worksheetSourcesJson': m.worksheetSourcesJson,
+        'answerConfirmed': m.answerConfirmed,
       };
-    }).toList();
-  }
 
   static Future<int> restoreMathMistakes(List<dynamic> items) async {
     final box = HiveBoxes.mathMistakes;
@@ -183,6 +186,8 @@ class BackupRecordTransfer {
             .cast<String>(),
         repracticeHistoryJson: m['repracticeHistoryJson'] as String? ?? '[]',
         textbookSourcesJson: m['textbookSourcesJson'] as String? ?? '[]',
+        worksheetSourcesJson: m['worksheetSourcesJson'] as String? ?? '[]',
+        answerConfirmed: m['answerConfirmed'] as bool? ?? true,
       );
       await box.put('${obj.profileId}_${obj.id}', obj);
     }

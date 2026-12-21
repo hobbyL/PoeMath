@@ -8,6 +8,7 @@ import 'package:poemath/core/services/backup_payload_cipher.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:path_provider/path_provider.dart';
 import 'package:poemath/core/services/backup_service.dart';
@@ -20,11 +21,19 @@ class BackupSnapshot {
   final String id;
   final DateTime createdAt;
   final String reason;
+  bool get isArchive => id.endsWith('.zip');
   String get label => switch (reason) {
     'before_restore' => '恢复前保护',
     'daily' => '每日快照',
     _ => '手动快照',
   };
+}
+
+class BackupHistoryArchive {
+  const BackupHistoryArchive({required this.bytes, required this.passphrase});
+
+  final Uint8List bytes;
+  final String passphrase;
 }
 
 typedef BackupHistoryOverview = ({
@@ -53,7 +62,7 @@ class BackupHistoryService {
   final int retention;
   static Future<void> _tail = Future<void>.value();
   static final _validId = RegExp(
-    r'^\d+_(manual|daily|before_restore)_[a-f0-9]{8}\.json$',
+    r'^\d+_(manual|daily|before_restore)_[a-f0-9]{8}\.(json|zip)$',
   );
 
   bool get dailyEnabled =>
@@ -169,6 +178,9 @@ class BackupHistoryService {
     }
     final directory = await _directory();
     for (final entry in await list()) {
+      if (entry.isArchive) {
+        throw StateError('本机快照密钥不可用，原始归档已保留');
+      }
       if (isEncryptedBackup(
         await readBackupFile(File('${directory.path}/${entry.id}')),
       )) {
@@ -197,6 +209,16 @@ class BackupHistoryService {
 
   Future<String> read(String id) => _exclusive(() async {
     if (!_validId.hasMatch(id)) throw const FormatException('快照标识无效');
+    if (id.endsWith('.zip')) {
+      final snapshot = await _readArchive(id);
+      final backupJson = await _backup.readArchiveBackupJson(snapshot.bytes);
+      final json = await decryptBackupPayload(
+        backupJson,
+        passphrase: snapshot.passphrase,
+      );
+      _backup.inspectJson(json);
+      return json;
+    }
     final directory = await _directory();
     final file = File('${directory.path}/$id');
     final json = await readBackupFile(file);
@@ -209,10 +231,25 @@ class BackupHistoryService {
     return json;
   });
 
+  Future<BackupHistoryArchive> readArchive(String id) =>
+      _exclusive(() => _readArchive(id));
+
+  Future<BackupHistoryArchive> _readArchive(String id) async {
+    if (!_validId.hasMatch(id) || !id.endsWith('.zip')) {
+      throw const FormatException('归档快照标识无效');
+    }
+    final directory = await _directory();
+    final bytes = await File('${directory.path}/$id').readAsBytes();
+    final passphrase = base64Encode(await (await _key()).extractBytes());
+    await _backup.validateArchive(bytes, archivePassphrase: passphrase);
+    return BackupHistoryArchive(bytes: bytes, passphrase: passphrase);
+  }
+
   Future<void> _migrateLegacy() async {
     final directory = await _directory();
     final plaintextFiles = <File>[];
     for (final entry in await list()) {
+      if (entry.isArchive) continue;
       final file = File('${directory.path}/${entry.id}');
       late final String json;
       try {
@@ -246,15 +283,33 @@ class BackupHistoryService {
         retention < 1) {
       throw ArgumentError('快照参数无效');
     }
-    final json = await _backup.exportToJson();
+    final key = await _key();
+    final passphrase = base64Encode(await key.extractBytes());
+    final archive = await _backup.exportToArchive(
+      passphrase: passphrase,
+      encryptPayload: true,
+      includeCredentials: false,
+    );
     final created = _clock();
     final suffix = Random.secure()
         .nextInt(0x100000000)
         .toRadixString(16)
         .padLeft(8, '0');
-    final id = '${created.microsecondsSinceEpoch}_${reason}_$suffix.json';
+    final id = '${created.microsecondsSinceEpoch}_${reason}_$suffix.zip';
     final directory = await _directory();
-    await _writeProtected(File('${directory.path}/$id'), json, await _key());
+    final file = File('${directory.path}/$id');
+    final pending = File('${file.path}.pending');
+    try {
+      await pending.writeAsBytes(archive, flush: true);
+      await pending.rename(file.path);
+    } on Object {
+      try {
+        if (await pending.exists()) await pending.delete();
+      } on Object {
+        // 清理失败不掩盖导致快照创建失败的原始异常。
+      }
+      rethrow;
+    }
     final entries = await list();
     // 设备时钟回拨也必须保留刚写成的恢复前保护文件。
     for (final old

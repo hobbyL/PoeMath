@@ -18,6 +18,7 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -146,21 +147,39 @@ final class _FakeCloud {
   _FakeCloud({required this.content});
 
   String content;
+  Uint8List? archiveContent;
   int puts = 0;
   bool failGet = false;
 
-  http.Client get client => MockClient((request) async {
+  http.Client get client => MockClient.streaming((request, body) async {
     if (request.method == 'GET') {
-      if (failGet) return http.Response('boom', 500);
-      return http.Response.bytes(utf8.encode(content), 200);
+      await body.drain<void>();
+      if (failGet) {
+        return http.StreamedResponse(Stream.value(utf8.encode('boom')), 500);
+      }
+      if (request.url.path.endsWith('.zip')) {
+        final archive = archiveContent;
+        return archive == null
+            ? http.StreamedResponse(const Stream.empty(), 404)
+            : http.StreamedResponse(Stream.value(archive), 200);
+      }
+      return http.StreamedResponse(Stream.value(utf8.encode(content)), 200);
     }
     if (request.method == 'PUT') {
       puts++;
-      content = request.body;
-      return http.Response('', 201);
+      final bytes = Uint8List.fromList(
+        await body.expand((chunk) => chunk).toList(),
+      );
+      if (request.url.path.endsWith('.zip')) {
+        archiveContent = bytes;
+      } else {
+        content = utf8.decode(bytes);
+      }
+      return http.StreamedResponse(const Stream.empty(), 201);
     }
+    await body.drain<void>();
     // PROPFIND / MKCOL：目录已存在。
-    return http.Response('', 207);
+    return http.StreamedResponse(const Stream.empty(), 207);
   });
 }
 
@@ -195,6 +214,10 @@ void main() {
   /// 再用裸 `pump()` 收尾，是项目里已验证的写法
   /// （见 `word_problem_preview_page_test.dart`）。
   Future<void> tapAndSettle(WidgetTester tester, Finder target) async {
+    final startsUpload = target.evaluate().any(
+      (element) =>
+          element.widget is Text && (element.widget as Text).data == '上传到云端',
+    );
     final confirmingRestore = target.evaluate().any(
       (element) =>
           element.widget is Text && (element.widget as Text).data == '确认覆盖',
@@ -205,6 +228,14 @@ void main() {
     });
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
+    if (startsUpload && find.text('继续上传未加密备份').evaluate().isNotEmpty) {
+      await tester.runAsync(() async {
+        await tester.tap(find.text('继续上传未加密备份'));
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
     if (confirmingRestore) {
       // 恢复需先写保护快照、再替换多个 box；全量并发时不能以300ms
       // 代替完成信号。推进真实IO及页面帧，等到恢复结果再断言数据。
@@ -542,9 +573,12 @@ void main() {
     // 「写错了但恰好更晚」的值都成立（比如误写成 DateTime.now()，或把
     // 下载方向的 exportedAt 写进来），等于没验。同文件其他用例都用精确相等。
     final saved = HiveBoxes.settings.get('last_synced_at') as String;
+    final archiveJson = await BackupService().readArchiveBackupJson(
+      cloud.archiveContent!,
+    );
     expect(
       DateTime.parse(saved),
-      BackupService.exportedAt(cloud.content),
+      BackupService.exportedAt(archiveJson),
       reason: '同步时刻应精确推进到本次上传内容的 exportedAt',
     );
     // 同时确认时间线确实**前进了**（而非原地不动恰好相等）。

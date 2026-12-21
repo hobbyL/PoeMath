@@ -9,5 +9,6 @@ final storageManagementServiceProvider = Provider<StorageManagementService>(
     textbooks: ref.watch(textbookFileServiceProvider),
     tts: ref.watch(ttsServiceProvider),
     pictureStoryImages: ref.watch(pictureStoryImageServiceProvider),
+    mathWorksheets: ref.watch(mathWorksheetRepositoryProvider),
   ),
 );

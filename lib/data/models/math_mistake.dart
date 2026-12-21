@@ -24,7 +24,7 @@ class MathMistake extends HiveObject {
 
   /// 正确答案
   @HiveField(3)
-  final String correctAnswer;
+  String correctAnswer;
 
   /// 用户给出的错误答案（同题再错时被最近一次作答覆盖）
   @HiveField(4)
@@ -97,6 +97,14 @@ class MathMistake extends HiveObject {
   @HiveField(22, defaultValue: '[]')
   String textbookSourcesJson;
 
+  /// 练习卷来源，可回到原图页核对。旧错题没有该来源。
+  @HiveField(23, defaultValue: '[]')
+  String worksheetSourcesJson;
+
+  /// 练习卷题目的标准答案是否已经由家长确认。
+  @HiveField(24, defaultValue: true)
+  bool answerConfirmed;
+
   MathMistake({
     required this.id,
     required this.profileId,
@@ -121,6 +129,8 @@ class MathMistake extends HiveObject {
     List<String> appliedActivityIds = const [],
     this.repracticeHistoryJson = '[]',
     this.textbookSourcesJson = '[]',
+    this.worksheetSourcesJson = '[]',
+    this.answerConfirmed = true,
   }) : createdAt = createdAt ?? DateTime.now(),
        appliedActivityIds = List.of(appliedActivityIds);
 
@@ -139,6 +149,39 @@ class MathMistake extends HiveObject {
 
   List<MathTextbookSessionContext> get textbookSources =>
       decodeTextbookSources(textbookSourcesJson);
+
+  List<MathWorksheetMistakeSource> get worksheetSources =>
+      decodeWorksheetSources(worksheetSourcesJson);
+
+  static List<MathWorksheetMistakeSource> decodeWorksheetSources(
+    String encoded,
+  ) {
+    if (utf8.encode(encoded).length > 256 * 1024) {
+      throw const FormatException('练习卷错题来源超过容量');
+    }
+    final raw = jsonDecode(encoded);
+    if (raw is! List || raw.length > 20) {
+      throw const FormatException('练习卷错题来源数量无效');
+    }
+    return List.unmodifiable(raw.map(MathWorksheetMistakeSource.fromJson));
+  }
+
+  void addWorksheetSource(MathWorksheetMistakeSource source) {
+    final valid = MathWorksheetMistakeSource.fromJson(source.toJson());
+    final sources = worksheetSources
+        .where(
+          (previous) =>
+              previous.worksheetId != valid.worksheetId ||
+              previous.questionId != valid.questionId,
+        )
+        .toList();
+    sources.insert(0, valid);
+    final encoded = jsonEncode(
+      sources.take(20).map((item) => item.toJson()).toList(),
+    );
+    decodeWorksheetSources(encoded);
+    worksheetSourcesJson = encoded;
+  }
 
   void addTextbookSource(MathTextbookSessionContext source) {
     final valid = MathTextbookSessionContext.fromJson(source.toJson());
@@ -203,6 +246,8 @@ class MathMistake extends HiveObject {
     appliedActivityIds: List.of(appliedActivityIds),
     repracticeHistoryJson: repracticeHistoryJson,
     textbookSourcesJson: textbookSourcesJson,
+    worksheetSourcesJson: worksheetSourcesJson,
+    answerConfirmed: answerConfirmed,
   );
 
   // ============ 派生状态（单一真相源：isResolved + consolidationRound）============
@@ -212,6 +257,9 @@ class MathMistake extends HiveObject {
 
   /// 未掌握：还没答对过（或抽查答错被打回）。
   bool get isUnmastered => !isResolved && consolidationRound == 0;
+
+  /// 标准答案尚未由家长确认的试卷错题不能进入自动重练判题。
+  bool get isPendingAnswer => !answerConfirmed;
 
   /// 今日可练：待巩固且抽查到期（按天比较，当天到期即算）。
   bool get isConsolidationDue {
@@ -224,6 +272,62 @@ class MathMistake extends HiveObject {
       due.month,
       due.day,
     ).isAfter(DateTime(now.year, now.month, now.day));
+  }
+}
+
+class MathWorksheetMistakeSource {
+  const MathWorksheetMistakeSource({
+    required this.worksheetId,
+    required this.pageId,
+    required this.questionId,
+    this.sourceRectJson,
+    this.worksheetTitle,
+    this.pageNumber,
+    this.problemText,
+  });
+
+  final String worksheetId;
+  final String pageId;
+  final String questionId;
+  final String? sourceRectJson;
+  final String? worksheetTitle;
+  final int? pageNumber;
+  final String? problemText;
+
+  Map<String, Object?> toJson() => {
+    'worksheetId': worksheetId,
+    'pageId': pageId,
+    'questionId': questionId,
+    'sourceRectJson': sourceRectJson,
+    'worksheetTitle': worksheetTitle,
+    'pageNumber': pageNumber,
+    'problemText': problemText,
+  };
+
+  factory MathWorksheetMistakeSource.fromJson(Object? value) {
+    if (value is! Map<String, dynamic> ||
+        value['worksheetId'] is! String ||
+        value['pageId'] is! String ||
+        value['questionId'] is! String ||
+        (value['sourceRectJson'] != null &&
+            value['sourceRectJson'] is! String) ||
+        (value['worksheetTitle'] != null &&
+            value['worksheetTitle'] is! String) ||
+        (value['pageNumber'] != null &&
+            (value['pageNumber'] is! int ||
+                (value['pageNumber'] as int) < 0)) ||
+        (value['problemText'] != null && value['problemText'] is! String)) {
+      throw const FormatException('练习卷错题来源内容无效');
+    }
+    return MathWorksheetMistakeSource(
+      worksheetId: value['worksheetId'] as String,
+      pageId: value['pageId'] as String,
+      questionId: value['questionId'] as String,
+      sourceRectJson: value['sourceRectJson'] as String?,
+      worksheetTitle: value['worksheetTitle'] as String?,
+      pageNumber: value['pageNumber'] as int?,
+      problemText: value['problemText'] as String?,
+    );
   }
 }
 

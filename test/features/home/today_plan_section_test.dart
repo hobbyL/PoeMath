@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -50,6 +51,47 @@ void main() {
   tearDown(() async {
     lockParentForTesting();
     await tearDownHiveForTesting();
+  });
+
+  testWidgets('今日错题回练将 OCR 数学公式渲染为公式', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 720);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    const problemText = r'$$ 7\times9\bigcirc40\div5 $$';
+    const plan = TodayPlan(
+      dateKey: '2026-10-16',
+      profileId: 'default',
+      grade: 3,
+      semester: '上',
+      tasks: [
+        TodayPlanTask(
+          kind: TodayTaskKind.mistake,
+          targetId: 'worksheet-mistake',
+          title: problemText,
+          baseline: 0,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [todayPlanProvider.overrideWith((ref) async => plan)],
+        child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: Scaffold(body: TodayPlanSection()),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(OcrMarkdownContent), findsOneWidget);
+    expect(find.byType(Math), findsOneWidget);
+    expect(find.text('错题回练 · $problemText'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await drainHiveWritesForTesting(tester);
   });
 
   testWidgets('保存失败保留编辑，重试成功只写一次；放弃不重复写入', (tester) async {

@@ -57,6 +57,44 @@ _FunctionClient _completedJob(Map<String, Object?> result) =>
     });
 
 void main() {
+  test('试卷识别保留 PP-OCRv5 文本区域坐标供题目来源定位', () async {
+    final client = _completedJob({
+      'ocrResults': [
+        {
+          'prunedResult': {
+            'rec_texts': ['12 + 3 = 15'],
+            'dt_polys': [
+              [
+                [10, 20],
+                [180, 20],
+                [180, 50],
+                [10, 50],
+              ],
+            ],
+          },
+        },
+      ],
+    });
+    final api = PaddleOcrClient(httpClient: client);
+    addTearDown(api.close);
+
+    final result = await api.recognizeDocument(
+      imageBytes: Uint8List.fromList([1]),
+      token: 'worksheet-token',
+      model: PaddleOcrModel.ppOcrV5,
+      cancelToken: PaddleOcrCancelToken(),
+    );
+
+    expect(result.text, '12 + 3 = 15');
+    expect(result.blocks.single['text'], '12 + 3 = 15');
+    expect(result.blocks.single['polygon'], [
+      [10, 20],
+      [180, 20],
+      [180, 50],
+      [10, 50],
+    ]);
+  });
+
   test('提交句子图片、轮询任务并解析 JSONL Markdown', () async {
     final client = _completedJob({
       'layoutParsingResults': [
@@ -70,7 +108,7 @@ void main() {
 
     final recognized = await clientUnderTest.recognizeSentence(
       imageBytes: Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10]),
-      token: 'family-token',
+      token: 'Bearer family-token',
       cancelToken: PaddleOcrCancelToken(),
     );
 
@@ -231,6 +269,74 @@ void main() {
               allOf(
                 isNot(contains('family-token')),
                 isNot(contains('invalid')),
+              ),
+            ),
+      ),
+    );
+  });
+
+  test('403 且错误码 12001 显示当日额度用尽，不误报 Token 错误', () async {
+    final client = _FunctionClient((request) async {
+      return _jsonResponse(request, {
+        'code': 12001,
+        'msg': 'daily page limit reached',
+      }, statusCode: 403);
+    });
+    final clientUnderTest = PaddleOcrClient(httpClient: client);
+    addTearDown(clientUnderTest.close);
+
+    await expectLater(
+      clientUnderTest.recognizeDocument(
+        imageBytes: Uint8List.fromList([1]),
+        token: 'family-token',
+        cancelToken: PaddleOcrCancelToken(),
+      ),
+      throwsA(
+        isA<PaddleOcrException>()
+            .having(
+              (error) => error.failure,
+              'failure',
+              PaddleOcrFailure.quotaExceeded,
+            )
+            .having(
+              (error) => error.toString(),
+              'safe error text',
+              allOf(
+                contains('当日页数额度'),
+                isNot(contains('family-token')),
+                isNot(contains('daily page limit')),
+              ),
+            ),
+      ),
+    );
+  });
+
+  test('非额度类 403 保留安全状态码供家长排查', () async {
+    final client = _FunctionClient((request) async {
+      return _jsonResponse(request, {
+        'code': 403,
+        'msg': 'token does not match service',
+      }, statusCode: 403);
+    });
+    final clientUnderTest = PaddleOcrClient(httpClient: client);
+    addTearDown(clientUnderTest.close);
+
+    await expectLater(
+      clientUnderTest.recognizeDocument(
+        imageBytes: Uint8List.fromList([1]),
+        token: 'family-token',
+        cancelToken: PaddleOcrCancelToken(),
+      ),
+      throwsA(
+        isA<PaddleOcrException>()
+            .having((error) => error.httpStatusCode, 'HTTP status code', 403)
+            .having((error) => error.apiCode, 'service error code', 403)
+            .having(
+              (error) => error.toString(),
+              'safe error text',
+              allOf(
+                isNot(contains('family-token')),
+                isNot(contains('does not match')),
               ),
             ),
       ),

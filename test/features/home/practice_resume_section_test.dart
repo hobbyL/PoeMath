@@ -253,13 +253,16 @@ void main() {
     await drainHiveWritesForTesting(tester);
   });
 
-  for (final (width, scale, horizontal) in [
-    (599.0, 1.0, false),
-    (600.0, 1.0, true),
-    (900.0, 1.0, true),
-    (600.0, 1.7, true),
+  for (final (width, scale, horizontal, subject) in [
+    (599.0, 1.0, false, AppSubject.poem),
+    (600.0, 1.0, true, AppSubject.poem),
+    (900.0, 1.0, true, AppSubject.poem),
+    (600.0, 1.7, true, AppSubject.poem),
+    (599.0, 1.0, false, AppSubject.candy),
   ]) {
-    testWidgets('续练卡片按区域宽度 $width 排列（字号 $scale），剩一张铺满', (tester) async {
+    testWidgets('续练卡片按区域宽度 $width 排列（字号 $scale，主题 $subject），剩一张铺满', (
+      tester,
+    ) async {
       final drafts = PracticeDraftRepository();
       await tester.runAsync(() async {
         for (final kind in PracticeDraftRepository.kinds) {
@@ -271,6 +274,10 @@ void main() {
         }
       });
       final wordDraft = drafts.get('word');
+      final theme = AppTheme.resolve(
+        subject: subject,
+        brightness: Brightness.light,
+      );
       tester.view.physicalSize = const Size(1100, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -279,10 +286,7 @@ void main() {
         ProviderScope(
           overrides: [staticDayKeyOverride()],
           child: MaterialApp(
-            theme: AppTheme.resolve(
-              subject: AppSubject.poem,
-              brightness: Brightness.light,
-            ),
+            theme: theme,
             builder: (context, child) => MediaQuery(
               data: MediaQuery.of(context)
                   .copyWith(textScaler: TextScaler.linear(scale)),
@@ -319,7 +323,10 @@ void main() {
         expect(wordRect.size, mathRect.size);
         expect(mathRect.width + wordRect.width, width);
       } else {
-        expect(wordRect.top, mathRect.bottom);
+        expect(
+          wordRect.top,
+          mathRect.bottom + (theme.appearance.ink ? 0 : SpacingTokens.sm),
+        );
         expect(mathRect.width, width);
         expect(wordRect.width, width);
       }

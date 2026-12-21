@@ -5,7 +5,9 @@
 //       导出所有用户动态数据为 JSON，或从 JSON 恢复。
 //       静态数据（诗词、作者、公式）由 asset 加载，不参与备份。
 
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:poemath/core/services/backup/backup_content_validation.dart'
     as backup_content;
@@ -17,6 +19,7 @@ import 'package:poemath/core/services/backup/backup_textbook_transfer.dart';
 import 'package:poemath/core/services/backup/backup_picture_story_transfer.dart';
 import 'package:poemath/core/services/backup/backup_settings_policy.dart';
 import 'package:poemath/core/services/backup_payload_cipher.dart';
+import 'package:poemath/core/services/math_worksheet_archive_service.dart';
 import 'package:poemath/core/services/cache_activity.dart';
 import 'package:poemath/core/services/credential_configuration_access.dart';
 import 'package:poemath/data/poem_identity.dart';
@@ -30,6 +33,7 @@ import 'package:poemath/data/models/image_generation_config.dart';
 import 'package:poemath/data/repositories/activity_settlement_ledger.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
 import 'package:poemath/data/models/math_adventure_progress.dart';
+import 'package:poemath/data/models/math_mistake.dart';
 import 'package:poemath/data/repositories/today_plan_repository.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/core/services/secure_credential_store.dart';
@@ -57,14 +61,17 @@ class BackupService {
     SecureCredentialStore? secureStore,
     PictureStoryImageService? pictureStoryImages,
     this._pictureStoryRepository,
+    MathWorksheetArchiveService? worksheetArchive,
   }) : _credentialTransfer = BackupCredentialTransfer(
          secureStore ?? SecureCredentialStore(),
        ),
        _pictureStoryImages =
-           pictureStoryImages ?? PictureStoryImageService.instance;
+           pictureStoryImages ?? PictureStoryImageService.instance,
+       _worksheetArchive = worksheetArchive ?? MathWorksheetArchiveService();
 
   final BackupCredentialTransfer _credentialTransfer;
   final PictureStoryImageService _pictureStoryImages;
+  final MathWorksheetArchiveService _worksheetArchive;
   final PictureStoryRepository? _pictureStoryRepository;
 
   // BackupService 可在 Hive 初始化前构造，仓储要等操作开始时再读取 boxes。
@@ -154,6 +161,155 @@ class BackupService {
       ),
     ),
   );
+
+  /// 导出 ZIP 归档。归档内含原有 JSON 备份和数学练习卷原图、题目、作答草稿。
+  Future<Uint8List> exportToArchive({
+    String? passphrase,
+    bool encryptPayload = false,
+    bool includeCredentials = true,
+  }) async {
+    final json = await exportToJson(
+      passphrase: passphrase,
+      encryptPayload: encryptPayload,
+      includeCredentials: includeCredentials,
+    );
+    return _worksheetArchive.exportArchive(
+      backupJson: json,
+      passphrase: encryptPayload ? passphrase : null,
+    );
+  }
+
+  Future<File> exportToArchiveFile({
+    String? passphrase,
+    bool encryptPayload = false,
+    bool includeCredentials = true,
+  }) async {
+    final json = await exportToJson(
+      passphrase: passphrase,
+      encryptPayload: encryptPayload,
+      includeCredentials: includeCredentials,
+    );
+    return _worksheetArchive.exportArchiveToFile(
+      backupJson: json,
+      passphrase: encryptPayload ? passphrase : null,
+    );
+  }
+
+  Future<String> readArchiveBackupJson(Uint8List bytes) =>
+      _worksheetArchive.readBackupJson(bytes);
+
+  Future<String> readArchiveBackupJsonFile(String filePath) =>
+      _worksheetArchive.readBackupJsonFile(filePath);
+
+  Future<void> validateArchive(Uint8List bytes, {String? archivePassphrase}) =>
+      _worksheetArchive.validateArchive(bytes, passphrase: archivePassphrase);
+
+  Future<void> validateArchiveFile(
+    String filePath, {
+    String? archivePassphrase,
+  }) => _worksheetArchive.validateArchiveFile(
+    filePath,
+    passphrase: archivePassphrase,
+  );
+
+  Future<int> restoreFromArchive(
+    Uint8List bytes, {
+    String? passphrase,
+    String? archivePassphrase,
+    String? backupJsonOverride,
+  }) async {
+    final json = backupJsonOverride ?? await readArchiveBackupJson(bytes);
+    await validateArchive(bytes, archivePassphrase: archivePassphrase);
+    return _restoreArchiveContent(
+      json: json,
+      passphrase: passphrase,
+      importWorksheets: (ids) => _worksheetArchive.importArchive(
+        bytes,
+        passphrase: archivePassphrase,
+        importedWorksheetIds: ids,
+      ),
+    );
+  }
+
+  Future<int> restoreFromArchiveFile(
+    String filePath, {
+    String? passphrase,
+    String? archivePassphrase,
+    String? backupJsonOverride,
+  }) async {
+    final json =
+        backupJsonOverride ?? await readArchiveBackupJsonFile(filePath);
+    await validateArchiveFile(filePath, archivePassphrase: archivePassphrase);
+    return _restoreArchiveContent(
+      json: json,
+      passphrase: passphrase,
+      importWorksheets: (ids) => _worksheetArchive.importArchiveFile(
+        filePath,
+        passphrase: archivePassphrase,
+        importedWorksheetIds: ids,
+      ),
+    );
+  }
+
+  Future<int> _restoreArchiveContent({
+    required String json,
+    required String? passphrase,
+    required Future<int> Function(List<String> importedWorksheetIds)
+    importWorksheets,
+  }) async {
+    final authorize = ParentAccessService.instance.captureAuthorization();
+    authorize();
+    final payload = isEncryptedBackup(json)
+        ? await decryptBackupPayload(json, passphrase: passphrase)
+        : json;
+    final preview = inspectJson(payload);
+    await validateRestoreCredentials(preview, passphrase: passphrase);
+
+    authorize();
+    final oldWorksheets = await _worksheetArchive
+        .removeCurrentProfileWorksheetsKeepImages();
+    final importedWorksheets = <String>[];
+    try {
+      authorize();
+      final worksheetCount = await importWorksheets(importedWorksheets);
+      authorize();
+      final count = await restoreFromJson(
+        payload,
+        passphrase: passphrase,
+        includesWorksheetArchive: true,
+      );
+      final orphanedImages = await _worksheetArchive.deleteSnapshotImages(
+        oldWorksheets,
+      );
+      if (orphanedImages.isNotEmpty) {
+        AppLogger.w(
+          '归档恢复成功，旧试卷图片清理失败 ${orphanedImages.length} 项',
+          tag: 'Backup',
+        );
+      }
+      return count + worksheetCount;
+    } on Object catch (error, stackTrace) {
+      final rollbackErrors = <Object>[];
+      try {
+        await _worksheetArchive.deleteImportedWorksheets(importedWorksheets);
+      } on Object catch (rollbackError) {
+        rollbackErrors.add(rollbackError);
+      }
+      try {
+        await _worksheetArchive.restoreProfileWorksheets(oldWorksheets);
+      } on Object catch (rollbackError) {
+        rollbackErrors.add(rollbackError);
+      }
+      if (rollbackErrors.isNotEmpty) {
+        throw BackupRestoreException(
+          '归档恢复失败，且试卷数据回滚失败',
+          cause: error,
+          rollbackError: rollbackErrors,
+        );
+      }
+      Error.throwWithStackTrace(error, stackTrace);
+    }
+  }
 
   Future<String> _exportToJson({
     String? passphrase,
@@ -266,7 +422,11 @@ class BackupService {
   /// 写入安全存储。
   /// 恢复失败时分别补偿 Hive 数据、设置键的存在状态及已写入凭据。
   /// 补偿失败会通过 [BackupRestoreException.rollbackFailed] 显式报告。
-  Future<int> restoreFromJson(String jsonString, {String? passphrase}) async {
+  Future<int> restoreFromJson(
+    String jsonString, {
+    String? passphrase,
+    bool includesWorksheetArchive = false,
+  }) async {
     final authorize = ParentAccessService.instance.captureAuthorization();
     return PracticeDraftRepository.whileRestoring(
       () => PictureStoryRepository.exclusive(
@@ -274,6 +434,7 @@ class BackupService {
           () => _restoreFromJson(
             jsonString,
             passphrase: passphrase,
+            includesWorksheetArchive: includesWorksheetArchive,
             authorize: authorize,
           ),
         ),
@@ -284,6 +445,7 @@ class BackupService {
   Future<int> _restoreFromJson(
     String jsonString, {
     String? passphrase,
+    required bool includesWorksheetArchive,
     required void Function() authorize,
   }) async {
     authorize();
@@ -357,7 +519,10 @@ class BackupService {
           pictureStories.enabledByProfile,
         );
       }
-      final count = await _doRestore(data);
+      final count = await _doRestore(
+        data,
+        preserveWorksheetSources: !includesWorksheetArchive,
+      );
       if (plainCredentials != null) {
         await _credentialTransfer.restoreCredentials(
           plainCredentials,
@@ -475,6 +640,7 @@ class BackupService {
   Future<int> _doRestore(
     Map<String, dynamic> data, {
     bool canonicalize = true,
+    bool preserveWorksheetSources = false,
   }) async {
     var count = 0;
     final hasAliases =
@@ -485,6 +651,11 @@ class BackupService {
 
     if (canonicalize) {
       data = Map<String, dynamic>.from(data);
+      if (preserveWorksheetSources && !data.containsKey('worksheets')) {
+        data['mathMistakes'] = _mergeLocalWorksheetMistakes(
+          data['mathMistakes'] as List<dynamic>? ?? const [],
+        );
+      }
       for (final entry in {
         'poemProgress': 'progress',
         'poemFavorites': 'favorite',
@@ -613,6 +784,65 @@ class BackupService {
     if (hasAliases) await PoemIdentityMigration.refreshCounts();
     return count;
   }
+
+  List<Map<String, dynamic>> _mergeLocalWorksheetMistakes(
+    List<dynamic> incoming,
+  ) {
+    final rows = <Map<String, dynamic>>[
+      for (final item in incoming) Map<String, dynamic>.from(item as Map),
+    ];
+    final rowIndexes = <String, int>{
+      for (var index = 0; index < rows.length; index++)
+        _mistakeKey(
+          rows[index]['profileId'] as String,
+          rows[index]['id'] as String,
+        ): index,
+    };
+
+    for (final local in HiveBoxes.mathMistakes.values) {
+      List<MathWorksheetMistakeSource> localSources;
+      try {
+        localSources = local.worksheetSources;
+      } on FormatException {
+        continue;
+      }
+      if (localSources.isEmpty) continue;
+      final key = _mistakeKey(local.profileId, local.id);
+      final index = rowIndexes[key];
+      if (index == null) {
+        rowIndexes[key] = rows.length;
+        rows.add(BackupRecordTransfer.exportMathMistake(local));
+        continue;
+      }
+
+      final row = rows[index];
+      final sources = <String, MathWorksheetMistakeSource>{};
+      final rawIncomingSources = row['worksheetSourcesJson'] as String? ?? '[]';
+      final decodedIncomingSources = jsonDecode(rawIncomingSources);
+      if (decodedIncomingSources is List) {
+        for (final value in decodedIncomingSources) {
+          final source = MathWorksheetMistakeSource.fromJson(value);
+          sources[_worksheetSourceKey(source)] = source;
+        }
+      }
+      for (final source in localSources) {
+        sources[_worksheetSourceKey(source)] = source;
+      }
+      row['worksheetSourcesJson'] = jsonEncode(
+        sources.values.map((source) => source.toJson()).toList(),
+      );
+      if (!local.answerConfirmed) {
+        row['answerConfirmed'] = false;
+        row['correctAnswer'] = local.correctAnswer;
+      }
+    }
+    return rows;
+  }
+
+  String _mistakeKey(String profileId, String id) => '$profileId\u0000$id';
+
+  String _worksheetSourceKey(MathWorksheetMistakeSource source) =>
+      '${source.worksheetId}\u0000${source.questionId}';
 
   /// 从文件路径恢复。
   Future<int> restoreFromFile(String filePath, {String? passphrase}) async {

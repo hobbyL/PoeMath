@@ -1,0 +1,68 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_math_fork/flutter_math.dart';
+import 'package:gpt_markdown/gpt_markdown.dart';
+
+/// OCR Markdown 与 LaTeX 展示，同时禁用结果中的远程图片。
+class OcrMarkdownContent extends StatelessWidget {
+  const OcrMarkdownContent(
+    this.text, {
+    super.key,
+    this.style,
+    this.selectable = false,
+    this.allowHorizontalLatexScroll = true,
+  });
+
+  /// OCR 返回的 Markdown 或纯文本。
+  final String text;
+
+  /// 正文样式。
+  final TextStyle? style;
+
+  /// 是否允许选择和复制识别结果。
+  final bool selectable;
+
+  /// 公式超出可用宽度时是否允许横向滚动。
+  /// 关闭后可用于需要测量固有高度的紧凑列表行。
+  final bool allowHorizontalLatexScroll;
+
+  @override
+  Widget build(BuildContext context) {
+    final textStyle = style ?? Theme.of(context).textTheme.bodyLarge;
+
+    Widget formula(String tex, TextStyle formulaStyle) => Math.tex(
+      tex,
+      textStyle: formulaStyle,
+      onErrorFallback: (_) => Text(tex, style: formulaStyle),
+    );
+
+    final markdown = GptMarkdown(
+      text,
+      isStreaming: false,
+      style: textStyle,
+      textAlign: TextAlign.start,
+      useDollarSignsForLatex: true,
+      autolink: false,
+      imageBuilder: (_, _, _, _) => const SizedBox.shrink(),
+      styleSheet: GptMarkdownStyleSheet(
+        latex: LatexStyle(scrollBlockHorizontally: allowHorizontalLatexScroll),
+      ),
+      inlineLatexBuilder: (data) => WidgetSpan(
+        alignment: PlaceholderAlignment.middle,
+        child: MediaQuery.withNoTextScaling(
+          child: allowHorizontalLatexScroll
+              ? SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: formula(data.tex, data.style),
+                )
+              : formula(data.tex, data.style),
+        ),
+      ),
+      blockLatexBuilder: (data) => Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: formula(data.tex, data.style),
+      ),
+    );
+
+    return selectable ? SelectionArea(child: markdown) : markdown;
+  }
+}

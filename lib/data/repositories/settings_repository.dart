@@ -907,6 +907,8 @@ class SettingsRepository {
       _paddleOcrSettings.loadSnapshot();
   Future<void> savePaddleOcrToken(String token, {PaddleOcrModel? model}) =>
       _paddleOcrSettings.saveToken(token, model: model);
+  Future<void> confirmPaddleOcrExpandedConsent() =>
+      _paddleOcrSettings.confirmExpandedConsent();
   Future<void> setPaddleOcrEnabled(bool enabled) =>
       _paddleOcrSettings.setEnabled(enabled);
   Future<void> deletePaddleOcrToken() => _paddleOcrSettings.deleteToken();

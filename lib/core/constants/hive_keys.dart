@@ -63,6 +63,15 @@ class HiveKeys {
   /// 看图说话练习记录 Box
   static const String pictureStoryPracticeBox = 'picture_story_practice';
 
+  /// 数学试卷索引 Box
+  static const String mathWorksheetBox = 'math_worksheets';
+
+  /// 数学试卷页面 Box
+  static const String mathWorksheetPageBox = 'math_worksheet_pages';
+
+  /// 数学试卷题目 Box
+  static const String mathWorksheetQuestionBox = 'math_worksheet_questions';
+
   /// 设置 Box（KV 存储）
   static const String settingsBox = 'settings';
 

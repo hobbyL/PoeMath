@@ -371,7 +371,24 @@ class MathTabPage extends ConsumerWidget {
                       ),
                     ],
                   const SizedBox(height: SpacingTokens.md),
-                  const MathAdventureEntry(),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Expanded(child: MathAdventureEntry()),
+                        const SizedBox(width: SpacingTokens.sm),
+                        Expanded(
+                          child: PracticeEntryCard(
+                            accent: theme.colorScheme.tertiary,
+                            icon: Icons.document_scanner_outlined,
+                            title: '练习卷识别',
+                            description: '导入照片，逐页核对题目并整理错题',
+                            onTap: () => context.push(AppRoutes.mathWorksheets),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               );
               return theme.appearance.storybook

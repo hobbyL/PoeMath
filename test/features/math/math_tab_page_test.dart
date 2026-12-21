@@ -26,7 +26,9 @@ import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/domain/math_entry_kind.dart';
 import 'package:poemath/features/math/math_home_page.dart';
 import 'package:poemath/features/math/math_tab_page.dart';
+import 'package:poemath/features/math/adventure/math_adventure_page.dart';
 import 'package:poemath/features/math/providers/math_providers.dart';
+import 'package:poemath/features/math/widgets/practice_entry_card.dart';
 import 'package:poemath/features/textbook/providers/textbook_learning_providers.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 
@@ -347,9 +349,19 @@ void main() {
         find.byType(AppTile),
         (testCase.subject == AppSubject.space ||
                 testCase.subject == AppSubject.math)
-            ? findsNWidgets(4)
+            ? findsNWidgets(5)
             : findsNothing,
       );
+      expect(find.text('练习卷识别'), findsOneWidget);
+      final adventureRect = tester.getRect(find.byType(MathAdventureEntry));
+      final worksheetRect = tester.getRect(
+        find.ancestor(
+          of: find.text('练习卷识别'),
+          matching: find.byType(PracticeEntryCard),
+        ),
+      );
+      expect(adventureRect.top, worksheetRect.top);
+      expect(adventureRect.right, lessThanOrEqualTo(worksheetRect.left));
       expect(
         find.byType(ThemePagePanel),
         testCase.subject == AppSubject.candy ? findsOneWidget : findsNothing,

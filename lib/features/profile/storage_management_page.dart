@@ -249,6 +249,8 @@ extension _StorageCacheLabels on StorageCacheKind {
     StorageCacheKind.cloudAudio => '云朗读',
     StorageCacheKind.images => '图片显示',
     StorageCacheKind.pictureStoryImages => '看图说话题图',
+    StorageCacheKind.mathWorksheetImages => '数学练习卷原图',
+    StorageCacheKind.mathWorksheetData => '数学练习卷识别结果',
     StorageCacheKind.updates => '更新安装包',
     StorageCacheKind.pickers => '文件与图片选择',
     StorageCacheKind.sharing => '分享与导出临时文件',
@@ -261,6 +263,8 @@ extension _StorageCacheLabels on StorageCacheKind {
     StorageCacheKind.textbookCovers ||
     StorageCacheKind.images ||
     StorageCacheKind.pictureStoryImages => Icons.image_outlined,
+    StorageCacheKind.mathWorksheetImages => Icons.document_scanner_outlined,
+    StorageCacheKind.mathWorksheetData => Icons.article_outlined,
     StorageCacheKind.textbookContent => Icons.menu_book_outlined,
     StorageCacheKind.textbookAudio ||
     StorageCacheKind.cloudAudio ||
@@ -279,6 +283,8 @@ extension _StorageCacheLabels on StorageCacheKind {
     StorageCacheKind.cloudAudio => '本次使用中复用的云端朗读音频',
     StorageCacheKind.images => '用于加快图片显示的闲置解码图片',
     StorageCacheKind.pictureStoryImages => '删除题目时清理无引用题图，历史和草稿使用的图片会保留',
+    StorageCacheKind.mathWorksheetImages => '数学练习卷原图和识别页面。清理只删除已删除试卷遗留的无引用原图。',
+    StorageCacheKind.mathWorksheetData => '试卷识别文字、结构化题目和作答草稿占用的估算空间，作为学习记录保留。',
     StorageCacheKind.updates => '已下载的更新包及未完成副本',
     StorageCacheKind.pickers => '导入文件、相册选图和拍照的临时副本',
     StorageCacheKind.sharing => '分享产生的副本与导出临时文件',
@@ -291,6 +297,8 @@ extension _StorageCacheLabels on StorageCacheKind {
     StorageCacheKind.cloudAudio => '清理后再次朗读会重新生成音频；使用云端生成时可能消耗云额度。教材和学习记录会保留。',
     StorageCacheKind.updates => '清理后需要重新下载更新安装包，当前应用版本会保留。',
     StorageCacheKind.pickers => '清理文件选择、相册和相机产生的临时副本，已导入的教材和题目配图会保留。',
+    StorageCacheKind.mathWorksheetImages => '清理已删除试卷遗留的原图，正在使用或仍被试卷引用的图片会保留。',
+    StorageCacheKind.mathWorksheetData => '试卷识别结果与题目草稿属于学习记录，不能通过缓存清理删除。',
     StorageCacheKind.sharing => '清理应用内的分享副本和导出临时文件，已另存的备份与本机备份快照会保留。',
     _ => '清理后再次使用会重新生成缓存，教材、题库、学习记录和设置会保留。',
   };
