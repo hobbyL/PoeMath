@@ -2146,6 +2146,21 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await drainHiveWritesForTesting(tester);
   });
+  testWidgets('扫描页显示未进入学习且暂不支持 OCR 的说明', (tester) async {
+    final book = englishBook();
+    courses.course = courses.course.change({
+      'coverage': {'2': '未提取到可用文字；扫描图片目前不支持 OCR'},
+    });
+    await show(tester, EnglishCoursePage(bookId: book.pdfSha256, review: true));
+
+    expect(
+      find.text('PDF 第 2 页未提取到可用文字，未加入学习内容。纯扫描件暂不支持 OCR。'),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await drainHiveWritesForTesting(tester);
+  });
   test('旧页面仍在栈中时，切档案后重进使用独立音频会话', () async {
     final container = ProviderContainer(overrides: overrides());
     final book = englishBook(),

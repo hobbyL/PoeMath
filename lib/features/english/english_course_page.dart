@@ -113,12 +113,49 @@ class _EnglishCoursePageState extends ConsumerState<EnglishCoursePage>
                   for (final lesson in course.lessons) {
                     groups.putIfAbsent(lesson.unitId, () => []).add(lesson);
                   }
+                  final unavailablePages =
+                      course.coverage.entries
+                          .where(
+                            (entry) =>
+                                entry.value.startsWith('未提取到可用文字') ||
+                                entry.value.startsWith('文字提取异常'),
+                          )
+                          .map((entry) => entry.key)
+                          .toList()
+                        ..sort();
                   final last = ref
                       .watch(englishProgressProvider(widget.bookId))
                       ?.lastLessonId;
                   return ListView(
                     padding: const EdgeInsets.all(SpacingTokens.md),
                     children: [
+                      if (unavailablePages.isNotEmpty)
+                        ColoredCard(
+                          color: theme.colorScheme.secondaryContainer,
+                          child: Padding(
+                            padding: const EdgeInsets.all(SpacingTokens.md),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  Icons.info_outline,
+                                  color: theme.colorScheme.onSecondaryContainer,
+                                ),
+                                const SizedBox(width: SpacingTokens.sm),
+                                Expanded(
+                                  child: Text(
+                                    'PDF 第 ${unavailablePages.join('、')} 页未提取到可用文字，未加入学习内容。纯扫描件暂不支持 OCR。',
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: theme
+                                          .colorScheme
+                                          .onSecondaryContainer,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       if (!widget.review &&
                           last != null &&
                           course.lesson(last) != null)

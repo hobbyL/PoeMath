@@ -23,6 +23,7 @@ class EnglishTextLine {
 }
 
 List<EnglishTextLine> englishPageLines(TextbookPageText page) {
+  if (!EnglishCourseParser.hasUsableText(page)) return const [];
   if (page.glyphs.isEmpty) {
     return page.text
         .split(RegExp(r'[\r\n]+'))
@@ -225,7 +226,17 @@ typedef EnglishVocabularyEntry = ({
 });
 
 class EnglishCourseParser {
-  static const version = 1;
+  static const version = 2;
+
+  static bool hasUsableText(TextbookPageText page) =>
+      page.status == 'text_extracted' && page.text.trim().isNotEmpty;
+
+  static String extractionIssue(TextbookPageText page) {
+    if (page.status == 'no_text' || page.text.trim().isEmpty) {
+      return '未提取到可用文字；扫描图片目前不支持 OCR';
+    }
+    return '文字提取异常，未使用该页内容';
+  }
 
   EnglishCourse outline(Textbook book, List<TextbookPageText> pages) {
     final lessons = <EnglishLesson>[];
@@ -234,6 +245,10 @@ class EnglishCourseParser {
     var appendix = false;
     var starterInDirectory = false;
     for (final page in pages) {
+      if (!hasUsableText(page)) {
+        coverage[page.page] = extractionIssue(page);
+        continue;
+      }
       final lines = englishPageLines(page);
       final raw = page.text;
       final directory =
@@ -307,7 +322,7 @@ class EnglishCourseParser {
       coverage[page.page] = lessons.last.id;
     }
     // Unknown books remain editable instead of silently becoming an empty curriculum.
-    if (lessons.isEmpty) {
+    if (lessons.isEmpty && pages.any(hasUsableText)) {
       for (var p = 1; p <= book.pageCount; p += 20) {
         final end = math.min(p + 19, book.pageCount), id = 'unclassified-p$p';
         lessons.add(
@@ -341,6 +356,7 @@ class EnglishCourseParser {
     final result = <EnglishVocabularyEntry>[];
     var active = false, unit = 0;
     for (final page in pages) {
+      if (!hasUsableText(page)) continue;
       final compact = page.text.replaceAll(RegExp(r'\s'), '');
       if (compact.contains('附录二单元词汇表')) active = true;
       if (compact.contains('附录三') || compact.contains('总词汇表')) active = false;
@@ -422,6 +438,10 @@ class EnglishCourseParser {
     final unitNumber = int.tryParse(plan.unitId.replaceFirst('unit-', ''));
     final printed = <int>{};
     for (final page in pages) {
+      if (!hasUsableText(page)) {
+        issues.add('PDF 第 ${page.page} 页${extractionIssue(page)}。');
+        continue;
+      }
       final footer = englishPageLines(page)
           .where(
             (l) => l.source.top > .85 && RegExp(r'^\d{1,3}$').hasMatch(l.text),
@@ -456,9 +476,6 @@ class EnglishCourseParser {
     }
     var sentenceIndex = 0, activityIndex = 0;
     for (final page in pages) {
-      if (page.text.trim().isEmpty || page.status != 'text_extracted') {
-        issues.add('PDF 第 ${page.page} 页有图形或提取缺失，请对照原书补齐。');
-      }
       final lines = englishPageLines(page);
       final prose = <EnglishTextLine>[];
       for (final l in lines) {
