@@ -95,7 +95,7 @@ void main() {
     await drainHiveWritesForTesting(tester);
   });
 
-  testWidgets('今日清单中的旧错题任务在标准答案待家长确认时不可继续', (tester) async {
+  testWidgets('标准答案待家长确认时仍可点击并前往练习卷核对', (tester) async {
     const problemText = r'$$ 7\times9\bigcirc40\div5 $$';
     await tester.runAsync(() async {
       await HiveBoxes.mathMistakes.put(
@@ -109,6 +109,7 @@ void main() {
           problemType: 'worksheet',
           grade: 3,
           answerConfirmed: false,
+          worksheetSourcesJson: '[{"worksheetId":"worksheet-id","pageId":"page-id","questionId":"question-id"}]',
         ),
       );
     });
@@ -127,19 +128,39 @@ void main() {
       ],
     );
 
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (context, state) => const Scaffold(body: TodayPlanSection()),
+        ),
+        GoRoute(
+          path: AppRoutes.mathWorksheetOf('worksheet-id'),
+          builder: (context, state) => const Scaffold(body: Text('练习卷详情页')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [todayPlanProvider.overrideWith((ref) async => plan)],
-        child: const MaterialApp(
-          builder: appFeedbackTestBuilder,
-          home: Scaffold(body: TodayPlanSection()),
+        child: MaterialApp.router(
+          routerConfig: router,
+          builder: (context, child) => appFeedbackTestHost(child!),
         ),
       ),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
 
-    expect(find.text('标准答案待家长确认'), findsOneWidget);
+    expect(find.text('标准答案待家长确认，点此去核对'), findsOneWidget);
     expect(find.text('开始这一项'), findsNothing);
+    await tester.tap(find.text('标准答案待家长确认，点此去核对'));
+    await tester.pumpAndSettle();
+    expect(find.text('标准答案待家长确认'), findsOneWidget);
+    expect(find.text('请先由家长在练习卷中确认这道题的标准答案，再进行回练。'), findsOneWidget);
+    await tester.tap(find.text('去核对练习卷'));
+    await tester.pumpAndSettle();
+    expect(find.text('练习卷详情页'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());

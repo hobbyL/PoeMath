@@ -147,10 +147,10 @@ class _TodayPlanSectionState extends ConsumerState<TodayPlanSection> {
                             : null,
                         titleMaxLines: 1,
                         subtitle: _subtitle(task),
-                        onTap: task.completed || _opening || !_available(task)
+                        onTap: task.completed || _opening || !_taskExists(task)
                             ? null
                             : () => _open(task),
-                        trailing: task.completed || !_available(task)
+                        trailing: task.completed || !_taskExists(task)
                             ? const SizedBox.shrink()
                             : null,
                       ),
@@ -178,15 +178,16 @@ class _TodayPlanSectionState extends ConsumerState<TodayPlanSection> {
           .getById(task.targetId);
       if (mistake == null) return '内容已移除，今天不补发';
       if (!mistake.answerConfirmed || mistake.correctAnswer.trim().isEmpty) {
-        return '标准答案待家长确认';
+        return '标准答案待家长确认，点此去核对';
       }
       return '开始这一项';
     }
     return _available(task) ? '开始这一项' : '内容已移除，今天不补发';
   }
 
-  bool _available(TodayPlanTask task) => switch (task.kind) {
-    TodayTaskKind.mistake => _mistakeAvailable(task.targetId),
+  bool _taskExists(TodayPlanTask task) => switch (task.kind) {
+    TodayTaskKind.mistake =>
+      ref.read(mathMistakeRepositoryProvider).getById(task.targetId) != null,
     TodayTaskKind.newPoem =>
       ref.read(poemRepositoryProvider).getById(task.targetId) != null,
     TodayTaskKind.review =>
@@ -194,7 +195,12 @@ class _TodayPlanSectionState extends ConsumerState<TodayPlanSection> {
           ref.read(reviewRepositoryProvider).get(task.targetId) != null,
   };
 
-  bool _mistakeAvailable(String id) {
+  bool _available(TodayPlanTask task) =>
+      _taskExists(task) &&
+      (task.kind != TodayTaskKind.mistake ||
+          _mistakeAnswerConfirmed(task.targetId));
+
+  bool _mistakeAnswerConfirmed(String id) {
     final mistake = ref.read(mathMistakeRepositoryProvider).getById(id);
     return mistake != null &&
         mistake.answerConfirmed &&
@@ -278,6 +284,36 @@ class _TodayPlanSectionState extends ConsumerState<TodayPlanSection> {
           final mistakes = ref.read(mathMistakeRepositoryProvider);
           final mistake = mistakes.getById(task.targetId);
           if (mistake == null) return;
+          if (!_mistakeAnswerConfirmed(task.targetId)) {
+            final sources = mistake.worksheetSources;
+            final source = sources.isEmpty ? null : sources.first;
+            final shouldOpenWorksheet = await showDialog<bool>(
+              context: context,
+              builder: (dialogContext) => AlertDialog(
+                title: const Text('标准答案待家长确认'),
+                content: Text(
+                  source == null
+                      ? '请先由家长确认这道题的标准答案，再进行回练。'
+                      : '请先由家长在练习卷中确认这道题的标准答案，再进行回练。',
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(false),
+                    child: Text(source == null ? '知道了' : '取消'),
+                  ),
+                  if (source != null)
+                    FilledButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(true),
+                      child: const Text('去核对练习卷'),
+                    ),
+                ],
+              ),
+            );
+            if (shouldOpenWorksheet == true && mounted && source != null) {
+              await context.push(AppRoutes.mathWorksheetOf(source.worksheetId));
+            }
+            return;
+          }
           final result = await showMistakeRepractice(context, mistake);
           if (result != null) {
             await mistakes.recordRepracticeResult(
