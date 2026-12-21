@@ -69,6 +69,7 @@ class _WordProblemEligibilityException implements Exception {
 class _WordProblemPracticePageState
     extends ConsumerState<WordProblemPracticePage> {
   final _answerController = TextEditingController();
+  final _questionFeedbackScrollController = ScrollController();
   late final CelebrationController _confettiController;
 
   /// 当前题判定（null = 尚未作答）。
@@ -326,6 +327,7 @@ class _WordProblemPracticePageState
       }),
     );
     _answerController.dispose();
+    _questionFeedbackScrollController.dispose();
     _confettiController.dispose();
     super.dispose();
   }
@@ -742,6 +744,31 @@ class _WordProblemPracticePageState
     final theme = Theme.of(context);
     final problem = _current;
     final total = _problems.length;
+    final viewportSize = MediaQuery.sizeOf(context);
+    final keepQuestionVisible =
+        viewportSize.width > viewportSize.height &&
+        _isCorrect == false &&
+        _showExplanation;
+    final questionContent = KeyedSubtree(
+      key: ValueKey('q_$_currentIndex'),
+      child:
+          Text(
+                problem.questionText,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  height: 1.6,
+                  color: theme.colorScheme.onSurface,
+                ),
+              )
+              .animatePage(context)
+              .fadeIn(duration: 350.ms)
+              .slideX(
+                begin: 0.12,
+                end: 0,
+                duration: 350.ms,
+                curve: Curves.easeOutCubic,
+              ),
+    );
 
     return AppScaffold(
       appBar: AppBar(
@@ -783,60 +810,64 @@ class _WordProblemPracticePageState
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          return SingleChildScrollView(
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                minHeight: constraints.maxHeight,
-                              ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  // 应用题题面（长文本自适应）
-                                  KeyedSubtree(
-                                    key: ValueKey('q_$_currentIndex'),
-                                    child:
-                                        Text(
-                                              problem.questionText,
-                                              textAlign: TextAlign.center,
-                                              style: theme.textTheme.titleMedium
-                                                  ?.copyWith(
-                                                    height: 1.6,
-                                                    color: theme
-                                                        .colorScheme
-                                                        .onSurface,
-                                                  ),
-                                            )
-                                            .animatePage(context)
-                                            .fadeIn(duration: 350.ms)
-                                            .slideX(
-                                              begin: 0.12,
-                                              end: 0,
-                                              duration: 350.ms,
-                                              curve: Curves.easeOutCubic,
-                                            ),
-                                  ),
-                                  const SizedBox(height: SpacingTokens.xl),
-
-                                  if (_isCorrect != null) ...[
-                                    _buildJudgementFeedback(context)
-                                        .animatePage(context)
-                                        .fadeIn(duration: 300.ms)
-                                        .scale(
-                                          begin: const Offset(0.9, 0.9),
-                                          end: const Offset(1, 1),
-                                          duration: 300.ms,
-                                          curve: Curves.easeOutBack,
-                                        ),
-                                    const SizedBox(height: SpacingTokens.md),
-                                  ],
-                                ],
+                      if (keepQuestionVisible)
+                        Column(
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: SingleChildScrollView(
+                                key: const ValueKey(
+                                  'word-problem-landscape-question-scroll',
+                                ),
+                                primary: false,
+                                child: Center(child: questionContent),
                               ),
                             ),
-                          );
-                        },
-                      ),
+                            Expanded(
+                              flex: 2,
+                              child: SingleChildScrollView(
+                                key: const ValueKey(
+                                  'word-problem-landscape-explanation-scroll',
+                                ),
+                                primary: false,
+                                child: _buildJudgementFeedback(context),
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            return SingleChildScrollView(
+                              controller: _questionFeedbackScrollController,
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: constraints.maxHeight,
+                                ),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    // 应用题题面（长文本自适应）
+                                    questionContent,
+                                    const SizedBox(height: SpacingTokens.xl),
+                                    if (_isCorrect != null) ...[
+                                      _buildJudgementFeedback(context)
+                                          .animatePage(context)
+                                          .fadeIn(duration: 300.ms)
+                                          .scale(
+                                            begin: const Offset(0.9, 0.9),
+                                            end: const Offset(1, 1),
+                                            duration: 300.ms,
+                                            curve: Curves.easeOutBack,
+                                          ),
+                                      const SizedBox(height: SpacingTokens.md),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
                       _buildScratchpadLayer(context),
                     ],
                   ),
@@ -911,8 +942,15 @@ class _WordProblemPracticePageState
             if (problem.explanation.trim().isNotEmpty) ...[
               const SizedBox(height: SpacingTokens.xs),
               TextButton.icon(
-                onPressed: () =>
-                    setState(() => _showExplanation = !_showExplanation),
+                onPressed: () {
+                  final viewportSize = MediaQuery.sizeOf(context);
+                  if (!_showExplanation &&
+                      viewportSize.width > viewportSize.height &&
+                      _questionFeedbackScrollController.hasClients) {
+                    _questionFeedbackScrollController.jumpTo(0);
+                  }
+                  setState(() => _showExplanation = !_showExplanation);
+                },
                 icon: Icon(
                   _showExplanation ? Icons.expand_less : Icons.expand_more,
                 ),

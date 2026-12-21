@@ -552,9 +552,97 @@ void main() {
 
     tester.view.physicalSize = const Size(320, 640);
     tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pump();
     final layoutError = tester.takeException();
     expect(layoutError, isNull, reason: layoutError?.toString());
+    await closePractice(tester);
+  });
+
+  testWidgets('横屏展开错题步骤时题目固定且步骤区域独立滚动', (tester) async {
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
+    final problem = MathProblem(
+      operands: [
+        NumberValue.fromInt(1234),
+        NumberValue.fromInt(2345),
+        NumberValue.fromInt(3456),
+        NumberValue.fromInt(4567),
+      ],
+      operators: [Operator.add, Operator.add, Operator.add],
+      result: NumberValue.fromInt(11602),
+      grade: 3,
+      semester: '上',
+      mode: ProblemMode.findResult,
+    );
+    await openPractice(
+      tester,
+      ProblemMode.findResult,
+      problemOverride: problem,
+    );
+
+    await tester.tap(find.text('1'));
+    await tester.pump();
+    await tester.runAsync(() async {
+      await tester.tap(find.byIcon(Icons.check_rounded));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pump();
+    for (var i = 0; i < 30; i++) {
+      final button = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, '查看成绩'),
+      );
+      if (button.onPressed != null) break;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    final stepsButton = find.widgetWithText(TextButton, '查看解题步骤');
+    await tester.ensureVisible(stepsButton);
+    await tester.pump();
+    await tester.tap(stepsButton);
+    await tester.pump();
+
+    final question = find.byKey(const ValueKey('q_0'));
+    final questionViewport = find.byKey(
+      const ValueKey('math-practice-landscape-question-scroll'),
+    );
+    final stepsViewport = find.byKey(
+      const ValueKey('math-practice-landscape-steps-scroll'),
+    );
+    expect(question, findsOneWidget);
+    expect(questionViewport, findsOneWidget);
+    expect(
+      find.descendant(of: questionViewport, matching: question),
+      findsOneWidget,
+    );
+    expect(stepsViewport, findsOneWidget);
+    final stepsScrollables = find.descendant(
+      of: stepsViewport,
+      matching: find.byType(Scrollable),
+    );
+    final stepsPosition = tester
+        .state<ScrollableState>(stepsScrollables.first)
+        .position;
+    expect(stepsPosition.maxScrollExtent, greaterThan(0));
+    final questionBeforeScroll = tester.getRect(question);
+    final questionViewportRect = tester.getRect(questionViewport);
+    expect(questionBeforeScroll.top, greaterThanOrEqualTo(0));
+    expect(
+      questionBeforeScroll.bottom,
+      lessThanOrEqualTo(questionViewportRect.bottom),
+      reason:
+          'question $questionBeforeScroll should remain within $questionViewportRect',
+    );
+
+    await tester.drag(stepsViewport, const Offset(0, -120));
+    await tester.pump();
+
+    expect(stepsPosition.pixels, greaterThan(0));
+    expect(tester.getRect(question), questionBeforeScroll);
+    expect(question.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await closePractice(tester);
   });
 

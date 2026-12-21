@@ -44,6 +44,7 @@ LlmProblem _problem({
   required String id,
   required String questionText,
   required int answer,
+  String explanation = '讲解：用减法计算。',
   List<int> operands = const [12, 4],
   List<String> operators = const ['-'],
   String profileId = 'default',
@@ -62,7 +63,7 @@ LlmProblem _problem({
     operands: operands,
     operators: operators,
     answer: answer,
-    explanation: '讲解：用减法计算。',
+    explanation: explanation,
     batchId: 'batch_1',
     createdAt: createdAt ?? DateTime(2026, 10, 1),
     grade: grade,
@@ -440,6 +441,7 @@ void main() {
 
     await tester.tap(find.text('查看讲解'));
     await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
     expect(find.byType(CalculationWorkView), findsOneWidget);
     expect(find.textContaining('个位不够减'), findsOneWidget);
 
@@ -447,6 +449,57 @@ void main() {
     expect(stored!.done, isTrue);
     expect(stored.correctCount, equals(0));
 
+    await tester.runAsync(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pump();
+  });
+
+  testWidgets('横屏查看应用题讲解时题面固定且讲解区域独立滚动', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final problem = _problem(
+      id: 'landscape_steps',
+      questionText: '小明有 12 个苹果，吃了 4 个，还剩几个？',
+      answer: 8,
+      explanation: List.filled(12, '先根据题目中的数量关系判断运算方法，再核对每一步计算结果。').join('\n'),
+    );
+    await _startPractice(tester, current: [problem], library: [problem]);
+
+    await _answer(tester, '9');
+    tester.view.physicalSize = const Size(914, 411);
+    await tester.pump();
+    final explanationButton = find.text('查看讲解');
+    await tester.ensureVisible(explanationButton);
+    await tester.pump();
+    await tester.tap(explanationButton);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    final question = find.byKey(const ValueKey('q_0'));
+    final explanationViewport = find.byKey(
+      const ValueKey('word-problem-landscape-explanation-scroll'),
+    );
+    expect(question.hitTestable(), findsOneWidget);
+    expect(explanationViewport, findsOneWidget);
+    final explanationScrollables = find.descendant(
+      of: explanationViewport,
+      matching: find.byType(Scrollable),
+    );
+    final explanationPosition = tester
+        .state<ScrollableState>(explanationScrollables.first)
+        .position;
+    expect(explanationPosition.maxScrollExtent, greaterThan(0));
+    final questionBeforeScroll = tester.getRect(question);
+
+    await tester.drag(explanationViewport, const Offset(0, -120));
+    await tester.pump();
+
+    expect(explanationPosition.pixels, greaterThan(0));
+    expect(tester.getRect(question), questionBeforeScroll);
+    expect(question.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await tester.runAsync(() async {
       await tester.pumpWidget(const SizedBox.shrink());
       await Future<void>.delayed(const Duration(milliseconds: 300));

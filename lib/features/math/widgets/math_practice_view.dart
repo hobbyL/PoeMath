@@ -56,6 +56,7 @@ class MathPracticeView extends StatefulWidget {
 
 class _MathPracticeViewState extends State<MathPracticeView> {
   MathPracticeState get _state => widget.state;
+  final ScrollController _questionAreaScrollController = ScrollController();
   bool _showSteps = false;
   bool _scratchpadOpen = false;
   bool _scratchpadExpanded = false;
@@ -70,6 +71,12 @@ class _MathPracticeViewState extends State<MathPracticeView> {
         oldWidget.state.judgement != _state.judgement) {
       _showSteps = false;
     }
+  }
+
+  @override
+  void dispose() {
+    _questionAreaScrollController.dispose();
+    super.dispose();
   }
 
   @override
@@ -423,6 +430,45 @@ class _MathPracticeViewState extends State<MathPracticeView> {
                           ? theme.semantic.success.withValues(alpha: 0.3)
                           : Colors.transparent,
                     );
+          final viewportSize = MediaQuery.sizeOf(context);
+          final keepQuestionVisible =
+              viewportSize.width > viewportSize.height &&
+              _state.judgement != null &&
+              !_state.judgement!.isCorrect &&
+              _showSteps;
+          if (keepQuestionVisible) {
+            return Column(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: SingleChildScrollView(
+                    key: const ValueKey(
+                      'math-practice-landscape-question-scroll',
+                    ),
+                    primary: false,
+                    child: Center(child: questionContent),
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: SingleChildScrollView(
+                    key: const ValueKey('math-practice-landscape-steps-scroll'),
+                    primary: false,
+                    child: Column(
+                      children: [
+                        judgementFeedback!,
+                        const SizedBox(height: SpacingTokens.md),
+                        _buildStepsSection(
+                          context,
+                          showNextProblemButton: showNextProblemButton,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }
           final question = Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -462,6 +508,7 @@ class _MathPracticeViewState extends State<MathPracticeView> {
             ],
           );
           return SingleChildScrollView(
+            controller: _questionAreaScrollController,
             child: ConstrainedBox(
               constraints: BoxConstraints(minHeight: constraints.maxHeight),
               child: Column(
@@ -587,7 +634,15 @@ class _MathPracticeViewState extends State<MathPracticeView> {
 
     final stepsButton = hasSteps
         ? TextButton.icon(
-            onPressed: () => setState(() => _showSteps = !_showSteps),
+            onPressed: () {
+              if (!_showSteps &&
+                  MediaQuery.sizeOf(context).width >
+                      MediaQuery.sizeOf(context).height &&
+                  _questionAreaScrollController.hasClients) {
+                _questionAreaScrollController.jumpTo(0);
+              }
+              setState(() => _showSteps = !_showSteps);
+            },
             icon: Icon(_showSteps ? Icons.expand_less : Icons.expand_more),
             label: Text(_showSteps ? '收起解题步骤' : '查看解题步骤'),
           )
