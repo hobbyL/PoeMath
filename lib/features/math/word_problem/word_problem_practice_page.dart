@@ -42,6 +42,8 @@ import 'package:poemath/features/math/widgets/number_keypad.dart';
 import 'package:poemath/features/math/widgets/math_scratchpad_floating_panel.dart';
 import 'package:poemath/features/math/widgets/session_result_dialog.dart';
 import 'package:poemath/features/math/word_problem/word_problem_providers.dart';
+import 'package:poemath/features/math/word_problem/word_problem_calculation_steps.dart';
+import 'package:poemath/features/math/widgets/calculation_work_view.dart';
 
 class WordProblemPracticePage extends ConsumerStatefulWidget {
   const WordProblemPracticePage({
@@ -67,6 +69,7 @@ class _WordProblemEligibilityException implements Exception {
 class _WordProblemPracticePageState
     extends ConsumerState<WordProblemPracticePage> {
   final _answerController = TextEditingController();
+  final _questionFeedbackScrollController = ScrollController();
   late final CelebrationController _confettiController;
 
   /// 当前题判定（null = 尚未作答）。
@@ -324,6 +327,7 @@ class _WordProblemPracticePageState
       }),
     );
     _answerController.dispose();
+    _questionFeedbackScrollController.dispose();
     _confettiController.dispose();
     super.dispose();
   }
@@ -383,6 +387,9 @@ class _WordProblemPracticePageState
         final record = records[i];
         if (!record.isCorrect) {
           final problem = sessionProblems[i];
+          final explanation = WordProblemCalculationSteps.explanationWithWork(
+            problem,
+          );
           await mistakes.recordWrong(
             problemText: problem.questionText,
             correctAnswer: problem.answer.toString(),
@@ -390,9 +397,7 @@ class _WordProblemPracticePageState
             problemType: 'llm_word_problem',
             grade: problem.grade,
             semester: problem.semester,
-            solutionStepsJson: problem.explanation.isEmpty
-                ? null
-                : problem.explanation,
+            solutionStepsJson: explanation.isEmpty ? null : explanation,
             activityId: 'word_mistake_attempt:$_sessionId:$i',
           );
         }
@@ -739,6 +744,31 @@ class _WordProblemPracticePageState
     final theme = Theme.of(context);
     final problem = _current;
     final total = _problems.length;
+    final viewportSize = MediaQuery.sizeOf(context);
+    final keepQuestionVisible =
+        viewportSize.width > viewportSize.height &&
+        _isCorrect == false &&
+        _showExplanation;
+    final questionContent = KeyedSubtree(
+      key: ValueKey('q_$_currentIndex'),
+      child:
+          Text(
+                problem.questionText,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  height: 1.6,
+                  color: theme.colorScheme.onSurface,
+                ),
+              )
+              .animatePage(context)
+              .fadeIn(duration: 350.ms)
+              .slideX(
+                begin: 0.12,
+                end: 0,
+                duration: 350.ms,
+                curve: Curves.easeOutCubic,
+              ),
+    );
 
     return AppScaffold(
       appBar: AppBar(
@@ -780,60 +810,71 @@ class _WordProblemPracticePageState
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          return SingleChildScrollView(
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                minHeight: constraints.maxHeight,
-                              ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  // 应用题题面（长文本自适应）
-                                  KeyedSubtree(
-                                    key: ValueKey('q_$_currentIndex'),
-                                    child:
-                                        Text(
-                                              problem.questionText,
-                                              textAlign: TextAlign.center,
-                                              style: theme.textTheme.titleMedium
-                                                  ?.copyWith(
-                                                    height: 1.6,
-                                                    color: theme
-                                                        .colorScheme
-                                                        .onSurface,
-                                                  ),
-                                            )
-                                            .animatePage(context)
-                                            .fadeIn(duration: 350.ms)
-                                            .slideX(
-                                              begin: 0.12,
-                                              end: 0,
-                                              duration: 350.ms,
-                                              curve: Curves.easeOutCubic,
-                                            ),
+                      if (keepQuestionVisible)
+                        LayoutBuilder(
+                          builder: (context, constraints) => Column(
+                            children: [
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxHeight: constraints.maxHeight * 0.6,
+                                ),
+                                child: SingleChildScrollView(
+                                  key: const ValueKey(
+                                    'word-problem-landscape-question-scroll',
                                   ),
-                                  const SizedBox(height: SpacingTokens.xl),
-
-                                  if (_isCorrect != null) ...[
-                                    _buildJudgementFeedback(context)
-                                        .animatePage(context)
-                                        .fadeIn(duration: 300.ms)
-                                        .scale(
-                                          begin: const Offset(0.9, 0.9),
-                                          end: const Offset(1, 1),
-                                          duration: 300.ms,
-                                          curve: Curves.easeOutBack,
-                                        ),
-                                    const SizedBox(height: SpacingTokens.md),
-                                  ],
-                                ],
+                                  primary: false,
+                                  child: Align(
+                                    alignment: Alignment.topCenter,
+                                    child: questionContent,
+                                  ),
+                                ),
                               ),
-                            ),
-                          );
-                        },
-                      ),
+                              const SizedBox(height: SpacingTokens.sm),
+                              Expanded(
+                                child: SingleChildScrollView(
+                                  key: const ValueKey(
+                                    'word-problem-landscape-explanation-scroll',
+                                  ),
+                                  primary: false,
+                                  child: _buildJudgementFeedback(context),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            return SingleChildScrollView(
+                              controller: _questionFeedbackScrollController,
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: constraints.maxHeight,
+                                ),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    // 应用题题面（长文本自适应）
+                                    questionContent,
+                                    const SizedBox(height: SpacingTokens.xl),
+                                    if (_isCorrect != null) ...[
+                                      _buildJudgementFeedback(context)
+                                          .animatePage(context)
+                                          .fadeIn(duration: 300.ms)
+                                          .scale(
+                                            begin: const Offset(0.9, 0.9),
+                                            end: const Offset(1, 1),
+                                            duration: 300.ms,
+                                            curve: Curves.easeOutBack,
+                                          ),
+                                      const SizedBox(height: SpacingTokens.md),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
                       _buildScratchpadLayer(context),
                     ],
                   ),
@@ -852,6 +893,7 @@ class _WordProblemPracticePageState
   Widget _buildJudgementFeedback(BuildContext context) {
     final theme = Theme.of(context);
     final problem = _current;
+    final calculationSteps = WordProblemCalculationSteps.build(problem);
 
     return Container(
       width: double.infinity,
@@ -907,8 +949,15 @@ class _WordProblemPracticePageState
             if (problem.explanation.trim().isNotEmpty) ...[
               const SizedBox(height: SpacingTokens.xs),
               TextButton.icon(
-                onPressed: () =>
-                    setState(() => _showExplanation = !_showExplanation),
+                onPressed: () {
+                  final viewportSize = MediaQuery.sizeOf(context);
+                  if (!_showExplanation &&
+                      viewportSize.width > viewportSize.height &&
+                      _questionFeedbackScrollController.hasClients) {
+                    _questionFeedbackScrollController.jumpTo(0);
+                  }
+                  setState(() => _showExplanation = !_showExplanation);
+                },
                 icon: Icon(
                   _showExplanation ? Icons.expand_less : Icons.expand_more,
                 ),
@@ -917,11 +966,27 @@ class _WordProblemPracticePageState
               if (_showExplanation)
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: Text(
-                    problem.explanation,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        problem.explanation,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      for (var i = 0; i < calculationSteps.length; i++) ...[
+                        const SizedBox(height: SpacingTokens.sm),
+                        Text(
+                          '第${i + 1}步计算',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        CalculationWorkView(work: calculationSteps[i].work),
+                      ],
+                    ],
                   ),
                 ),
             ],

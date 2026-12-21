@@ -103,6 +103,34 @@ void main() {
       expect(hasVerify, isTrue);
     });
 
+    test('极值题的阈值与代入检验显示实际计算过程', () {
+      final problem = MathProblem(
+        operands: [NumberValue.fromInt(7), NumberValue.fromInt(4)],
+        operators: [Operator.multiply],
+        result: NumberValue.fromInt(7),
+        mode: ProblemMode.maxMissing,
+        grade: 3,
+        missingIndex: 0,
+        compareRelation: CompareRelation.lessThan,
+        compareTarget: NumberValue.fromInt(30),
+      );
+
+      final steps = StepSolver.solve(problem);
+
+      expect(steps[1].calculationWork, isNotNull);
+      expect(steps[1].calculationWork!.lines.join('\n'), contains('4⟌30.0'));
+      expect(steps[2].calculationWork, isNotNull);
+      expect(
+        steps[2].calculationWork!.lines.take(2).join('\n'),
+        contains('× 4'),
+      );
+      expect(steps[3].calculationWork, isNotNull);
+      expect(
+        steps[3].calculationWork!.lines.take(2).join('\n'),
+        contains('× 4'),
+      );
+    });
+
     test('多步运算', () {
       final p = MathProblem(
         operands: [
@@ -150,11 +178,7 @@ void main() {
           NumberValue.fromInt(7),
           NumberValue.fromInt(4),
         ],
-        operators: [
-          Operator.add,
-          Operator.multiply,
-          Operator.multiply,
-        ],
+        operators: [Operator.add, Operator.multiply, Operator.multiply],
         result: NumberValue.fromInt(2268),
         mode: ProblemMode.withBrackets,
         grade: 3,
@@ -191,9 +215,17 @@ void main() {
       final steps = StepSolver.solve(p);
       final hasOrder = steps.any((s) => s.description.contains('乘除'));
       expect(hasOrder, isTrue);
-      final calcSteps = steps.where((s) => s.description.contains('=')).toList();
-      expect(calcSteps.any((s) => s.description.contains('3 × 4 = 12')), isTrue);
-      expect(calcSteps.any((s) => s.description.contains('2 + 12 = 14')), isTrue);
+      final calcSteps = steps
+          .where((s) => s.description.contains('='))
+          .toList();
+      expect(
+        calcSteps.any((s) => s.description.contains('3 × 4 = 12')),
+        isTrue,
+      );
+      expect(
+        calcSteps.any((s) => s.description.contains('2 + 12 = 14')),
+        isTrue,
+      );
       expect(steps.last.resultHint, '14');
     });
 
@@ -211,14 +243,8 @@ void main() {
         grade: 3,
       );
       final steps = StepSolver.solve(p);
-      expect(
-        steps.any((s) => s.description.contains('10 - 4 = 6')),
-        isTrue,
-      );
-      expect(
-        steps.any((s) => s.description.contains('6 + 3 = 9')),
-        isTrue,
-      );
+      expect(steps.any((s) => s.description.contains('10 - 4 = 6')), isTrue);
+      expect(steps.any((s) => s.description.contains('6 + 3 = 9')), isTrue);
     });
 
     test('多步分数题无精度丢失（Fraction 精确中间值）', () {
@@ -235,7 +261,9 @@ void main() {
         grade: 5,
       );
       final steps = StepSolver.solve(p);
-      final joined = steps.map((s) => '${s.description}|${s.resultHint}').join(' ; ');
+      final joined = steps
+          .map((s) => '${s.description}|${s.resultHint}')
+          .join(' ; ');
       // 中间值 5/6 不应显示为截断小数（如 0.83）
       expect(joined.contains('5/6'), isTrue);
       expect(joined.contains('0.83'), isFalse);

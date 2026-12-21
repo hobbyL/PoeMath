@@ -8,6 +8,7 @@ import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/features/math/math_practice_page.dart';
 import 'package:poemath/features/math/math_practice_request.dart';
 import 'package:poemath/features/math/widgets/number_keypad.dart';
+import 'package:poemath/features/math/widgets/calculation_work_view.dart';
 import 'package:poemath/features/math/widgets/infinite_scratch_canvas.dart';
 import 'package:poemath/features/math/widgets/math_scratchpad_floating_panel.dart';
 import 'package:poemath/features/math/widgets/vertical_process_input.dart';
@@ -268,15 +269,15 @@ void main() {
       find.byKey(const ValueKey('math-practice-step-marker-1')),
     );
     final firstStepText = tester.getRect(find.textContaining('个位：'));
-    expect(firstStepMarker.center.dy, closeTo(firstStepText.center.dy, 1));
+    expect(firstStepMarker.top, closeTo(firstStepText.top, 1));
     final secondStepMarker = tester.getRect(
       find.byKey(const ValueKey('math-practice-step-marker-2')),
     );
-    expect(secondStepMarker.center.dy, closeTo(tensStep.center.dy, 1));
+    expect(secondStepMarker.top, closeTo(tensStep.top, 1));
     final summaryStepMarker = tester.getRect(
       find.byKey(const ValueKey('math-practice-step-marker-3')),
     );
-    expect(summaryStepMarker.center.dy, closeTo(summaryStep.center.dy, 1));
+    expect(summaryStepMarker.top, closeTo(summaryStep.top, 1));
     final finalResult = find.text('最终结果：37');
     expect(finalResult, findsOneWidget);
     final finalResultMarker = tester.getRect(
@@ -335,6 +336,18 @@ void main() {
 
     expect(find.text('(25 + 35) = 60'), findsOneWidget);
     expect(find.text('60 ÷ 5 = 12'), findsOneWidget);
+    expect(find.byType(CalculationWorkView), findsNWidgets(2));
+    final renderedCalculationWork = tester
+        .widgetList<SelectableText>(find.byType(SelectableText))
+        .map((text) => text.data ?? text.textSpan?.toPlainText() ?? '')
+        .join('\n');
+    expect(renderedCalculationWork, contains(' 25\n+35\n---\n 60'));
+    expect(renderedCalculationWork, contains('5 60'));
+    expect(
+      find.byKey(const ValueKey('calculation-work-division-bracket')),
+      findsOneWidget,
+    );
+    expect(renderedCalculationWork, contains('商 12，余 0。'));
     expect(find.text('60'), findsNothing);
     expect(find.text('12'), findsNothing);
     expect(find.text('最终结果'), findsNothing);
@@ -384,7 +397,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('计算 1 × 5 = 5'), findsOneWidget);
-    expect(find.text('5'), findsNothing);
+    expect(find.byType(CalculationWorkView), findsOneWidget);
     expect(find.text('把 5 填入空格，代回算式验算。'), findsOneWidget);
     expect(find.text('最终结果：5'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -483,6 +496,158 @@ void main() {
       find.ancestor(of: wrongFeedback, matching: find.byType(ColoredCard)),
       findsNothing,
     );
+    expect(tester.takeException(), isNull);
+    await closePractice(tester);
+  });
+
+  testWidgets('18除以3答错后查看步骤显示长除法竖式并支持窄屏', (tester) async {
+    final problem = MathProblem(
+      operands: [NumberValue.fromInt(18), NumberValue.fromInt(3)],
+      operators: [Operator.divide],
+      result: NumberValue.fromInt(6),
+      grade: 2,
+      semester: '上',
+      mode: ProblemMode.findResult,
+    );
+    await openPractice(
+      tester,
+      ProblemMode.findResult,
+      problemOverride: problem,
+    );
+    await tester.tap(find.text('2'));
+    await tester.pump();
+    await tester.runAsync(() async {
+      await tester.tap(find.byIcon(Icons.check_rounded));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pump();
+    for (var i = 0; i < 30; i++) {
+      final button = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, '查看成绩'),
+      );
+      if (button.onPressed != null) break;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    await tester.tap(find.widgetWithText(TextButton, '查看解题步骤'));
+    await tester.pump();
+    expect(find.byType(CalculationWorkView), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('calculation-work-division-bracket')),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is SelectableText &&
+            (widget.data ?? widget.textSpan?.toPlainText() ?? '').contains(
+              '商 6，余 0',
+            ),
+      ),
+      findsOneWidget,
+    );
+
+    tester.view.physicalSize = const Size(320, 640);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pump();
+    final layoutError = tester.takeException();
+    expect(layoutError, isNull, reason: layoutError?.toString());
+    await closePractice(tester);
+  });
+
+  testWidgets('横屏展开错题步骤时题目固定且步骤区域独立滚动', (tester) async {
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
+    final problem = MathProblem(
+      operands: [
+        NumberValue.fromInt(1234),
+        NumberValue.fromInt(2345),
+        NumberValue.fromInt(3456),
+        NumberValue.fromInt(4567),
+      ],
+      operators: [Operator.add, Operator.add, Operator.add],
+      result: NumberValue.fromInt(11602),
+      grade: 3,
+      semester: '上',
+      mode: ProblemMode.findResult,
+    );
+    await openPractice(
+      tester,
+      ProblemMode.findResult,
+      problemOverride: problem,
+    );
+
+    await tester.tap(find.text('1'));
+    await tester.pump();
+    await tester.runAsync(() async {
+      await tester.tap(find.byIcon(Icons.check_rounded));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pump();
+    for (var i = 0; i < 30; i++) {
+      final button = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, '查看成绩'),
+      );
+      if (button.onPressed != null) break;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    final stepsButton = find.widgetWithText(TextButton, '查看解题步骤');
+    await tester.ensureVisible(stepsButton);
+    await tester.pump();
+    await tester.tap(stepsButton);
+    await tester.pump();
+
+    final question = find.byKey(const ValueKey('q_0'));
+    final questionViewport = find.byKey(
+      const ValueKey('math-practice-landscape-question-scroll'),
+    );
+    final stepsViewport = find.byKey(
+      const ValueKey('math-practice-landscape-steps-scroll'),
+    );
+    expect(question, findsOneWidget);
+    expect(questionViewport, findsOneWidget);
+    expect(
+      find.descendant(of: questionViewport, matching: question),
+      findsOneWidget,
+    );
+    expect(stepsViewport, findsOneWidget);
+    final stepsScrollables = find.descendant(
+      of: stepsViewport,
+      matching: find.byType(Scrollable),
+    );
+    final stepsPosition = tester
+        .state<ScrollableState>(stepsScrollables.first)
+        .position;
+    expect(stepsPosition.maxScrollExtent, greaterThan(0));
+    final questionBeforeScroll = tester.getRect(question);
+    final questionViewportRect = tester.getRect(questionViewport);
+    final stepsViewportRect = tester.getRect(stepsViewport);
+    expect(questionBeforeScroll.top, greaterThanOrEqualTo(0));
+    expect(
+      questionBeforeScroll.bottom,
+      lessThanOrEqualTo(questionViewportRect.bottom),
+      reason:
+          'question $questionBeforeScroll should remain within $questionViewportRect',
+    );
+    expect(
+      stepsViewportRect.top - questionBeforeScroll.bottom,
+      lessThanOrEqualTo(24),
+      reason: 'the steps area should follow the question without a large gap',
+    );
+
+    await tester.drag(stepsViewport, const Offset(0, -120));
+    await tester.pump();
+
+    expect(stepsPosition.pixels, greaterThan(0));
+    expect(tester.getRect(question), questionBeforeScroll);
+    expect(question.hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
     await closePractice(tester);
   });

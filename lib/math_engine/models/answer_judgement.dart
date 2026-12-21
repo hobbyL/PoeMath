@@ -2,6 +2,8 @@
 //
 // 判定结果与错因诊断模型。
 
+import 'calculation_work.dart';
+
 /// 错因诊断。
 class MistakeDiagnosis {
   static const compareCategory = 'comparison';
@@ -52,10 +54,14 @@ class SolutionStep {
   /// 结果提示。
   final String resultHint;
 
+  /// 供学生查看的实际列式过程。
+  final CalculationWork? calculationWork;
+
   const SolutionStep({
     required this.description,
     required this.expression,
     this.resultHint = '',
+    this.calculationWork,
   });
 
   @override

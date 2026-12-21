@@ -102,6 +102,7 @@ String? _stepsToJson(List<SolutionStep> steps) => steps.isEmpty
     : steps
           .map(
             (step) =>
-                '${step.description}|||${step.expression}|||${step.resultHint}',
+                '${step.description}|||${step.expression}|||${step.resultHint}|||'
+                '${step.calculationWork?.readableText.replaceAll('\n', r'\n') ?? ''}',
           )
           .join('\n');

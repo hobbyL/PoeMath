@@ -390,7 +390,11 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
   String? _stepsToJson(List<SolutionStep> steps) {
     if (steps.isEmpty) return null;
     return steps
-        .map((s) => '${s.description}|||${s.expression}|||${s.resultHint}')
+        .map(
+          (s) =>
+              '${s.description}|||${s.expression}|||${s.resultHint}|||'
+              '${s.calculationWork?.readableText.replaceAll('\n', r'\n') ?? ''}',
+        )
         .join('\n');
   }
 
