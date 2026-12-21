@@ -76,20 +76,47 @@ class _MistakeRepracticeDialogState extends State<MistakeRepracticeDialog> {
   bool get _process =>
       widget.problem != null && VerticalAttempt.supports(widget.problem!);
 
+  String get _normalizedCorrectAnswer =>
+      _normalizeMathAnswer(widget.correctAnswer);
+
+  static String _normalizeMathAnswer(String answer) {
+    var normalized = answer
+        .trim()
+        .replaceAll(RegExp(r'\$+'), '')
+        .replaceAll(r'\(', '')
+        .replaceAll(r'\)', '')
+        .replaceAll(r'\[', '')
+        .replaceAll(r'\]', '')
+        .replaceAll(RegExp(r'\\(?:left|right)\b'), '')
+        .replaceAll(RegExp(r'\\(?:lt|less)\b'), '<')
+        .replaceAll(RegExp(r'\\(?:gt|greater)\b'), '>')
+        .replaceAll(RegExp(r'\\(?:times|cdot)\b'), '*')
+        .replaceAll(RegExp(r'\\div\b'), '/')
+        .replaceAll('＜', '<')
+        .replaceAll('＞', '>')
+        .replaceAll('＝', '=')
+        .replaceAll('−', '-');
+    normalized = normalized.replaceAllMapped(
+      RegExp(r'\\(?:dfrac|tfrac|frac)\s*\{([^{}]+)\}\s*\{([^{}]+)\}'),
+      (match) => '${match.group(1)}/${match.group(2)}',
+    );
+    return normalized.replaceAll(RegExp(r'\\[,;! ]'), '').trim();
+  }
+
   // ============ 特殊键自适应（correctAnswer 是错题入库时的答案快照） ============
 
   bool get _showEllipsis => widget.correctAnswer.contains('…');
   bool get _isCompare =>
-      const ['<', '=', '>'].contains(widget.correctAnswer.trim());
+      const ['<', '=', '>'].contains(_normalizedCorrectAnswer);
 
-  bool get _showSlash => widget.correctAnswer.contains('/');
+  bool get _showSlash => _normalizedCorrectAnswer.contains('/');
 
   /// 小数点仅在非余数、非分数形态下出现（'…' 与 '/' 互斥优先）
   bool get _showDecimal =>
-      !_showEllipsis && !_showSlash && widget.correctAnswer.contains('.');
+      !_showEllipsis && !_showSlash && _normalizedCorrectAnswer.contains('.');
 
   /// 负号：负整数与负分数（如 -5/6）均以 '-' 开头
-  bool get _showNegative => widget.correctAnswer.startsWith('-');
+  bool get _showNegative => _normalizedCorrectAnswer.startsWith('-');
 
   void _onNumberTap(String key) {
     if (_process) {
@@ -118,7 +145,7 @@ class _MistakeRepracticeDialogState extends State<MistakeRepracticeDialog> {
       // 键盘输出为 ASCII '-'；归一只为防御历史 Unicode 负号（U+2212）
       _isCorrect = _process
           ? _attempt.judge(widget.problem!).isCorrect
-          : MathEngine.answersEquivalent(_answer, widget.correctAnswer);
+          : MathEngine.answersEquivalent(_answer, _normalizedCorrectAnswer);
     });
   }
 
@@ -141,12 +168,13 @@ class _MistakeRepracticeDialogState extends State<MistakeRepracticeDialog> {
                 child: VerticalCalcWidget(problem: widget.problem!),
               )
             else
-              Text(
+              OcrMarkdownContent(
                 widget.problemText,
                 style: theme.textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
                 textAlign: TextAlign.center,
+                blockAlignment: Alignment.center,
               ),
             const SizedBox(height: SpacingTokens.lg),
 
@@ -182,7 +210,7 @@ class _MistakeRepracticeDialogState extends State<MistakeRepracticeDialog> {
                     if (!_isCorrect!) ...[
                       const SizedBox(height: SpacingTokens.xs),
                       Text(
-                        '正确答案：${widget.correctAnswer}',
+                        '正确答案：$_normalizedCorrectAnswer',
                         style: theme.textTheme.bodyMedium,
                       ),
                       if (_process)

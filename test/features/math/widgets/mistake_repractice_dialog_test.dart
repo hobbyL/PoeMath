@@ -5,6 +5,7 @@
 // 均可通过 NumberKeypad 输入并判对；取消返回 null；答错返回 false。
 
 import 'package:flutter/material.dart';
+import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:poemath/features/math/widgets/mistake_repractice_dialog.dart';
 import 'package:poemath/features/math/widgets/number_keypad.dart';
@@ -64,6 +65,62 @@ Future<void> tapKeys(WidgetTester tester, List<String> keys) async {
 }
 
 void main() {
+  testWidgets('回练弹窗渲染 OCR 的 LaTeX 题面并识别 LaTeX 比较答案', (tester) async {
+    bool? result;
+    await pumpDialog(
+      tester,
+      problemText: r'$$ 7\times9\bigcirc40\div5 $$',
+      correctAnswer: r'$$ \gt $$',
+      onResult: (value) => result = value,
+    );
+
+    expect(find.byType(Math), findsOneWidget);
+    expect(find.textContaining(r'$$'), findsNothing);
+    expect(find.widgetWithText(FilledButton, '>'), findsOneWidget);
+    expect(find.byType(NumberKeypad), findsNothing);
+
+    await tester.tap(find.widgetWithText(FilledButton, '>'));
+    await tester.pump();
+    expect(find.text('回答正确！'), findsOneWidget);
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+    expect(result, isTrue);
+  });
+
+  testWidgets('LaTeX 包裹的小数答案仍显示小数点键并可判对', (tester) async {
+    bool? result;
+    await pumpDialog(
+      tester,
+      problemText: r'$$ 1 - 0.5 = ? $$',
+      correctAnswer: r'$$ 0.5 $$',
+      onResult: (value) => result = value,
+    );
+
+    expect(key('.'), findsOneWidget);
+    await tapKeys(tester, ['0', '.', '5']);
+    await tester.tap(find.byIcon(Icons.check_rounded));
+    await tester.pump();
+    expect(find.text('回答正确！'), findsOneWidget);
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+    expect(result, isTrue);
+  });
+
+  testWidgets('LaTeX 分数答案显示分数线键并可判对', (tester) async {
+    await pumpDialog(
+      tester,
+      problemText: r'$$ \frac{1}{4} + \frac{1}{4} = ? $$',
+      correctAnswer: r'\frac{1}{2}',
+      onResult: (_) {},
+    );
+
+    expect(key('/'), findsOneWidget);
+    await tapKeys(tester, ['1', '/', '2']);
+    await tester.tap(find.byIcon(Icons.check_rounded));
+    await tester.pump();
+    expect(find.text('回答正确！'), findsOneWidget);
+  });
+
   testWidgets('整除极值错题重练，40正确而44错误', (tester) async {
     final problem = MathProblem(
       operands: [NumberValue.fromInt(40), NumberValue.fromInt(5)],

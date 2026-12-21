@@ -10,6 +10,8 @@ class OcrMarkdownContent extends StatelessWidget {
     this.style,
     this.selectable = false,
     this.allowHorizontalLatexScroll = true,
+    this.textAlign = TextAlign.start,
+    this.blockAlignment = AlignmentDirectional.centerStart,
   });
 
   /// OCR 返回的 Markdown 或纯文本。
@@ -25,6 +27,12 @@ class OcrMarkdownContent extends StatelessWidget {
   /// 关闭后可用于需要测量固有高度的紧凑列表行。
   final bool allowHorizontalLatexScroll;
 
+  /// 普通文本的对齐方式。
+  final TextAlign textAlign;
+
+  /// 块公式的对齐方式。
+  final AlignmentGeometry blockAlignment;
+
   @override
   Widget build(BuildContext context) {
     final textStyle = style ?? Theme.of(context).textTheme.bodyLarge;
@@ -39,7 +47,7 @@ class OcrMarkdownContent extends StatelessWidget {
       text,
       isStreaming: false,
       style: textStyle,
-      textAlign: TextAlign.start,
+      textAlign: textAlign,
       useDollarSignsForLatex: true,
       autolink: false,
       imageBuilder: (_, _, _, _) => const SizedBox.shrink(),
@@ -58,7 +66,7 @@ class OcrMarkdownContent extends StatelessWidget {
         ),
       ),
       blockLatexBuilder: (data) => Align(
-        alignment: AlignmentDirectional.centerStart,
+        alignment: blockAlignment,
         child: formula(data.tex, data.style),
       ),
     );
