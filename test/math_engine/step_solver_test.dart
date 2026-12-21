@@ -118,7 +118,7 @@ void main() {
       final steps = StepSolver.solve(problem);
 
       expect(steps[1].calculationWork, isNotNull);
-      expect(steps[1].calculationWork!.lines.join('\n'), contains('4) 30.0'));
+      expect(steps[1].calculationWork!.lines.join('\n'), contains('4⟌30.0'));
       expect(steps[2].calculationWork, isNotNull);
       expect(
         steps[2].calculationWork!.lines.take(2).join('\n'),
