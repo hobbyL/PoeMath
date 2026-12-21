@@ -12,6 +12,7 @@ import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/math_mistake.dart';
+import 'package:poemath/data/models/math_worksheet.dart';
 import 'package:poemath/data/models/poem.dart';
 import 'package:poemath/data/models/poem_progress.dart';
 import 'package:poemath/data/models/review_schedule.dart';
@@ -109,7 +110,20 @@ void main() {
           problemType: 'worksheet',
           grade: 3,
           answerConfirmed: false,
-          worksheetSourcesJson: '[{"worksheetId":"worksheet-id","pageId":"page-id","questionId":"question-id"}]',
+          worksheetSourcesJson: '[{"worksheetId":"worksheet-id","pageId":"old-page-id","questionId":"old-question-id"}]',
+        ),
+      );
+      await HiveBoxes.mathWorksheetQuestions.put(
+        'default_question-id',
+        MathWorksheetQuestion(
+          id: 'question-id',
+          profileId: 'default',
+          worksheetId: 'worksheet-id',
+          pageId: 'page-id',
+          position: 0,
+          originalText: problemText,
+          answerConfirmed: false,
+          isInMistakeBook: true,
         ),
       );
     });
@@ -161,6 +175,86 @@ void main() {
     await tester.tap(find.text('去核对练习卷'));
     await tester.pumpAndSettle();
     expect(find.text('练习卷详情页'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await drainHiveWritesForTesting(tester);
+  });
+
+  testWidgets('练习卷答案已确认但错题快照过期时直接同步并回练', (tester) async {
+    const problemText = r'$$ 7\times9\bigcirc40\div5 $$';
+    await tester.runAsync(() async {
+      await HiveBoxes.mathMistakes.put(
+        'default_worksheet-mistake',
+        MathMistake(
+          id: 'worksheet-mistake',
+          profileId: 'default',
+          problemText: problemText,
+          correctAnswer: '',
+          userAnswer: '',
+          problemType: 'worksheet',
+          grade: 3,
+          answerConfirmed: false,
+          worksheetSourcesJson: '[{"worksheetId":"worksheet-id","pageId":"old-page-id","questionId":"old-question-id"}]',
+        ),
+      );
+      await HiveBoxes.mathWorksheetQuestions.put(
+        'default_question-id',
+        MathWorksheetQuestion(
+          id: 'question-id',
+          profileId: 'default',
+          worksheetId: 'worksheet-id',
+          pageId: 'page-id',
+          position: 0,
+          originalText: problemText,
+          answerText: '42',
+          answerConfirmed: true,
+          isInMistakeBook: true,
+        ),
+      );
+    });
+    const plan = TodayPlan(
+      dateKey: '2026-10-16',
+      profileId: 'default',
+      grade: 3,
+      semester: '上',
+      tasks: [
+        TodayPlanTask(
+          kind: TodayTaskKind.mistake,
+          targetId: 'worksheet-mistake',
+          title: problemText,
+          baseline: 0,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [todayPlanProvider.overrideWith((ref) async => plan)],
+        child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: Scaffold(body: TodayPlanSection()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('标准答案待家长确认，点此去核对'));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      HiveBoxes.mathMistakes.get('default_worksheet-mistake')!.correctAnswer,
+      '42',
+    );
+    expect(
+      HiveBoxes.mathMistakes.get('default_worksheet-mistake')!.answerConfirmed,
+      isTrue,
+    );
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('再练一次'), findsOneWidget);
+    expect(find.text('请先由家长在练习卷中确认这道题的标准答案，再进行回练。'), findsNothing);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());

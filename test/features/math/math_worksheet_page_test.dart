@@ -19,6 +19,8 @@ import 'package:poemath/core/widgets/app_tile.dart';
 import 'package:poemath/core/widgets/app_tile_group.dart';
 import 'package:poemath/core/widgets/ocr_markdown_content.dart';
 import 'package:poemath/data/models/math_worksheet.dart';
+import 'package:poemath/data/models/math_mistake.dart';
+import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/repositories/math_worksheet_repository.dart';
 import 'package:poemath/data/repositories/settings/paddle_ocr_settings.dart';
@@ -314,6 +316,66 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
     }
+    await drainHiveWritesForTesting(tester);
+  });
+
+  testWidgets('打开练习卷详情时同步已确认答案到旧错题快照', (tester) async {
+    geometryQuestion
+      ..answerText = '42'
+      ..answerConfirmed = true;
+    await tester.runAsync(() async {
+      final mistake =
+          MathMistake(
+            id: 'worksheet-mistake',
+            profileId: 'default',
+            problemText: geometryQuestion.displayText,
+            correctAnswer: '',
+            userAnswer: '41',
+            problemType: 'worksheet',
+            grade: 3,
+            answerConfirmed: false,
+          )..addWorksheetSource(
+            MathWorksheetMistakeSource(
+              worksheetId: worksheet.id,
+              pageId: 'stale-page-id',
+              questionId: 'stale-question-id',
+            ),
+          );
+      await HiveBoxes.mathMistakes.put('default_worksheet-mistake', mistake);
+      await repository.updateQuestion(geometryQuestion);
+    });
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 1000);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          mathWorksheetRepositoryProvider.overrideWithValue(repository),
+          mathWorksheetOcrQueueProvider.overrideWithValue(queue),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.resolve(
+            subject: AppSubject.math,
+            brightness: Brightness.light,
+          ),
+          home: MathWorksheetDetailPage(worksheetId: worksheet.id),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump();
+
+    final synced = HiveBoxes.mathMistakes.get('default_worksheet-mistake');
+    expect(synced?.correctAnswer, '42');
+    expect(synced?.answerConfirmed, isTrue);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
     await drainHiveWritesForTesting(tester);
   });
 

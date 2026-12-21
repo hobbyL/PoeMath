@@ -270,6 +270,7 @@ class _MathWorksheetDetailPageState
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_recoverInterruptedPages());
+    unawaited(_syncConfirmedAnswersToMistakeBook());
     _queue = ref.read(mathWorksheetOcrQueueProvider);
     _queueSubscription = _queue.changes.listen((_) {
       if (mounted) setState(() {});
@@ -291,6 +292,32 @@ class _MathWorksheetDetailPageState
         .read(mathWorksheetRepositoryProvider)
         .markRecognizingAsInterrupted();
     if (mounted) setState(() {});
+  }
+
+  Future<void> _syncConfirmedAnswersToMistakeBook() async {
+    final worksheetRepository = ref.read(mathWorksheetRepositoryProvider);
+    final worksheet = worksheetRepository.getById(widget.worksheetId);
+    if (worksheet == null) return;
+    final mistakeRepository = ref.read(mathMistakeRepoProvider);
+    for (final mistake in mistakeRepository.getAll()) {
+      for (final source in mistake.worksheetSources.where(
+        (item) => item.worksheetId == widget.worksheetId,
+      )) {
+        final question = worksheetRepository.questionForMistakeSource(
+          source,
+          fallbackProblemText: mistake.problemText,
+        );
+        if (question == null ||
+            !question.answerConfirmed ||
+            question.answerText.trim().isEmpty) {
+          continue;
+        }
+        await mistakeRepository.syncConfirmedWorksheetAnswer(
+          worksheetRepository.mistakeSourceForQuestion(question),
+          question.answerText,
+        );
+      }
+    }
   }
 
   @override
@@ -794,6 +821,15 @@ class _MathWorksheetDetailPageState
       pageNumber: page?.position,
       problemText: question.displayText,
     );
+    if (question.isInMistakeBook && question.answerConfirmed) {
+      await ref
+          .read(mathMistakeRepoProvider)
+          .syncConfirmedWorksheetAnswer(
+            source,
+            answer,
+            fallbackProblemText: question.displayText,
+          );
+    }
     final autoWrong =
         canGradeChildAnswer &&
         !_judge(result.questionType, childAnswer, answer);

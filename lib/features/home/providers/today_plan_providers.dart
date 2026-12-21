@@ -23,11 +23,15 @@ final todayPlanProvider = FutureProvider.autoDispose<TodayPlan>((ref) async {
   final progress = ref.watch(poemProgressRepositoryProvider);
   final reviews = ref.watch(reviewRepositoryProvider);
   final mistakes = ref.watch(mathMistakeRepositoryProvider);
+  final worksheets = ref.watch(mathWorksheetRepositoryProvider);
   final repository = ref.watch(todayPlanRepositoryProvider);
   final subscriptions = [
     HiveBoxes.poemProgress.watch().listen((_) => ref.invalidateSelf()),
     HiveBoxes.reviewSchedules.watch().listen((_) => ref.invalidateSelf()),
     HiveBoxes.mathMistakes.watch().listen((_) => ref.invalidateSelf()),
+    HiveBoxes.mathWorksheetQuestions.watch().listen(
+      (_) => ref.invalidateSelf(),
+    ),
     repository.changes().listen((_) => ref.invalidateSelf()),
   ];
   ref.onDispose(() {
@@ -35,6 +39,28 @@ final todayPlanProvider = FutureProvider.autoDispose<TodayPlan>((ref) async {
       subscription.cancel();
     }
   });
+  for (final mistake in mistakes.getAll()) {
+    if (mistake.answerConfirmed && mistake.correctAnswer.trim().isNotEmpty) {
+      continue;
+    }
+    for (final source in mistake.worksheetSources) {
+      final question = worksheets.questionForMistakeSource(
+        source,
+        fallbackProblemText: mistake.problemText,
+      );
+      if (question == null ||
+          question.worksheetId != source.worksheetId ||
+          !question.answerConfirmed ||
+          question.answerText.trim().isEmpty) {
+        continue;
+      }
+      await mistakes.syncConfirmedWorksheetAnswer(
+        worksheets.mistakeSourceForQuestion(question),
+        question.answerText,
+      );
+      break;
+    }
+  }
   final due = reviews.getDueToday()
     ..sort((a, b) => a.nextReviewDate.compareTo(b.nextReviewDate));
   final plan = await repository.getOrCreate(

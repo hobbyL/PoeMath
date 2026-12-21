@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
+import 'package:poemath/data/models/math_mistake.dart';
+import 'package:poemath/data/models/math_worksheet.dart';
 import 'package:poemath/data/models/poem.dart';
 import 'package:poemath/data/models/review_schedule.dart';
 import 'package:poemath/data/repositories/math_mistake_repository.dart';
@@ -55,6 +57,56 @@ void main() {
     expect(
       plan.tasks.where((task) => task.kind == TodayTaskKind.mistake),
       isEmpty,
+    );
+  });
+
+  test('生成首页练习清单前同步练习卷已确认答案到过期错题快照', () async {
+    const problemText = r'$$ 7\times9\bigcirc40\div5 $$';
+    final mistake =
+        MathMistake(
+          id: 'worksheet-mistake',
+          profileId: 'default',
+          problemText: problemText,
+          correctAnswer: '',
+          userAnswer: '41',
+          problemType: 'worksheet',
+          grade: 3,
+          answerConfirmed: false,
+        )..addWorksheetSource(
+          const MathWorksheetMistakeSource(
+            worksheetId: 'worksheet-id',
+            pageId: 'old-page-id',
+            questionId: 'old-question-id',
+          ),
+        );
+    await HiveBoxes.mathMistakes.put('default_worksheet-mistake', mistake);
+    await HiveBoxes.mathWorksheetQuestions.put(
+      'default_current-question-id',
+      MathWorksheetQuestion(
+        id: 'current-question-id',
+        profileId: 'default',
+        worksheetId: 'worksheet-id',
+        pageId: 'current-page-id',
+        position: 0,
+        originalText: '7 × 9 ○ 40 ÷ 5',
+        answerText: '42',
+        answerConfirmed: true,
+      ),
+    );
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final subscription = container.listen(todayPlanProvider, (_, __) {});
+    addTearDown(subscription.close);
+
+    final plan = await container.read(todayPlanProvider.future);
+
+    final synced = HiveBoxes.mathMistakes.get('default_worksheet-mistake')!;
+    expect(synced.correctAnswer, '42');
+    expect(synced.answerConfirmed, isTrue);
+    expect(
+      plan.tasks.where((task) => task.kind == TodayTaskKind.mistake),
+      hasLength(1),
     );
   });
 

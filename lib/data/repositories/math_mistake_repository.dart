@@ -71,6 +71,104 @@ class MathMistakeRepository {
     await add(mistake);
   }
 
+  /// 同步已由家长确认的练习卷答案到对应错题快照，保留错题当前的复习进度。
+  Future<void> syncConfirmedWorksheetAnswer(
+    MathWorksheetMistakeSource source,
+    String answer, {
+    String? fallbackProblemText,
+  }) async {
+    final normalized = answer.trim();
+    if (normalized.isEmpty) return;
+    final scoped = getAll()
+        .where(
+          (mistake) => mistake.worksheetSources.any(
+            (item) => item.worksheetId == source.worksheetId,
+          ),
+        )
+        .toList();
+    final targetTexts = {
+      for (final text in [source.problemText, fallbackProblemText])
+        if (_normalizeWorksheetProblemText(text ?? '').isNotEmpty)
+          _normalizeWorksheetProblemText(text!),
+    };
+    final exact = scoped
+        .where(
+          (mistake) => mistake.worksheetSources.any(
+            (item) =>
+                item.worksheetId == source.worksheetId &&
+                item.questionId == source.questionId &&
+                (targetTexts.isEmpty ||
+                    _matchesWorksheetProblem(item, mistake, targetTexts)),
+          ),
+        )
+        .toList();
+
+    MathMistake? existing;
+    if (exact.length == 1) {
+      existing = exact.single;
+    } else if (targetTexts.isNotEmpty) {
+      final samePage = scoped
+          .where(
+            (mistake) => mistake.worksheetSources.any(
+              (item) =>
+                  item.worksheetId == source.worksheetId &&
+                  item.pageId == source.pageId &&
+                  _matchesWorksheetProblem(item, mistake, targetTexts),
+            ),
+          )
+          .toList();
+      if (samePage.length == 1) {
+        existing = samePage.single;
+      } else if (samePage.length > 1) {
+        return;
+      } else {
+        final sameWorksheet = scoped
+            .where(
+              (mistake) => mistake.worksheetSources.any(
+                (item) =>
+                    item.worksheetId == source.worksheetId &&
+                    _matchesWorksheetProblem(item, mistake, targetTexts),
+              ),
+            )
+            .toList();
+        if (sameWorksheet.length != 1) return;
+        existing = sameWorksheet.single;
+      }
+    }
+    if (existing == null ||
+        (existing.answerConfirmed && existing.correctAnswer == normalized)) {
+      return;
+    }
+    final updated = existing.copy()
+      ..correctAnswer = normalized
+      ..answerConfirmed = true;
+    updated.addWorksheetSource(source);
+    await add(updated);
+  }
+
+  static String _normalizeWorksheetProblemText(String text) => text
+      .trim()
+      .replaceAll(RegExp(r'\$+'), '')
+      .replaceAll(r'\times', '×')
+      .replaceAll(r'\cdot', '·')
+      .replaceAll(r'\div', '÷')
+      .replaceAll(r'\bigcirc', '○')
+      .replaceAll(r'\circ', '○')
+      .replaceAll(r'\square', '□')
+      .replaceAll(RegExp(r'\s+'), '');
+
+  static bool _matchesWorksheetProblem(
+    MathWorksheetMistakeSource stored,
+    MathMistake mistake,
+    Set<String> targetTexts,
+  ) {
+    return [stored.problemText, mistake.problemText].any(
+      (text) =>
+          text != null &&
+          targetTexts.contains(_normalizeWorksheetProblemText(text)),
+    );
+  }
+
   /// 更新试卷题目的错题记录，避免家长二次核对后生成重复错题。
   Future<void> recordWorksheetReview({
     required String problemText,

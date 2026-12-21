@@ -282,38 +282,80 @@ class _TodayPlanSectionState extends ConsumerState<TodayPlanSection> {
           }
         case TodayTaskKind.mistake:
           final mistakes = ref.read(mathMistakeRepositoryProvider);
-          final mistake = mistakes.getById(task.targetId);
+          var mistake = mistakes.getById(task.targetId);
           if (mistake == null) return;
           if (!_mistakeAnswerConfirmed(task.targetId)) {
             final sources = mistake.worksheetSources;
             final source = sources.isEmpty ? null : sources.first;
-            final shouldOpenWorksheet = await showDialog<bool>(
-              context: context,
-              builder: (dialogContext) => AlertDialog(
-                title: const Text('标准答案待家长确认'),
-                content: Text(
-                  source == null
-                      ? '请先由家长确认这道题的标准答案，再进行回练。'
-                      : '请先由家长在练习卷中确认这道题的标准答案，再进行回练。',
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.of(dialogContext).pop(false),
-                    child: Text(source == null ? '知道了' : '取消'),
+            final worksheets = ref.read(mathWorksheetRepositoryProvider);
+            final question = source == null
+                ? null
+                : worksheets.questionForMistakeSource(
+                    source,
+                    fallbackProblemText: mistake.problemText,
+                  );
+            final confirmedAnswer =
+                question != null &&
+                    question.worksheetId == source?.worksheetId &&
+                    question.answerConfirmed &&
+                    question.answerText.trim().isNotEmpty
+                ? question.answerText
+                : null;
+            if (source != null && confirmedAnswer != null) {
+              await mistakes.syncConfirmedWorksheetAnswer(
+                worksheets.mistakeSourceForQuestion(question!),
+                confirmedAnswer,
+              );
+              mistake = mistakes.getById(task.targetId) ?? mistake;
+            } else {
+              final shouldOpenWorksheet = await showDialog<bool>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: const Text('标准答案待家长确认'),
+                  content: Text(
+                    source == null
+                        ? '请先由家长确认这道题的标准答案，再进行回练。'
+                        : '请先由家长在练习卷中确认这道题的标准答案，再进行回练。',
                   ),
-                  if (source != null)
-                    FilledButton(
-                      onPressed: () => Navigator.of(dialogContext).pop(true),
-                      child: const Text('去核对练习卷'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(false),
+                      child: Text(source == null ? '知道了' : '取消'),
                     ),
-                ],
-              ),
-            );
-            if (shouldOpenWorksheet == true && mounted && source != null) {
-              await context.push(AppRoutes.mathWorksheetOf(source.worksheetId));
+                    if (source != null)
+                      FilledButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(true),
+                        child: const Text('去核对练习卷'),
+                      ),
+                  ],
+                ),
+              );
+              if (shouldOpenWorksheet == true && mounted && source != null) {
+                await context.push(
+                  AppRoutes.mathWorksheetOf(source.worksheetId),
+                );
+                if (!mounted) return;
+                final updatedQuestion = worksheets.questionForMistakeSource(
+                  source,
+                  fallbackProblemText: mistake.problemText,
+                );
+                if (updatedQuestion == null ||
+                    updatedQuestion.worksheetId != source.worksheetId ||
+                    !updatedQuestion.answerConfirmed ||
+                    updatedQuestion.answerText.trim().isEmpty) {
+                  return;
+                }
+                await mistakes.syncConfirmedWorksheetAnswer(
+                  worksheets.mistakeSourceForQuestion(updatedQuestion),
+                  updatedQuestion.answerText,
+                );
+                mistake = mistakes.getById(task.targetId) ?? mistake;
+              } else {
+                return;
+              }
             }
-            return;
           }
+          if (!mounted) return;
           final result = await showMistakeRepractice(context, mistake);
           if (result != null) {
             await mistakes.recordRepracticeResult(

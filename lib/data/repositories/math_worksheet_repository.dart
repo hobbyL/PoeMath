@@ -8,6 +8,7 @@ import 'package:poemath/core/services/cache_file_storage.dart';
 import 'package:poemath/core/services/math_worksheet_image_store.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
+import 'package:poemath/data/models/math_mistake.dart';
 import 'package:poemath/data/models/math_worksheet.dart';
 
 class MathWorksheetRepository {
@@ -83,6 +84,68 @@ class MathWorksheetRepository {
   }
 
   MathWorksheetQuestion? questionById(String id) => _questions.get(_key(id));
+
+  MathWorksheetMistakeSource mistakeSourceForQuestion(
+    MathWorksheetQuestion question,
+  ) {
+    final worksheet = getById(question.worksheetId);
+    final page = pageById(question.pageId);
+    return MathWorksheetMistakeSource(
+      worksheetId: question.worksheetId,
+      pageId: question.pageId,
+      questionId: question.id,
+      sourceRectJson: question.sourceRectJson,
+      worksheetTitle: worksheet?.title,
+      pageNumber: page?.position,
+      problemText: question.displayText,
+    );
+  }
+
+  MathWorksheetQuestion? questionForMistakeSource(
+    MathWorksheetMistakeSource source, {
+    String? fallbackProblemText,
+  }) {
+    final exact = questionById(source.questionId);
+    if (exact?.worksheetId == source.worksheetId) return exact;
+    final sourceTexts = {
+      for (final text in [source.problemText, fallbackProblemText])
+        if (_normalizeQuestionText(text ?? '').isNotEmpty)
+          _normalizeQuestionText(text!),
+    };
+    if (sourceTexts.isEmpty) return null;
+    final questions = questionsFor(source.worksheetId);
+    final samePage = questions
+        .where((question) => question.pageId == source.pageId)
+        .toList();
+    final candidates = samePage
+        .where(
+          (question) => sourceTexts.contains(
+            _normalizeQuestionText(question.displayText),
+          ),
+        )
+        .toList();
+    if (candidates.length == 1) return candidates.single;
+    final worksheetCandidates = questions
+        .where(
+          (question) => sourceTexts.contains(
+            _normalizeQuestionText(question.displayText),
+          ),
+        )
+        .toList();
+    return worksheetCandidates.length == 1 ? worksheetCandidates.single : null;
+  }
+
+  static String _normalizeQuestionText(String text) => text
+      .trim()
+      .replaceAll(RegExp(r'\$+'), '')
+      .replaceAll(RegExp(r'\\(?:left|right)\b'), '')
+      .replaceAll(r'\times', '×')
+      .replaceAll(r'\cdot', '·')
+      .replaceAll(r'\div', '÷')
+      .replaceAll(r'\bigcirc', '○')
+      .replaceAll(r'\circ', '○')
+      .replaceAll(r'\square', '□')
+      .replaceAll(RegExp(r'\s+'), '');
 
   /// 检查本页是否已经存在题目，避免补录时重复预填整页识别内容。
   bool hasQuestionsForPage({
