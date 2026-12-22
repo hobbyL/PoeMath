@@ -28,7 +28,6 @@ import 'package:poemath/features/math/math_home_page.dart';
 import 'package:poemath/features/math/math_tab_page.dart';
 import 'package:poemath/features/math/adventure/math_adventure_page.dart';
 import 'package:poemath/features/math/providers/math_providers.dart';
-import 'package:poemath/features/math/widgets/practice_entry_card.dart';
 import 'package:poemath/features/textbook/providers/textbook_learning_providers.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 
@@ -43,6 +42,7 @@ class _RouteProbe {
 const _toolRoutes = [
   (route: AppRoutes.mathMistake, tooltip: '错题 3', screen: '错题页面'),
   (route: AppRoutes.studyHub, tooltip: '公式知识库', screen: '公式知识库页面'),
+  (route: AppRoutes.mathWorksheets, tooltip: '练习卷识别', screen: '练习卷识别页面'),
   (route: AppRoutes.mathHistory, tooltip: '练习记录', screen: '练习记录页面'),
 ];
 
@@ -206,7 +206,8 @@ void main() {
           expect(button.hitTestable(), findsOneWidget);
           expect(
             tester.getCenter(button).dx,
-            tool.route == AppRoutes.mathHistory
+            tool.route == AppRoutes.mathHistory ||
+                    tool.route == AppRoutes.mathWorksheets
                 ? greaterThan(tester.getCenter(switcher).dx)
                 : lessThan(tester.getCenter(switcher).dx),
           );
@@ -349,19 +350,13 @@ void main() {
         find.byType(AppTile),
         (testCase.subject == AppSubject.space ||
                 testCase.subject == AppSubject.math)
-            ? findsNWidgets(5)
+            ? findsNWidgets(4)
             : findsNothing,
       );
-      expect(find.text('练习卷识别'), findsOneWidget);
+      expect(find.byTooltip('练习卷识别'), findsOneWidget);
+      expect(find.text('练习卷识别'), findsNothing);
       final adventureRect = tester.getRect(find.byType(MathAdventureEntry));
-      final worksheetRect = tester.getRect(
-        find.ancestor(
-          of: find.text('练习卷识别'),
-          matching: find.byType(PracticeEntryCard),
-        ),
-      );
-      expect(adventureRect.top, worksheetRect.top);
-      expect(adventureRect.right, lessThanOrEqualTo(worksheetRect.left));
+      expect(adventureRect.width, greaterThan(600));
       expect(
         find.byType(ThemePagePanel),
         testCase.subject == AppSubject.candy ? findsOneWidget : findsNothing,
