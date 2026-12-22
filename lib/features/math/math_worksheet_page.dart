@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:poemath/core/services/math_worksheet_image_store.dart';
+import 'package:poemath/core/services/math_worksheet_image_cropper.dart';
 import 'package:poemath/core/services/math_worksheet_ocr_queue.dart';
 import 'package:poemath/core/services/parent_access_service.dart';
 import 'package:poemath/core/routing/app_routes.dart';
@@ -19,9 +20,11 @@ import 'package:poemath/core/widgets/parent_access_boundary.dart';
 import 'package:poemath/data/models/math_worksheet.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/models/math_mistake.dart';
+import 'package:poemath/data/repositories/math_worksheet_repository.dart';
 import 'package:poemath/features/math/providers/math_providers.dart';
 import 'package:poemath/data/models/math_scratchpad.dart';
 import 'package:poemath/features/math/widgets/infinite_scratch_canvas.dart';
+import 'package:poemath/features/math/widgets/math_worksheet_crop_page.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 
 const double _geometryDrawingLogicalWidth = 1000;
@@ -68,6 +71,24 @@ String _readableOcrText(String text) {
   return result.replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 
+Future<MathWorksheetPage> _storeWorksheetPhoto(
+  MathWorksheetRepository repository,
+  String worksheetId,
+  File file,
+  MathWorksheetCropRect? cropRect,
+) async {
+  if (cropRect == null) return repository.addPageFromFile(worksheetId, file);
+  final bytes = await file.readAsBytes();
+  final cropped = await const MathWorksheetImageCropper().crop(
+    bytes,
+    cropRect: cropRect,
+  );
+  if (cropped == null || cropped.isEmpty) {
+    throw const FormatException('无法生成裁剪后的图片');
+  }
+  return repository.addPageFromBytes(worksheetId, cropped);
+}
+
 class MathWorksheetListPage extends ConsumerStatefulWidget {
   const MathWorksheetListPage({super.key});
 
@@ -102,10 +123,21 @@ class _MathWorksheetListPageState extends ConsumerState<MathWorksheetListPage> {
         title: '数学练习卷 ${DateTime.now().month}月${DateTime.now().day}日',
       );
       var added = 0;
+      var cancelled = false;
       Object? lastError;
       for (final file in files) {
         try {
-          await repository.addPageFromFile(worksheet.id, File(file.path));
+          final decision = await _chooseCrop(File(file.path));
+          if (decision == null || decision.cancelled) {
+            cancelled = true;
+            break;
+          }
+          await _storeWorksheetPhoto(
+            repository,
+            worksheet.id,
+            File(file.path),
+            decision.cropRect,
+          );
           added++;
         } on Object catch (error) {
           lastError = error;
@@ -115,7 +147,9 @@ class _MathWorksheetListPageState extends ConsumerState<MathWorksheetListPage> {
       if (!mounted) return;
       if (added == 0) {
         await repository.deleteWorksheet(worksheet.id);
-        _showError(lastError ?? const FormatException('没有成功导入图片'));
+        if (!cancelled) {
+          _showError(lastError ?? const FormatException('没有成功导入图片'));
+        }
         return;
       }
       if (lastError != null) {
@@ -136,6 +170,14 @@ class _MathWorksheetListPageState extends ConsumerState<MathWorksheetListPage> {
     // 以覆盖从系统相册返回期间授权可能已经过期的情况。
     return ensureParentAccess(context);
   }
+
+  Future<MathWorksheetCropDecision?> _chooseCrop(File file) =>
+      Navigator.of(context).push<MathWorksheetCropDecision>(
+        MaterialPageRoute<MathWorksheetCropDecision>(
+          fullscreenDialog: true,
+          builder: (_) => MathWorksheetCropPage(file: file),
+        ),
+      );
 
   Future<void> _showImportSheet() async {
     if (_busy) return;
@@ -419,10 +461,21 @@ class _MathWorksheetDetailPageState
       ParentAccessService.instance.assertAllowed();
       final repository = ref.read(mathWorksheetRepositoryProvider);
       var added = 0;
+      var cancelled = false;
       Object? lastError;
       for (final file in files) {
         try {
-          await repository.addPageFromFile(widget.worksheetId, File(file.path));
+          final decision = await _chooseCrop(File(file.path));
+          if (decision == null || decision.cancelled) {
+            cancelled = true;
+            break;
+          }
+          await _storeWorksheetPhoto(
+            repository,
+            widget.worksheetId,
+            File(file.path),
+            decision.cropRect,
+          );
           added++;
         } on Object catch (error) {
           lastError = error;
@@ -442,6 +495,8 @@ class _MathWorksheetDetailPageState
           '已添加 $added 页',
           kind: AppFeedbackKind.success,
         );
+      } else if (!cancelled && files.isNotEmpty) {
+        AppFeedback.show(context, '没有成功导入图片', kind: AppFeedbackKind.error);
       }
       setState(() {});
     } on Object {
@@ -456,6 +511,14 @@ class _MathWorksheetDetailPageState
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  Future<MathWorksheetCropDecision?> _chooseCrop(File file) =>
+      Navigator.of(context).push<MathWorksheetCropDecision>(
+        MaterialPageRoute<MathWorksheetCropDecision>(
+          fullscreenDialog: true,
+          builder: (_) => MathWorksheetCropPage(file: file),
+        ),
+      );
 
   Future<void> _deleteWorksheet() async {
     final confirmed = await showDialog<bool>(
