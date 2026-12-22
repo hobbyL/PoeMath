@@ -90,6 +90,23 @@ void main() {
     await tester.dragFrom(center - const Offset(70, 30), const Offset(140, 60));
     await tester.pump();
     expect(find.text('重选区域'), findsOneWidget);
+
+    final selection = find.byKey(const ValueKey('worksheet-crop-selection'));
+    final bottomRight = find.byKey(
+      const ValueKey('worksheet-crop-handle-bottomRight'),
+    );
+    expect(selection.hitTestable(), findsOneWidget);
+    expect(bottomRight.hitTestable(), findsOneWidget);
+    await tester.dragFrom(
+      tester.getRect(selection).center,
+      const Offset(20, 10),
+    );
+    await tester.pump();
+    await tester.dragFrom(
+      tester.getRect(bottomRight).center,
+      const Offset(20, 20),
+    );
+    await tester.pump();
     await tester.tap(find.text('使用裁剪区域'));
     await tester.pumpAndSettle();
 
@@ -97,8 +114,9 @@ void main() {
     expect(result!.cancelled, isFalse);
     final crop = result!.cropRect!;
     expect(crop.isValid, isTrue);
-    expect(crop.left, lessThan(0.5));
-    expect(crop.right, greaterThan(0.5));
+    expect(crop.left, greaterThan(0.36));
+    expect(crop.right, greaterThan(0.75));
+    expect(crop.bottom, greaterThan(0.75));
     expect(crop.right - crop.left, lessThan(1));
     expect(tester.takeException(), isNull);
   });

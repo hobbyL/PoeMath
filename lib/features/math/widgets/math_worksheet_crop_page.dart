@@ -36,6 +36,11 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
   Rect? _imageBounds;
   Offset? _dragStart;
   Offset? _dragEnd;
+  _CropCorner? _activeResizeCorner;
+  Offset? _resizeAnchor;
+  Offset? _resizePoint;
+
+  static const double _minimumCropExtent = 0.01;
 
   MathWorksheetCropRect? get _cropRect {
     final start = _dragStart;
@@ -107,6 +112,7 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
     final point = _normalized(details.localPosition);
     if (point == null) return;
     setState(() {
+      _activeResizeCorner = null;
       _dragStart = point;
       _dragEnd = point;
     });
@@ -121,6 +127,110 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
       ((details.localPosition.dy - bounds.top) / bounds.height).clamp(0, 1),
     );
     setState(() => _dragEnd = point);
+  }
+
+  void _moveSelection(DragUpdateDetails details) {
+    final current = _cropRect;
+    final bounds = _imageBounds;
+    if (current == null || bounds == null) return;
+    final dx = details.delta.dx / bounds.width;
+    final dy = details.delta.dy / bounds.height;
+    final left = (current.left + dx).clamp(
+      0.0,
+      1.0 - current.right + current.left,
+    );
+    final top = (current.top + dy).clamp(
+      0.0,
+      1.0 - current.bottom + current.top,
+    );
+    setState(() {
+      _dragStart = Offset(left, top);
+      _dragEnd = Offset(
+        left + current.right - current.left,
+        top + current.bottom - current.top,
+      );
+    });
+  }
+
+  void _startResize(_CropCorner corner) {
+    final current = _cropRect;
+    if (current == null) return;
+    final start = _pointForCorner(current, corner);
+    setState(() {
+      _activeResizeCorner = corner;
+      _resizePoint = start;
+      _resizeAnchor = _pointForCorner(current, corner.opposite);
+    });
+  }
+
+  void _updateResize(DragUpdateDetails details) {
+    final corner = _activeResizeCorner;
+    final anchor = _resizeAnchor;
+    final point = _resizePoint;
+    final bounds = _imageBounds;
+    if (corner == null || anchor == null || point == null || bounds == null) {
+      return;
+    }
+    final nextPoint = Offset(
+      (point.dx + details.delta.dx / bounds.width).clamp(0.0, 1.0),
+      (point.dy + details.delta.dy / bounds.height).clamp(0.0, 1.0),
+    );
+    final nextRect = _rectFromCorner(anchor, nextPoint);
+    final correctedPoint = _pointForCorner(nextRect, corner);
+    setState(() {
+      _resizePoint = correctedPoint;
+      _dragStart = Offset(nextRect.left, nextRect.top);
+      _dragEnd = Offset(nextRect.right, nextRect.bottom);
+    });
+  }
+
+  void _finishResize() {
+    if (_activeResizeCorner == null) return;
+    setState(() {
+      _activeResizeCorner = null;
+      _resizeAnchor = null;
+      _resizePoint = null;
+    });
+  }
+
+  Offset _pointForCorner(MathWorksheetCropRect rect, _CropCorner corner) {
+    return switch (corner) {
+      _CropCorner.topLeft => Offset(rect.left, rect.top),
+      _CropCorner.topRight => Offset(rect.right, rect.top),
+      _CropCorner.bottomLeft => Offset(rect.left, rect.bottom),
+      _CropCorner.bottomRight => Offset(rect.right, rect.bottom),
+    };
+  }
+
+  MathWorksheetCropRect _rectFromCorner(Offset anchor, Offset point) {
+    var left = anchor.dx < point.dx ? anchor.dx : point.dx;
+    var right = anchor.dx > point.dx ? anchor.dx : point.dx;
+    var top = anchor.dy < point.dy ? anchor.dy : point.dy;
+    var bottom = anchor.dy > point.dy ? anchor.dy : point.dy;
+    if (right - left < _minimumCropExtent) {
+      if (point.dx <= anchor.dx) {
+        left = (anchor.dx - _minimumCropExtent).clamp(0.0, 1.0);
+        right = anchor.dx;
+      } else {
+        left = anchor.dx;
+        right = (anchor.dx + _minimumCropExtent).clamp(0.0, 1.0);
+      }
+    }
+    if (bottom - top < _minimumCropExtent) {
+      if (point.dy <= anchor.dy) {
+        top = (anchor.dy - _minimumCropExtent).clamp(0.0, 1.0);
+        bottom = anchor.dy;
+      } else {
+        top = anchor.dy;
+        bottom = (anchor.dy + _minimumCropExtent).clamp(0.0, 1.0);
+      }
+    }
+    return MathWorksheetCropRect(
+      left: left,
+      top: top,
+      right: right,
+      bottom: bottom,
+    );
   }
 
   void _finishSelection(DragEndDetails details) {
@@ -150,7 +260,9 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
             Padding(
               padding: const EdgeInsets.all(SpacingTokens.md),
               child: Text(
-                '在图片上拖动，框选要保留并识别的区域。',
+                _cropRect == null
+                    ? '在图片上拖动，框选要保留并识别的区域。'
+                    : '拖动选区可移动，拖动四角可调整大小。',
                 style: theme.textTheme.bodyMedium,
                 textAlign: TextAlign.center,
               ),
@@ -186,21 +298,92 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
                           fitted.destination,
                           Offset.zero & viewport,
                         );
-                        return GestureDetector(
-                          key: const ValueKey('worksheet-crop-canvas'),
-                          behavior: HitTestBehavior.opaque,
-                          onPanStart: _startSelection,
-                          onPanUpdate: _updateSelection,
-                          onPanEnd: _finishSelection,
-                          child: CustomPaint(
-                            size: viewport,
-                            painter: _MathWorksheetCropPainter(
-                              image: image,
-                              imageBounds: _imageBounds!,
-                              cropRect: _cropRect,
-                              accent: theme.colorScheme.primary,
-                              scrim: theme.colorScheme.scrim,
-                            ),
+                        final imageBounds = _imageBounds!;
+                        final crop = _cropRect;
+                        final selected = crop == null
+                            ? null
+                            : Rect.fromLTRB(
+                                imageBounds.left +
+                                    crop.left * imageBounds.width,
+                                imageBounds.top + crop.top * imageBounds.height,
+                                imageBounds.left +
+                                    crop.right * imageBounds.width,
+                                imageBounds.top +
+                                    crop.bottom * imageBounds.height,
+                              );
+                        return SizedBox.expand(
+                          child: Stack(
+                            clipBehavior: Clip.hardEdge,
+                            children: [
+                              Positioned.fill(
+                                child: GestureDetector(
+                                  key: const ValueKey('worksheet-crop-canvas'),
+                                  behavior: HitTestBehavior.opaque,
+                                  onPanStart: _startSelection,
+                                  onPanUpdate: _updateSelection,
+                                  onPanEnd: _finishSelection,
+                                  child: CustomPaint(
+                                    painter: _MathWorksheetCropPainter(
+                                      image: image,
+                                      imageBounds: imageBounds,
+                                      cropRect: crop,
+                                      accent: theme.colorScheme.primary,
+                                      scrim: theme.colorScheme.scrim,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (selected != null) ...[
+                                Positioned.fromRect(
+                                  rect: selected,
+                                  child: GestureDetector(
+                                    key: const ValueKey(
+                                      'worksheet-crop-selection',
+                                    ),
+                                    behavior: HitTestBehavior.opaque,
+                                    onPanUpdate: _moveSelection,
+                                    child: const SizedBox.expand(),
+                                  ),
+                                ),
+                                for (final corner in _CropCorner.values)
+                                  Positioned(
+                                    left:
+                                        _cornerPosition(selected, corner).dx -
+                                        22,
+                                    top:
+                                        _cornerPosition(selected, corner).dy -
+                                        22,
+                                    width: 44,
+                                    height: 44,
+                                    child: GestureDetector(
+                                      key: ValueKey(
+                                        'worksheet-crop-handle-${corner.name}',
+                                      ),
+                                      behavior: HitTestBehavior.opaque,
+                                      onPanStart: (_) => _startResize(corner),
+                                      onPanUpdate: _updateResize,
+                                      onPanEnd: (_) => _finishResize(),
+                                      onPanCancel: _finishResize,
+                                      child: Center(
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: theme.colorScheme.surface,
+                                            border: Border.all(
+                                              color: theme.colorScheme.primary,
+                                              width: 2,
+                                            ),
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: const SizedBox(
+                                            width: 12,
+                                            height: 12,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ],
                           ),
                         );
                       },
@@ -266,6 +449,24 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
     );
   }
 }
+
+enum _CropCorner { topLeft, topRight, bottomLeft, bottomRight }
+
+extension on _CropCorner {
+  _CropCorner get opposite => switch (this) {
+    _CropCorner.topLeft => _CropCorner.bottomRight,
+    _CropCorner.topRight => _CropCorner.bottomLeft,
+    _CropCorner.bottomLeft => _CropCorner.topRight,
+    _CropCorner.bottomRight => _CropCorner.topLeft,
+  };
+}
+
+Offset _cornerPosition(Rect rect, _CropCorner corner) => switch (corner) {
+  _CropCorner.topLeft => rect.topLeft,
+  _CropCorner.topRight => rect.topRight,
+  _CropCorner.bottomLeft => rect.bottomLeft,
+  _CropCorner.bottomRight => rect.bottomRight,
+};
 
 class _MathWorksheetCropPainter extends CustomPainter {
   const _MathWorksheetCropPainter({
