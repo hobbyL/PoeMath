@@ -45,8 +45,7 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
   MathWorksheetCropRect? get _cropRect {
     final start = _dragStart;
     final end = _dragEnd;
-    final bounds = _imageBounds;
-    if (start == null || end == null || bounds == null) return null;
+    if (start == null || end == null) return null;
     final left = start.dx < end.dx ? start.dx : end.dx;
     final right = start.dx > end.dx ? start.dx : end.dx;
     final top = start.dy < end.dy ? start.dy : end.dy;
@@ -90,7 +89,11 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
           frame.image.dispose();
           return;
         }
-        setState(() => _image = frame.image);
+        setState(() {
+          _image = frame.image;
+          _dragStart = Offset.zero;
+          _dragEnd = const Offset(1, 1);
+        });
       } finally {
         codec.dispose();
       }
@@ -262,6 +265,8 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
               child: Text(
                 _cropRect == null
                     ? '在图片上拖动，框选要保留并识别的区域。'
+                    : _isFullImageSelected
+                    ? '已进入裁剪编辑，拖动四角调整保留范围。'
                     : '拖动选区可移动，拖动四角可调整大小。',
                 style: theme.textTheme.bodyMedium,
                 textAlign: TextAlign.center,
@@ -346,41 +351,11 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
                                   ),
                                 ),
                                 for (final corner in _CropCorner.values)
-                                  Positioned(
-                                    left:
-                                        _cornerPosition(selected, corner).dx -
-                                        22,
-                                    top:
-                                        _cornerPosition(selected, corner).dy -
-                                        22,
-                                    width: 44,
-                                    height: 44,
-                                    child: GestureDetector(
-                                      key: ValueKey(
-                                        'worksheet-crop-handle-${corner.name}',
-                                      ),
-                                      behavior: HitTestBehavior.opaque,
-                                      onPanStart: (_) => _startResize(corner),
-                                      onPanUpdate: _updateResize,
-                                      onPanEnd: (_) => _finishResize(),
-                                      onPanCancel: _finishResize,
-                                      child: Center(
-                                        child: DecoratedBox(
-                                          decoration: BoxDecoration(
-                                            color: theme.colorScheme.surface,
-                                            border: Border.all(
-                                              color: theme.colorScheme.primary,
-                                              width: 2,
-                                            ),
-                                            shape: BoxShape.circle,
-                                          ),
-                                          child: const SizedBox(
-                                            width: 12,
-                                            height: 12,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
+                                  _buildResizeHandle(
+                                    corner: corner,
+                                    selected: selected,
+                                    viewport: viewport,
+                                    theme: theme,
                                   ),
                               ],
                             ],
@@ -444,6 +419,54 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  bool get _isFullImageSelected {
+    final crop = _cropRect;
+    return crop != null &&
+        crop.left == 0 &&
+        crop.top == 0 &&
+        crop.right == 1 &&
+        crop.bottom == 1;
+  }
+
+  Widget _buildResizeHandle({
+    required _CropCorner corner,
+    required Rect selected,
+    required Size viewport,
+    required ThemeData theme,
+  }) {
+    const touchSize = 44.0;
+    const halfTouchSize = touchSize / 2;
+    final cornerPosition = _cornerPosition(selected, corner);
+    final maxLeft = (viewport.width - touchSize).clamp(0.0, double.infinity);
+    final maxTop = (viewport.height - touchSize).clamp(0.0, double.infinity);
+    final left = (cornerPosition.dx - halfTouchSize).clamp(0.0, maxLeft);
+    final top = (cornerPosition.dy - halfTouchSize).clamp(0.0, maxTop);
+    return Positioned(
+      left: left,
+      top: top,
+      width: touchSize,
+      height: touchSize,
+      child: GestureDetector(
+        key: ValueKey('worksheet-crop-handle-${corner.name}'),
+        behavior: HitTestBehavior.opaque,
+        onPanStart: (_) => _startResize(corner),
+        onPanUpdate: _updateResize,
+        onPanEnd: (_) => _finishResize(),
+        onPanCancel: _finishResize,
+        child: Center(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface,
+              border: Border.all(color: theme.colorScheme.primary, width: 2),
+              shape: BoxShape.circle,
+            ),
+            child: const SizedBox(width: 12, height: 12),
+          ),
         ),
       ),
     );

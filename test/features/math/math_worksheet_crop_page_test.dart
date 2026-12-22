@@ -44,7 +44,7 @@ Future<void> _waitForCropCanvas(WidgetTester tester) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('拖动选区后确认，返回可保存的裁剪范围', (tester) async {
+  testWidgets('选择图片后自动进入编辑并可拖动控制点', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(400, 800);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -84,28 +84,14 @@ void main() {
     await tester.tap(find.text('打开裁剪'));
     await tester.pump();
     await _waitForCropCanvas(tester);
-    final canvas = find.byKey(const ValueKey('worksheet-crop-canvas'));
-    final bounds = tester.getRect(canvas);
-    final center = bounds.center;
-    await tester.dragFrom(center - const Offset(70, 30), const Offset(140, 60));
-    await tester.pump();
-    expect(find.text('重选区域'), findsOneWidget);
-
     final selection = find.byKey(const ValueKey('worksheet-crop-selection'));
-    final bottomRight = find.byKey(
-      const ValueKey('worksheet-crop-handle-bottomRight'),
-    );
+    final topLeft = find.byKey(const ValueKey('worksheet-crop-handle-topLeft'));
     expect(selection.hitTestable(), findsOneWidget);
-    expect(bottomRight.hitTestable(), findsOneWidget);
-    await tester.dragFrom(
-      tester.getRect(selection).center,
-      const Offset(20, 10),
-    );
-    await tester.pump();
-    await tester.dragFrom(
-      tester.getRect(bottomRight).center,
-      const Offset(20, 20),
-    );
+    expect(topLeft.hitTestable(), findsOneWidget);
+    expect(find.text('重选区域'), findsOneWidget);
+    expect(find.text('已进入裁剪编辑，拖动四角调整保留范围。'), findsOneWidget);
+
+    await tester.dragFrom(tester.getRect(topLeft).center, const Offset(60, 40));
     await tester.pump();
     await tester.tap(find.text('使用裁剪区域'));
     await tester.pumpAndSettle();
@@ -114,9 +100,10 @@ void main() {
     expect(result!.cancelled, isFalse);
     final crop = result!.cropRect!;
     expect(crop.isValid, isTrue);
-    expect(crop.left, greaterThan(0.36));
-    expect(crop.right, greaterThan(0.75));
-    expect(crop.bottom, greaterThan(0.75));
+    expect(crop.left, greaterThan(0));
+    expect(crop.top, greaterThan(0));
+    expect(crop.right, equals(1));
+    expect(crop.bottom, equals(1));
     expect(crop.right - crop.left, lessThan(1));
     expect(tester.takeException(), isNull);
   });
