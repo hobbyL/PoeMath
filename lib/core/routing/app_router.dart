@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:poemath/core/widgets/floating_companion_scope.dart';
 import 'package:poemath/features/pet/pet_pages.dart';
 import 'package:poemath/features/english/english_tab_page.dart';
+import 'package:poemath/features/english/english_phonics_sample_page.dart';
 import 'package:poemath/features/english/english_course_page.dart';
 import 'package:poemath/features/english/english_target_editor.dart';
 import 'package:poemath/features/english/english_study_page.dart';
@@ -235,6 +236,10 @@ GoRouter createAppRouter({
             ),
           ),
         ],
+      ),
+      GoRoute(
+        path: AppRoutes.englishPhonicsSample,
+        builder: (_, s) => const EnglishPhonicsSamplePage(),
       ),
       GoRoute(
         path: AppRoutes.englishCourse,

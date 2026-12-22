@@ -28,6 +28,7 @@ import 'package:poemath/domain/pet/pet_collection_state.dart';
 import 'package:poemath/features/english/english_course_page.dart';
 import 'package:poemath/features/english/english_history_page.dart';
 import 'package:poemath/features/english/english_practice_page.dart';
+import 'package:poemath/features/english/english_phonics_sample_page.dart';
 import 'package:poemath/features/english/english_providers.dart';
 import 'package:poemath/features/english/english_study_page.dart';
 import 'package:poemath/features/english/english_tab_page.dart';
@@ -306,6 +307,491 @@ void main() {
           .selected,
       {EnglishSection.textbook},
     );
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('没有导入英语课本时仍可进入拼读样章并完成交互练习', (tester) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final router = GoRouter(
+      initialLocation: AppRoutes.englishTab,
+      routes: [
+        GoRoute(
+          path: AppRoutes.englishTab,
+          builder: (_, state) => EnglishTabPage(
+            section: EnglishSection.fromId(
+              state.uri.queryParameters['section'],
+            ),
+          ),
+        ),
+        GoRoute(
+          path: AppRoutes.englishPhonicsSample,
+          builder: (_, _) => const EnglishPhonicsSamplePage(),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: overrides(englishBooks: const []),
+        child: MaterialApp.router(
+          routerConfig: router,
+          theme: AppTheme.resolve(
+            subject: AppSubject.poem,
+            brightness: Brightness.light,
+          ),
+          builder: appFeedbackTestBuilder,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('先从拼读起步'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('english-phonics-sample-entry')),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('english-phonics-sample-entry')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('第 1 课 · 短元音 a'), findsOneWidget);
+    Future<void> scrollTo(Finder finder, {bool forward = true}) async {
+      final list = find.byKey(const ValueKey('english-phonics-sample-list'));
+      for (
+        var attempt = 0;
+        attempt < 20 && finder.evaluate().isEmpty;
+        attempt++
+      ) {
+        await tester.drag(list, Offset(0, forward ? -300 : 300));
+        await tester.pumpAndSettle();
+      }
+      expect(finder, findsOneWidget);
+      await tester.ensureVisible(finder);
+    }
+
+    final sound = find.byKey(const ValueKey('phonics-choice-sound-cat'));
+    await scrollTo(sound);
+    await tester.tap(sound);
+    await tester.pump();
+    expect(find.text('cat 中的 a 发短元音 /æ/。'), findsOneWidget);
+    for (final letter in const ['m', 'a', 'p']) {
+      final finder = find.byKey(ValueKey('phonics-letter-$letter'));
+      await scrollTo(finder);
+      await tester.tap(finder);
+      await tester.pump();
+    }
+    expect(find.text('拼对了：m + a + p → map。'), findsOneWidget);
+    final reading = find.byKey(const ValueKey('phonics-choice-reading-cat'));
+    await scrollTo(reading);
+    await tester.tap(reading);
+    await tester.pump();
+    expect(find.text('The cat sat on a mat.'), findsOneWidget);
+    expect(find.text('对，短句里说的是 The cat。'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('phonics-sample-completion')),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('导入校内课本后仍独立显示拼读主线入口', (tester) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await show(tester, const EnglishTabPage(), englishBooks: [englishBook()]);
+    expect(find.text('独立拼读主线 · 试学样章'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('english-phonics-sample-entry')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('拼读样章四主题明暗、大字号与横屏均可滚动显示', (tester) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final subject in AppSubject.values) {
+      for (final brightness in Brightness.values) {
+        await show(
+          tester,
+          const EnglishPhonicsSamplePage(),
+          subject: subject,
+          brightness: brightness,
+          size: const Size(320, 650),
+          textScale: 2,
+          englishBooks: const [],
+        );
+        expect(find.text('第 1 课 · 短元音 a'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    }
+    await show(
+      tester,
+      const EnglishPhonicsSamplePage(),
+      subject: AppSubject.poem,
+      brightness: Brightness.light,
+      size: const Size(844, 390),
+      textScale: 2,
+      englishBooks: const [],
+    );
+    expect(find.text('第 1 课 · 短元音 a'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('拼读练习卡片在宽屏自动多列，手机保持单列', (tester) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const firstCard = ValueKey('phonics-section-intro');
+    const secondCard = ValueKey('phonics-section-sound');
+    const thirdCard = ValueKey('phonics-section-blend');
+
+    await show(
+      tester,
+      const EnglishPhonicsSamplePage(),
+      size: const Size(390, 844),
+      englishBooks: const [],
+    );
+    final appBarRect = tester.getRect(find.byType(AppBar));
+    final introCardRect = tester.getRect(find.byKey(firstCard));
+    expect(
+      introCardRect.top - appBarRect.bottom,
+      closeTo(SpacingTokens.md, 0.1),
+    );
+    expect(find.text('拼读起步'), findsNothing);
+    expect(find.text('第 1 课 · 短元音 a'), findsOneWidget);
+    expect(find.textContaining('原创试学样章草案'), findsNothing);
+    expect(find.text('听见 /æ/，把音拼成词，再读进短句。'), findsNothing);
+    expect(
+      tester.getTopLeft(find.byKey(firstCard)).dx,
+      closeTo(tester.getTopLeft(find.byKey(secondCard)).dx, 0.1),
+    );
+    expect(find.byKey(const ValueKey('phonics-blend-play')), findsOneWidget);
+    expect(find.text('听合音示范：map'), findsNothing);
+    final blendTitle = tester.getCenter(find.text('2 · 合音读出来'));
+    final blendPlay = tester.getCenter(
+      find.byKey(const ValueKey('phonics-blend-play')),
+    );
+    expect(blendPlay.dx, greaterThan(blendTitle.dx));
+    expect(blendPlay.dy, closeTo(blendTitle.dy, 0.1));
+    void expectTrailingIconFlush({
+      required String cardKey,
+      required String cardTitle,
+      required String buttonKey,
+    }) {
+      final card = tester.getRect(find.byKey(ValueKey(cardKey)));
+      final title = tester.getRect(find.text(cardTitle));
+      final icon = tester.getRect(
+        find.descendant(
+          of: find.byKey(ValueKey(buttonKey)),
+          matching: find.byType(Icon),
+        ),
+      );
+      expect(icon.right, closeTo(card.right - (title.left - card.left), 1.5));
+    }
+
+    expectTrailingIconFlush(
+      cardKey: 'phonics-section-blend',
+      cardTitle: '2 · 合音读出来',
+      buttonKey: 'phonics-blend-play',
+    );
+    expectTrailingIconFlush(
+      cardKey: 'phonics-section-spelling',
+      cardTitle: '3 · 拆音拼写',
+      buttonKey: 'phonics-spelling-clear',
+    );
+    expectTrailingIconFlush(
+      cardKey: 'phonics-section-reading',
+      cardTitle: '4 · 放进短句里',
+      buttonKey: 'phonics-reading-play',
+    );
+
+    await show(
+      tester,
+      const EnglishPhonicsSamplePage(),
+      size: const Size(1200, 900),
+      englishBooks: const [],
+    );
+    final first = tester.getTopLeft(find.byKey(firstCard));
+    final second = tester.getTopLeft(find.byKey(secondCard));
+    final third = tester.getTopLeft(find.byKey(thirdCard));
+    expect(second.dx, greaterThan(first.dx));
+    expect(third.dx, greaterThan(second.dx));
+    expect(second.dy, closeTo(first.dy, 0.1));
+    expect(third.dy, closeTo(first.dy, 0.1));
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('拼读样章操作按钮的高亮与图标同心，点击区完整且清空仍有效', (tester) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final subject in AppSubject.values) {
+      for (final brightness in Brightness.values) {
+        for (final layout in const [
+          (Size(390, 844), 1.0),
+          (Size(320, 650), 2.0),
+          (Size(1200, 900), 1.0),
+        ]) {
+          await show(
+            tester,
+            const EnglishPhonicsSamplePage(),
+            subject: subject,
+            brightness: brightness,
+            size: layout.$1,
+            textScale: layout.$2,
+            englishBooks: const [],
+          );
+          for (final key in const [
+            'phonics-blend-play',
+            'phonics-spelling-clear',
+            'phonics-reading-play',
+          ]) {
+            final button = find.byKey(ValueKey(key));
+            await tester.ensureVisible(button);
+            await tester.pumpAndSettle();
+            final ink = find.descendant(
+              of: button,
+              matching: find.byWidgetPredicate(
+                (widget) => widget is InkResponse,
+              ),
+            );
+            final icon = find.descendant(
+              of: button,
+              matching: find.byType(Icon),
+            );
+            final inkRect = tester.getRect(ink);
+            final cardRect = tester.getRect(
+              find.ancestor(of: button, matching: find.byType(ColoredCard)),
+            );
+            expect(inkRect.center.dx, closeTo(tester.getCenter(icon).dx, 0.1));
+            expect(inkRect.center.dy, closeTo(tester.getCenter(icon).dy, 0.1));
+            expect(inkRect.size, const Size.square(SpacingTokens.minTapTarget));
+            expect(cardRect.contains(inkRect.topLeft), isTrue);
+            expect(cardRect.contains(inkRect.bottomRight), isTrue);
+          }
+          final letter = find.byKey(const ValueKey('phonics-letter-m'));
+          await tester.ensureVisible(letter);
+          await tester.pumpAndSettle();
+          await tester.tap(letter);
+          await tester.pumpAndSettle();
+          final clear = find.byKey(const ValueKey('phonics-spelling-clear'));
+          await tester.ensureVisible(clear);
+          await tester.pumpAndSettle();
+          // Tap near the outer edge of the 44dp area, beyond the glyph.
+          await tester.tapAt(tester.getTopRight(clear) + const Offset(-1, 22));
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widget<Text>(
+                  find.byKey(const ValueKey('phonics-spelling-answer')),
+                )
+                .data,
+            '＿ ＿ ＿',
+          );
+          expect(tester.takeException(), isNull);
+        }
+      }
+    }
+  });
+  testWidgets('第 1、3 张拼读练习卡的结果文字在左、状态图标在右并对齐标题行', (tester) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await show(
+      tester,
+      const EnglishPhonicsSamplePage(),
+      size: const Size(450, 844),
+      englishBooks: const [],
+    );
+
+    void expectResultInTitleRow({
+      required String cardKey,
+      required String title,
+      required String resultKey,
+      required IconData icon,
+      required Color iconColor,
+    }) {
+      final cardRect = tester.getRect(find.byKey(ValueKey(cardKey)));
+      final titleRect = tester.getRect(find.text(title));
+      final resultRect = tester.getRect(find.byKey(ValueKey(resultKey)));
+      final iconRect = tester.getRect(
+        find.descendant(
+          of: find.byKey(ValueKey(cardKey)),
+          matching: find.byIcon(icon),
+        ),
+      );
+      final resultIcon = tester.widget<Icon>(
+        find.descendant(
+          of: find.byKey(ValueKey(cardKey)),
+          matching: find.byIcon(icon),
+        ),
+      );
+      expect(resultRect.center.dy, closeTo(titleRect.center.dy, 1.5));
+      expect(
+        iconRect.right,
+        closeTo(cardRect.right - (titleRect.left - cardRect.left), 4),
+      );
+      expect(resultRect.left, lessThan(iconRect.left));
+      expect(resultRect.right, closeTo(iconRect.left - SpacingTokens.xs, 1));
+      expect(resultIcon.color, iconColor);
+    }
+
+    final colors = AppTheme.resolve(
+      subject: AppSubject.poem,
+      brightness: Brightness.light,
+    ).colorScheme;
+
+    await tester.tap(find.byKey(const ValueKey('phonics-choice-sound-sit')));
+    await tester.pump();
+    expectResultInTitleRow(
+      cardKey: 'phonics-section-sound',
+      title: '1 · 字音辨一辨',
+      resultKey: 'phonics-sound-result',
+      icon: Icons.lightbulb_outline,
+      iconColor: colors.onSurfaceVariant,
+    );
+    final wrongResult = tester.widget<Text>(
+      find.byKey(const ValueKey('phonics-sound-result')),
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey('phonics-sound-result'))).height,
+      lessThan((wrongResult.style?.fontSize ?? 12) * 1.8),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('phonics-choice-sound-cat')));
+    await tester.pump();
+    expectResultInTitleRow(
+      cardKey: 'phonics-section-sound',
+      title: '1 · 字音辨一辨',
+      resultKey: 'phonics-sound-result',
+      icon: Icons.check_circle_outline,
+      iconColor: colors.primary,
+    );
+
+    await tester.drag(
+      find.byKey(const ValueKey('english-phonics-sample-list')),
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+    for (final letter in const ['m', 'a', 'p']) {
+      final tile = find.byKey(ValueKey('phonics-letter-$letter'));
+      await tester.tap(tile);
+      await tester.pump();
+    }
+    expectResultInTitleRow(
+      cardKey: 'phonics-section-spelling',
+      title: '3 · 拆音拼写',
+      resultKey: 'phonics-spelling-result',
+      icon: Icons.check_circle_outline,
+      iconColor: colors.primary,
+    );
+    expect(find.text('cat 中的 a 发短元音 /æ/。'), findsOneWidget);
+    expect(find.text('拼对了：m + a + p → map。'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('拼读样章保持音频会话直到示范播放完成', (tester) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final cloud = NarrationCloud();
+    final players = <RecordingNarrationPlayer>[];
+    final sampleBookIds = <String>[];
+    final playbackStates = <bool>[];
+    final tts = TtsService(
+      NarrationSettings()..enabled = true,
+      flutterTts: NarrationEngine(),
+      cloudClient: cloud.client,
+      onPlaybackStateChanged: (active) async => playbackStates.add(active),
+      narrationPlayerFactory: () {
+        final player = RecordingNarrationPlayer()..automatic = true;
+        players.add(player);
+        return player;
+      },
+    );
+    addTearDown(tts.dispose);
+    final container = ProviderContainer(
+      overrides: [
+        ...overrides(englishBooks: const []),
+        englishVoiceProvider.overrideWith((ref) => englishTestVoice),
+        englishAudioProvider.overrideWith((ref, key) {
+          sampleBookIds.add(key.$1);
+          return EnglishAudio(
+            bookId: key.$1,
+            tts: tts,
+            cache: MemoryNarrationCache(),
+            store: EnglishRecordingStore(),
+          );
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.resolve(
+            subject: AppSubject.poem,
+            brightness: Brightness.light,
+          ),
+          builder: appFeedbackTestBuilder,
+          home: const EnglishPhonicsSamplePage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.runAsync(
+      () => tester.tap(find.byKey(const ValueKey('phonics-blend-play'))),
+    );
+    await until(tester, () => players.isNotEmpty && players.single.disposed);
+    expect(sampleBookIds, hasLength(1));
+    expect(sampleBookIds.single, matches(RegExp(r'^[a-f0-9]{64}$')));
+    expect(cloud.texts, ['map']);
+    expect(playbackStates, [true, false]);
+    expect(find.text('英语示范暂时无法播放，请重试。'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('拼读样章播放失败使用全局错误提示组件', (tester) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final tts = TtsService(
+      NarrationSettings()
+        ..enabled = true
+        ..verified = false,
+      flutterTts: NarrationEngine(),
+      narrationPlayerFactory: RecordingNarrationPlayer.new,
+    );
+    addTearDown(tts.dispose);
+    final container = ProviderContainer(
+      overrides: [
+        ...overrides(englishBooks: const []),
+        englishVoiceProvider.overrideWith((ref) => englishTestVoice),
+        englishAudioProvider.overrideWith(
+          (ref, key) => EnglishAudio(
+            bookId: key.$1,
+            tts: tts,
+            cache: MemoryNarrationCache(),
+            store: EnglishRecordingStore(),
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.resolve(
+            subject: AppSubject.poem,
+            brightness: Brightness.light,
+          ),
+          builder: appFeedbackTestBuilder,
+          home: const EnglishPhonicsSamplePage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.runAsync(
+      () => tester.tap(find.byKey(const ValueKey('phonics-blend-play'))),
+    );
+    await until(
+      tester,
+      () => find.text('请在“音频设置”中配置、验证并开启 TTS 服务').evaluate().isNotEmpty,
+    );
+    expect(find.byType(SnackBar), findsNothing);
     expect(tester.takeException(), isNull);
   });
   testWidgets('英语练习课程没有已核对题目时显示空态', (tester) async {

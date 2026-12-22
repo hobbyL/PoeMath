@@ -17,6 +17,7 @@ class AppRoutes {
   static const String poemTab = '/poem';
   static const String mathTab = '/math';
   static const String englishTab = '/english';
+  static const String englishPhonicsSample = '/english/phonics/sample';
   static String englishSectionOf(String section) =>
       Uri(path: englishTab, queryParameters: {'section': section}).toString();
   static const englishCourse = '/english/book/:id';

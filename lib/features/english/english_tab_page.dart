@@ -153,6 +153,56 @@ class _EnglishTabPageState extends ConsumerState<EnglishTabPage> {
           navigationToolbarHeight: toolbarHeight,
           showAppBar: !preview,
           bodySwipeWrapper: bodySwipeWrapper,
+          headerBuilder: (context) {
+            final theme = Theme.of(context);
+            return ColoredCard(
+              color: theme.colorScheme.primary,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('独立拼读主线 · 试学样章', style: theme.textTheme.titleMedium),
+                  const SizedBox(height: SpacingTokens.xs),
+                  Text(
+                    '主课程不依赖学校课本。先体验短元音、合音拼读和短句阅读。',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: SpacingTokens.sm),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: FilledButton.icon(
+                      key: const ValueKey('english-phonics-sample-entry'),
+                      onPressed: () => unawaited(
+                        context.push<void>(AppRoutes.englishPhonicsSample),
+                      ),
+                      icon: const Icon(Icons.record_voice_over_outlined),
+                      label: const Text('试学：短元音 a'),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+          emptyStateBuilder: (context) => AppEmptyState(
+            icon: Icons.menu_book_outlined,
+            title: '先从拼读起步',
+            description: '不用先导入课本。先体验字母发音、合音拼读和短句阅读；校内课本之后可以随时添加。',
+            actions: [
+              FilledButton.icon(
+                key: const ValueKey('english-phonics-sample-entry'),
+                onPressed: () => unawaited(
+                  context.push<void>(AppRoutes.englishPhonicsSample),
+                ),
+                icon: const Icon(Icons.record_voice_over_outlined),
+                label: const Text('开始样章：短元音 a'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () =>
+                    unawaited(context.push<void>(AppRoutes.textbookManagement)),
+                icon: const Icon(Icons.library_add_outlined),
+                label: const Text('家长添加校内课本'),
+              ),
+            ],
+          ),
         ),
         EnglishSection.practice ||
         EnglishSection.review => _EnglishActivityPage(
