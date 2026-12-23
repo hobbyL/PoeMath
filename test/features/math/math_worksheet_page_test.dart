@@ -194,6 +194,79 @@ void main() {
     await drainHiveWritesForTesting(tester);
   });
 
+  testWidgets('裁剪导入后详情页自动识别本轮新增页面', (tester) async {
+    await tester.runAsync(() => unlockParentForTesting());
+    expect(ParentAccessService.instance.isUnlocked, isTrue);
+    final importedPage = await tester.runAsync(
+      () => repository.addPageFromBytes(worksheet.id, imageBytes),
+    );
+    if (importedPage == null) throw StateError('测试页面导入未完成');
+    expect(importedPage.status, MathWorksheetPageStatus.pending);
+    final recognizedImages = <List<int>>[];
+    await queue.dispose();
+    queue = MathWorksheetOcrQueue(
+      repository,
+      ({
+        required Uint8List imageBytes,
+        required String token,
+        required PaddleOcrModel model,
+        required PaddleOcrCancelToken cancelToken,
+      }) async {
+        recognizedImages.add(imageBytes.toList());
+        return const PaddleOcrDocumentResult(text: '本次裁剪导入页');
+      },
+      () async =>
+          const PaddleOcrSettingsSnapshot(token: 'test-token', enabled: true),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          mathWorksheetRepositoryProvider.overrideWithValue(repository),
+          mathWorksheetOcrQueueProvider.overrideWithValue(queue),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.resolve(
+            subject: AppSubject.math,
+            brightness: Brightness.light,
+          ),
+          home: MathWorksheetDetailPage(
+            worksheetId: worksheet.id,
+            initialRecognitionPageIds: [importedPage.id],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    for (var attempt = 0; attempt < 20 && queue.isRunning; attempt++) {
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+    }
+    await tester.pump();
+
+    expect(find.text('家长解锁'), findsNothing);
+    expect(find.text('OCR 设置不可用，请先配置并启用 PaddleOCR'), findsNothing);
+    expect(queue.isRunning, isFalse);
+    expect(importedPage.id, isNotEmpty);
+
+    expect(recognizedImages, [imageBytes]);
+    expect(
+      repository.pageById(importedPage.id)?.status,
+      MathWorksheetPageStatus.completed,
+    );
+    expect(repository.pageById(importedPage.id)?.ocrText, '本次裁剪导入页');
+    expect(
+      repository.pageById(repository.pagesFor(worksheet.id).first.id)?.status,
+      MathWorksheetPageStatus.completed,
+    );
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await drainHiveWritesForTesting(tester);
+  });
+
   testWidgets('几何题作答入口与画布适配四套主题及明暗模式', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(800, 900);
