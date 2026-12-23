@@ -1664,7 +1664,7 @@ String _worksheetImportMessage(Object? error, int added) {
 }
 
 String _normalizedWorksheetText(String text) {
-  final lines = text
+  final lines = readableOcrMathText(text)
       .split(RegExp(r'\r?\n'))
       .map((line) => line.trim().replaceAll(RegExp(r'\s+'), ' '))
       .where((line) => line.isNotEmpty)
@@ -1939,19 +1939,10 @@ class _PageCard extends StatelessWidget {
                       ),
                     ],
                   ],
-                  if (page.ocrText.isNotEmpty &&
-                      recognizedTextIsRepresentedByQuestions &&
-                      !isEditingRecognizedText)
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: IconButton(
-                        tooltip: '编辑识别内容',
-                        onPressed: onEditRecognizedText,
-                        icon: const Icon(Icons.edit_outlined),
-                      ),
-                    ),
                   if (visibleQuestions.isNotEmpty) ...[
-                    const SizedBox(height: SpacingTokens.md),
+                    if (!recognizedTextIsRepresentedByQuestions ||
+                        isEditingRecognizedText)
+                      const SizedBox(height: SpacingTokens.md),
                     ReorderableListView(
                       shrinkWrap: true,
                       primary: false,

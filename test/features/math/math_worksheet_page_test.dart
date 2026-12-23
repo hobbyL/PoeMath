@@ -896,8 +896,21 @@ void main() {
     await tester.pump();
 
     expect(find.byType(OcrMarkdownContent), findsOneWidget);
-    expect(find.byTooltip('编辑识别内容'), findsOneWidget);
+    expect(find.byTooltip('编辑识别内容'), findsNothing);
     expect(find.text('识别内容'), findsNothing);
+    final pageImageRect = tester.getRect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics && widget.properties.label == '第 1 页原图，点击查看大图',
+      ),
+    );
+    final questionRect = tester.getRect(
+      find.byKey(ValueKey('worksheet-question-${geometryQuestion.id}')),
+    );
+    expect(
+      questionRect.top,
+      closeTo(pageImageRect.bottom + SpacingTokens.md, 1),
+    );
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
