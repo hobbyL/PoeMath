@@ -5,22 +5,23 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:poemath/core/services/math_worksheet_image_cropper.dart';
 import 'package:poemath/core/services/math_worksheet_image_store.dart';
+import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 
 class MathWorksheetCropDecision {
   const MathWorksheetCropDecision({
     required this.cropRect,
-    this.quarterTurnsClockwise = 0,
+    this.imageTransforms = const [],
     this.cancelled = false,
   });
 
   const MathWorksheetCropDecision.cancelled()
     : cropRect = null,
-      quarterTurnsClockwise = 0,
+      imageTransforms = const [],
       cancelled = true;
 
   final MathWorksheetCropRect? cropRect;
-  final int quarterTurnsClockwise;
+  final List<MathWorksheetImageTransform> imageTransforms;
   final bool cancelled;
 }
 
@@ -34,16 +35,22 @@ class MathWorksheetCropPage extends StatefulWidget {
 }
 
 class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
+  ui.Image? _sourceImage;
   ui.Image? _image;
   Object? _loadError;
   Rect? _imageBounds;
   Offset? _dragStart;
   Offset? _dragEnd;
+  Offset? _selectionAnchor;
   _CropCorner? _activeResizeCorner;
   Offset? _resizeAnchor;
   Offset? _resizePoint;
-  int _quarterTurnsClockwise = 0;
-  bool _isRotating = false;
+  List<MathWorksheetImageTransform> _imageTransforms = const [];
+  _CropAspectRatioPreset _aspectRatioPreset = _CropAspectRatioPreset.free;
+  double? _aspectRatio;
+  final List<_CropEditorSnapshot> _undoStack = [];
+  final List<_CropEditorSnapshot> _redoStack = [];
+  bool _isTransforming = false;
 
   static const double _minimumCropExtent = 0.01;
 
@@ -71,12 +78,24 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
   }
 
   Future<void> _loadImage() async {
+    final previousSource = _sourceImage;
+    final previousImage = _image;
+    if (previousImage != null && previousImage != previousSource) {
+      previousImage.dispose();
+    }
+    previousSource?.dispose();
     setState(() {
       _loadError = null;
+      _sourceImage = null;
       _image = null;
       _dragStart = null;
       _dragEnd = null;
-      _quarterTurnsClockwise = 0;
+      _selectionAnchor = null;
+      _imageTransforms = const [];
+      _aspectRatioPreset = _CropAspectRatioPreset.free;
+      _aspectRatio = null;
+      _undoStack.clear();
+      _redoStack.clear();
     });
     await _readImage();
   }
@@ -96,9 +115,15 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
           return;
         }
         setState(() {
+          _sourceImage = frame.image;
           _image = frame.image;
           _dragStart = Offset.zero;
           _dragEnd = const Offset(1, 1);
+          _imageTransforms = const [];
+          _aspectRatioPreset = _CropAspectRatioPreset.free;
+          _aspectRatio = null;
+          _undoStack.clear();
+          _redoStack.clear();
         });
       } finally {
         codec.dispose();
@@ -120,8 +145,10 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
   void _startSelection(DragStartDetails details) {
     final point = _normalized(details.localPosition);
     if (point == null) return;
+    _beginUndoableEdit();
     setState(() {
       _activeResizeCorner = null;
+      _selectionAnchor = point;
       _dragStart = point;
       _dragEnd = point;
     });
@@ -135,7 +162,17 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
       ((details.localPosition.dx - bounds.left) / bounds.width).clamp(0, 1),
       ((details.localPosition.dy - bounds.top) / bounds.height).clamp(0, 1),
     );
-    setState(() => _dragEnd = point);
+    final anchor = _selectionAnchor ?? _dragStart;
+    if (anchor == null) return;
+    final selected = _rectFromAnchorAndPoint(anchor, point, _aspectRatio);
+    setState(() {
+      _dragStart = Offset(selected.left, selected.top);
+      _dragEnd = Offset(selected.right, selected.bottom);
+    });
+  }
+
+  void _startMoveSelection(DragStartDetails details) {
+    _beginUndoableEdit();
   }
 
   void _moveSelection(DragUpdateDetails details) {
@@ -165,6 +202,7 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
     final current = _cropRect;
     if (current == null) return;
     final start = _pointForCorner(current, corner);
+    _beginUndoableEdit();
     setState(() {
       _activeResizeCorner = corner;
       _resizePoint = start;
@@ -184,7 +222,7 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
       (point.dx + details.delta.dx / bounds.width).clamp(0.0, 1.0),
       (point.dy + details.delta.dy / bounds.height).clamp(0.0, 1.0),
     );
-    final nextRect = _rectFromCorner(anchor, nextPoint);
+    final nextRect = _rectFromAnchorAndPoint(anchor, nextPoint, _aspectRatio);
     final correctedPoint = _pointForCorner(nextRect, corner);
     setState(() {
       _resizePoint = correctedPoint;
@@ -242,75 +280,406 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
     );
   }
 
+  MathWorksheetCropRect _rectFromAnchorAndPoint(
+    Offset anchor,
+    Offset point,
+    double? aspectRatio,
+  ) {
+    if (aspectRatio == null || aspectRatio <= 0) {
+      return _rectFromCorner(anchor, point);
+    }
+    final image = _image;
+    if (image == null) return _rectFromCorner(anchor, point);
+
+    final normalizedRatio = aspectRatio * image.height / image.width;
+    final dx = point.dx - anchor.dx;
+    final dy = point.dy - anchor.dy;
+    final directionX = dx < 0 ? -1.0 : 1.0;
+    final directionY = dy < 0 ? -1.0 : 1.0;
+    final maxWidth = directionX < 0 ? anchor.dx : 1 - anchor.dx;
+    final maxHeight = directionY < 0 ? anchor.dy : 1 - anchor.dy;
+    var width = dx.abs();
+    var height = dy.abs();
+
+    if (width == 0 && height == 0) {
+      width = _minimumCropExtent;
+      height = width / normalizedRatio;
+    } else if (width == 0) {
+      width = height * normalizedRatio;
+    } else if (height == 0) {
+      height = width / normalizedRatio;
+    } else if (width / height > normalizedRatio) {
+      width = height * normalizedRatio;
+    } else {
+      height = width / normalizedRatio;
+    }
+
+    final scale = math.min(1.0, math.min(maxWidth / width, maxHeight / height));
+    width *= scale;
+    height *= scale;
+    final left = directionX < 0 ? anchor.dx - width : anchor.dx;
+    final top = directionY < 0 ? anchor.dy - height : anchor.dy;
+    return MathWorksheetCropRect(
+      left: left,
+      top: top,
+      right: left + width,
+      bottom: top + height,
+    );
+  }
+
+  MathWorksheetCropRect _fitRectToAspectRatio(
+    MathWorksheetCropRect crop,
+    double aspectRatio, {
+    int? imageWidth,
+    int? imageHeight,
+  }) {
+    final image = _image;
+    final widthInPixels = imageWidth ?? image?.width;
+    final heightInPixels = imageHeight ?? image?.height;
+    if (widthInPixels == null || heightInPixels == null || aspectRatio <= 0) {
+      return crop;
+    }
+    final normalizedRatio = aspectRatio * heightInPixels / widthInPixels;
+    var width = crop.right - crop.left;
+    var height = crop.bottom - crop.top;
+    if (width / height > normalizedRatio) {
+      width = height * normalizedRatio;
+    } else {
+      height = width / normalizedRatio;
+    }
+    final centerX = (crop.left + crop.right) / 2;
+    final centerY = (crop.top + crop.bottom) / 2;
+    final left = (centerX - width / 2).clamp(0.0, 1.0 - width);
+    final top = (centerY - height / 2).clamp(0.0, 1.0 - height);
+    return MathWorksheetCropRect(
+      left: left,
+      top: top,
+      right: left + width,
+      bottom: top + height,
+    );
+  }
+
   void _finishSelection(DragEndDetails details) {
+    _selectionAnchor = null;
     if (_cropRect == null) {
       setState(() {
         _dragStart = null;
         _dragEnd = null;
+        _selectionAnchor = null;
       });
     }
   }
 
-  Future<void> _rotateClockwise() async {
-    final image = _image;
-    if (image == null || _isRotating) return;
-    setState(() => _isRotating = true);
+  _CropEditorSnapshot _captureSnapshot() => _CropEditorSnapshot(
+    cropRect: _cropRect,
+    imageTransforms: _imageTransforms,
+    aspectRatioPreset: _aspectRatioPreset,
+    aspectRatio: _aspectRatio,
+  );
+
+  void _recordUndoSnapshot(_CropEditorSnapshot snapshot) {
+    _undoStack.add(snapshot);
+    if (_undoStack.length > 40) _undoStack.removeAt(0);
+    _redoStack.clear();
+  }
+
+  void _beginUndoableEdit() => _recordUndoSnapshot(_captureSnapshot());
+
+  Future<ui.Image> _renderImageWithTransforms(
+    List<MathWorksheetImageTransform> transforms,
+  ) async {
+    final source = _sourceImage;
+    if (source == null) throw StateError('原始图片尚未读取');
+    var current = source;
+    ui.Image? generated;
     try {
-      final rotatedImage = await _rotateImageClockwise(image);
-      if (!mounted) {
-        rotatedImage.dispose();
-        return;
+      for (final transform in transforms) {
+        final next = await const MathWorksheetImageCropper().transformImage(
+          current,
+          transform,
+        );
+        generated?.dispose();
+        generated = next;
+        current = next;
       }
-      final crop = _cropRect;
+      return current;
+    } on Object {
+      generated?.dispose();
+      rethrow;
+    }
+  }
+
+  List<MathWorksheetImageTransform> _composeImageTransforms(
+    MathWorksheetImageTransform next,
+  ) {
+    var quarterTurns = 0;
+    var mirrored = false;
+    for (final transform in [..._imageTransforms, next]) {
+      switch (transform) {
+        case MathWorksheetImageTransform.rotateClockwise:
+          quarterTurns = (quarterTurns + 1) % 4;
+          break;
+        case MathWorksheetImageTransform.flipHorizontally:
+          quarterTurns = (4 - quarterTurns) % 4;
+          mirrored = !mirrored;
+          break;
+        case MathWorksheetImageTransform.flipVertically:
+          quarterTurns = (2 - quarterTurns + 4) % 4;
+          mirrored = !mirrored;
+          break;
+      }
+    }
+    return List.unmodifiable([
+      if (mirrored) MathWorksheetImageTransform.flipHorizontally,
+      for (var turn = 0; turn < quarterTurns; turn++)
+        MathWorksheetImageTransform.rotateClockwise,
+    ]);
+  }
+
+  Future<void> _applyImageTransform(
+    MathWorksheetImageTransform transform,
+  ) async {
+    if (_image == null || _isTransforming) return;
+    final previousSnapshot = _captureSnapshot();
+    final transforms = _composeImageTransforms(transform);
+    setState(() => _isTransforming = true);
+    ui.Image? nextImage;
+    try {
+      nextImage = await _renderImageWithTransforms(transforms);
+      if (!mounted) return;
       final previousImage = _image;
-      setState(() {
-        _image = rotatedImage;
-        _quarterTurnsClockwise = (_quarterTurnsClockwise + 1) % 4;
-        if (crop != null) {
-          _dragStart = Offset(1 - crop.bottom, crop.left);
-          _dragEnd = Offset(1 - crop.top, crop.right);
+      var crop = _cropRect;
+      var nextAspectRatio = _aspectRatio;
+      if (transform == MathWorksheetImageTransform.rotateClockwise) {
+        if (_aspectRatioPreset == _CropAspectRatioPreset.original &&
+            nextAspectRatio != null) {
+          nextAspectRatio = 1 / nextAspectRatio;
         }
+        if (crop != null) {
+          crop = MathWorksheetCropRect(
+            left: 1 - crop.bottom,
+            top: crop.left,
+            right: 1 - crop.top,
+            bottom: crop.right,
+          );
+        }
+      }
+      if (crop != null && nextAspectRatio != null) {
+        crop = _fitRectToAspectRatio(
+          crop,
+          nextAspectRatio,
+          imageWidth: nextImage.width,
+          imageHeight: nextImage.height,
+        );
+      }
+      _recordUndoSnapshot(previousSnapshot);
+      setState(() {
+        _image = nextImage;
+        _imageTransforms = transforms;
+        _aspectRatio = nextAspectRatio;
+        _dragStart = crop == null ? null : Offset(crop.left, crop.top);
+        _dragEnd = crop == null ? null : Offset(crop.right, crop.bottom);
       });
-      previousImage?.dispose();
+      if (previousImage != null && previousImage != _sourceImage) {
+        previousImage.dispose();
+      }
+      nextImage = null;
     } on Object {
       if (mounted) {
-        AppFeedback.show(context, '旋转图片失败，请重试', kind: AppFeedbackKind.error);
+        AppFeedback.show(
+          context,
+          transform == MathWorksheetImageTransform.rotateClockwise
+              ? '旋转图片失败，请重试'
+              : '翻转图片失败，请重试',
+          kind: AppFeedbackKind.error,
+        );
       }
     } finally {
-      if (mounted) setState(() => _isRotating = false);
+      if (nextImage != null && nextImage != _sourceImage) nextImage.dispose();
+      if (mounted) setState(() => _isTransforming = false);
     }
   }
 
-  Future<ui.Image> _rotateImageClockwise(ui.Image image) async {
-    final recorder = ui.PictureRecorder();
-    final canvas = ui.Canvas(recorder);
-    canvas
-      ..translate(image.height.toDouble(), 0)
-      ..rotate(math.pi / 2)
-      ..drawImage(image, ui.Offset.zero, ui.Paint());
-    final picture = recorder.endRecording();
+  Future<void> _chooseFlipDirection() async {
+    final transform = await AppSelectionSheet.show<MathWorksheetImageTransform>(
+      context: context,
+      title: '翻转图片',
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        return AppTileGroup(
+          children: [
+            AppTile(
+              icon: Icons.swap_horiz,
+              iconColor: theme.colorScheme.primary,
+              title: '水平翻转',
+              subtitle: '',
+              onTap: () =>
+                  Navigator.of(sheetContext)
+                      .pop(MathWorksheetImageTransform.flipHorizontally),
+            ),
+            AppTile(
+              icon: Icons.swap_vert,
+              iconColor: theme.colorScheme.primary,
+              title: '垂直翻转',
+              subtitle: '',
+              onTap: () =>
+                  Navigator.of(sheetContext)
+                      .pop(MathWorksheetImageTransform.flipVertically),
+            ),
+          ],
+        );
+      },
+    );
+    if (transform != null && mounted) await _applyImageTransform(transform);
+  }
+
+  Future<void> _undo() => _restoreHistory(_undoStack, _redoStack);
+
+  Future<void> _redo() => _restoreHistory(_redoStack, _undoStack);
+
+  Future<void> _restoreHistory(
+    List<_CropEditorSnapshot> from,
+    List<_CropEditorSnapshot> to,
+  ) async {
+    if (from.isEmpty || _isTransforming) return;
+    final target = from.last;
+    final currentSnapshot = _captureSnapshot();
+    setState(() => _isTransforming = true);
+    ui.Image? nextImage;
     try {
-      return await picture.toImage(image.height, image.width);
+      nextImage = await _renderImageWithTransforms(target.imageTransforms);
+      if (!mounted) return;
+      final previousImage = _image;
+      from.removeLast();
+      to.add(currentSnapshot);
+      setState(() {
+        _image = nextImage;
+        _imageTransforms = target.imageTransforms;
+        _aspectRatioPreset = target.aspectRatioPreset;
+        _aspectRatio = target.aspectRatio;
+        _dragStart = target.cropRect == null
+            ? null
+            : Offset(target.cropRect!.left, target.cropRect!.top);
+        _dragEnd = target.cropRect == null
+            ? null
+            : Offset(target.cropRect!.right, target.cropRect!.bottom);
+        _selectionAnchor = null;
+      });
+      if (previousImage != null && previousImage != _sourceImage) {
+        previousImage.dispose();
+      }
+      nextImage = null;
+    } on Object {
+      if (mounted) {
+        AppFeedback.show(context, '恢复编辑操作失败，请重试', kind: AppFeedbackKind.error);
+      }
     } finally {
-      picture.dispose();
+      if (nextImage != null && nextImage != _sourceImage) nextImage.dispose();
+      if (mounted) setState(() => _isTransforming = false);
     }
+  }
+
+  Future<void> _chooseAspectRatio() async {
+    final selected = await AppSelectionSheet.show<_CropAspectRatioPreset>(
+      context: context,
+      title: '裁剪比例',
+      builder: (sheetContext) => AppTileChoiceGroup<_CropAspectRatioPreset>(
+        choices: [
+          for (final preset in _CropAspectRatioPreset.values)
+            AppTileChoice(value: preset, title: preset.title),
+        ],
+        selectedValue: _aspectRatioPreset,
+        onChanged: (preset) => Navigator.of(sheetContext).pop(preset),
+      ),
+    );
+    if (selected == null || !mounted || _isTransforming) return;
+    final image = _image;
+    if (image == null) return;
+    final aspectRatio = switch (selected) {
+      _CropAspectRatioPreset.free => null,
+      _CropAspectRatioPreset.original => image.width / image.height,
+      _CropAspectRatioPreset.square => 1.0,
+      _CropAspectRatioPreset.landscapeFourThree => 4 / 3,
+      _CropAspectRatioPreset.portraitThreeFour => 3 / 4,
+      _CropAspectRatioPreset.landscapeSixteenNine => 16 / 9,
+      _CropAspectRatioPreset.portraitNineSixteen => 9 / 16,
+    };
+    if (selected == _aspectRatioPreset && aspectRatio == _aspectRatio) return;
+    final previousSnapshot = _captureSnapshot();
+    var crop =
+        _cropRect ??
+        const MathWorksheetCropRect(left: 0, top: 0, right: 1, bottom: 1);
+    if (aspectRatio != null) {
+      crop = _fitRectToAspectRatio(crop, aspectRatio);
+    }
+    _recordUndoSnapshot(previousSnapshot);
+    setState(() {
+      _aspectRatioPreset = selected;
+      _aspectRatio = aspectRatio;
+      _dragStart = Offset(crop.left, crop.top);
+      _dragEnd = Offset(crop.right, crop.bottom);
+    });
   }
 
   void _save() {
-    if (_image == null || _isRotating) return;
+    if (_image == null || _isTransforming) return;
     Navigator.of(context).pop(
       MathWorksheetCropDecision(
         cropRect: _isFullImageSelected ? null : _cropRect,
-        quarterTurnsClockwise: _quarterTurnsClockwise,
+        imageTransforms: List.unmodifiable(_imageTransforms),
       ),
     );
   }
 
   @override
   void dispose() {
-    _image?.dispose();
+    final sourceImage = _sourceImage;
+    final image = _image;
+    if (image != null && image != sourceImage) image.dispose();
+    sourceImage?.dispose();
     super.dispose();
   }
+
+  Widget _buildEditorToolbar() => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: SpacingTokens.sm,
+      vertical: SpacingTokens.xs,
+    ),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      children: [
+        IconButton(
+          tooltip: '裁剪比例：${_aspectRatioPreset.title}',
+          onPressed: _isTransforming ? null : _chooseAspectRatio,
+          icon: const Icon(Icons.aspect_ratio),
+        ),
+        IconButton(
+          tooltip: '翻转',
+          onPressed: _isTransforming ? null : _chooseFlipDirection,
+          icon: const Icon(Icons.flip),
+        ),
+        IconButton(
+          tooltip: '撤销',
+          onPressed: _undoStack.isEmpty || _isTransforming ? null : _undo,
+          icon: const Icon(Icons.undo),
+        ),
+        IconButton(
+          tooltip: '重做',
+          onPressed: _redoStack.isEmpty || _isTransforming ? null : _redo,
+          icon: const Icon(Icons.redo),
+        ),
+        IconButton(
+          tooltip: '顺时针旋转90度',
+          onPressed: _isTransforming
+              ? null
+              : () => _applyImageTransform(
+                  MathWorksheetImageTransform.rotateClockwise,
+                ),
+          icon: const Icon(Icons.rotate_right),
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -321,13 +690,8 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
         title: const Text('编辑图片'),
         actions: [
           IconButton(
-            tooltip: '顺时针旋转90度',
-            onPressed: image == null || _isRotating ? null : _rotateClockwise,
-            icon: const Icon(Icons.rotate_right),
-          ),
-          IconButton(
             tooltip: '保存',
-            onPressed: image == null || _isRotating ? null : _save,
+            onPressed: image == null || _isTransforming ? null : _save,
             icon: const Icon(Icons.save_outlined),
           ),
         ],
@@ -348,75 +712,88 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
               )
             : image == null
             ? const Center(child: CircularProgressIndicator())
-            : LayoutBuilder(
-                builder: (context, constraints) {
-                  final viewport = Size(
-                    constraints.maxWidth,
-                    constraints.maxHeight,
-                  );
-                  final fitted = applyBoxFit(
-                    BoxFit.contain,
-                    Size(image.width.toDouble(), image.height.toDouble()),
-                    viewport,
-                  );
-                  _imageBounds = Alignment.center.inscribe(
-                    fitted.destination,
-                    Offset.zero & viewport,
-                  );
-                  final imageBounds = _imageBounds!;
-                  final crop = _cropRect;
-                  final selected = crop == null
-                      ? null
-                      : Rect.fromLTRB(
-                          imageBounds.left + crop.left * imageBounds.width,
-                          imageBounds.top + crop.top * imageBounds.height,
-                          imageBounds.left + crop.right * imageBounds.width,
-                          imageBounds.top + crop.bottom * imageBounds.height,
+            : Column(
+                children: [
+                  _buildEditorToolbar(),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final viewport = Size(
+                          constraints.maxWidth,
+                          constraints.maxHeight,
                         );
-                  return SizedBox.expand(
-                    child: Stack(
-                      clipBehavior: Clip.hardEdge,
-                      children: [
-                        Positioned.fill(
-                          child: GestureDetector(
-                            key: const ValueKey('worksheet-crop-canvas'),
-                            behavior: HitTestBehavior.opaque,
-                            onPanStart: _startSelection,
-                            onPanUpdate: _updateSelection,
-                            onPanEnd: _finishSelection,
-                            child: CustomPaint(
-                              painter: _MathWorksheetCropPainter(
-                                image: image,
-                                imageBounds: imageBounds,
-                                cropRect: crop,
-                                accent: theme.colorScheme.primary,
-                                scrim: theme.colorScheme.scrim,
+                        final fitted = applyBoxFit(
+                          BoxFit.contain,
+                          Size(image.width.toDouble(), image.height.toDouble()),
+                          viewport,
+                        );
+                        _imageBounds = Alignment.center.inscribe(
+                          fitted.destination,
+                          Offset.zero & viewport,
+                        );
+                        final imageBounds = _imageBounds!;
+                        final crop = _cropRect;
+                        final selected = crop == null
+                            ? null
+                            : Rect.fromLTRB(
+                                imageBounds.left +
+                                    crop.left * imageBounds.width,
+                                imageBounds.top + crop.top * imageBounds.height,
+                                imageBounds.left +
+                                    crop.right * imageBounds.width,
+                                imageBounds.top +
+                                    crop.bottom * imageBounds.height,
+                              );
+                        return SizedBox.expand(
+                          child: Stack(
+                            clipBehavior: Clip.hardEdge,
+                            children: [
+                              Positioned.fill(
+                                child: GestureDetector(
+                                  key: const ValueKey('worksheet-crop-canvas'),
+                                  behavior: HitTestBehavior.opaque,
+                                  onPanStart: _startSelection,
+                                  onPanUpdate: _updateSelection,
+                                  onPanEnd: _finishSelection,
+                                  child: CustomPaint(
+                                    painter: _MathWorksheetCropPainter(
+                                      image: image,
+                                      imageBounds: imageBounds,
+                                      cropRect: crop,
+                                      accent: theme.colorScheme.primary,
+                                      scrim: theme.colorScheme.scrim,
+                                    ),
+                                  ),
+                                ),
                               ),
-                            ),
+                              if (selected != null) ...[
+                                Positioned.fromRect(
+                                  rect: selected,
+                                  child: GestureDetector(
+                                    key: const ValueKey(
+                                      'worksheet-crop-selection',
+                                    ),
+                                    behavior: HitTestBehavior.opaque,
+                                    onPanStart: _startMoveSelection,
+                                    onPanUpdate: _moveSelection,
+                                    child: const SizedBox.expand(),
+                                  ),
+                                ),
+                                for (final corner in _CropCorner.values)
+                                  _buildResizeHandle(
+                                    corner: corner,
+                                    selected: selected,
+                                    viewport: viewport,
+                                    theme: theme,
+                                  ),
+                              ],
+                            ],
                           ),
-                        ),
-                        if (selected != null) ...[
-                          Positioned.fromRect(
-                            rect: selected,
-                            child: GestureDetector(
-                              key: const ValueKey('worksheet-crop-selection'),
-                              behavior: HitTestBehavior.opaque,
-                              onPanUpdate: _moveSelection,
-                              child: const SizedBox.expand(),
-                            ),
-                          ),
-                          for (final corner in _CropCorner.values)
-                            _buildResizeHandle(
-                              corner: corner,
-                              selected: selected,
-                              viewport: viewport,
-                              theme: theme,
-                            ),
-                        ],
-                      ],
+                        );
+                      },
                     ),
-                  );
-                },
+                  ),
+                ],
               ),
       ),
     );
@@ -469,6 +846,42 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
       ),
     );
   }
+}
+
+enum _CropAspectRatioPreset {
+  free,
+  original,
+  square,
+  landscapeFourThree,
+  portraitThreeFour,
+  landscapeSixteenNine,
+  portraitNineSixteen,
+}
+
+extension on _CropAspectRatioPreset {
+  String get title => switch (this) {
+    _CropAspectRatioPreset.free => '自由',
+    _CropAspectRatioPreset.original => '原图',
+    _CropAspectRatioPreset.square => '1:1',
+    _CropAspectRatioPreset.landscapeFourThree => '4:3',
+    _CropAspectRatioPreset.portraitThreeFour => '3:4',
+    _CropAspectRatioPreset.landscapeSixteenNine => '16:9',
+    _CropAspectRatioPreset.portraitNineSixteen => '9:16',
+  };
+}
+
+class _CropEditorSnapshot {
+  _CropEditorSnapshot({
+    required this.cropRect,
+    required List<MathWorksheetImageTransform> imageTransforms,
+    required this.aspectRatioPreset,
+    required this.aspectRatio,
+  }) : imageTransforms = List.unmodifiable(imageTransforms);
+
+  final MathWorksheetCropRect? cropRect;
+  final List<MathWorksheetImageTransform> imageTransforms;
+  final _CropAspectRatioPreset aspectRatioPreset;
+  final double? aspectRatio;
 }
 
 enum _CropCorner { topLeft, topRight, bottomLeft, bottomRight }

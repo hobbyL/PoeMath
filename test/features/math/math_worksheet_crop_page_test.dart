@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:poemath/core/services/math_worksheet_image_cropper.dart';
 import 'package:poemath/core/theme/app_theme.dart';
 import 'package:poemath/features/math/widgets/math_worksheet_crop_page.dart';
 
@@ -91,6 +92,10 @@ void main() {
     expect(topLeft.hitTestable(), findsOneWidget);
     expect(find.text('已进入裁剪编辑，拖动四角调整保留范围。'), findsNothing);
     expect(find.text('重选区域'), findsNothing);
+    expect(find.byTooltip('裁剪比例：自由'), findsOneWidget);
+    expect(find.byTooltip('翻转'), findsOneWidget);
+    expect(find.byTooltip('撤销'), findsOneWidget);
+    expect(find.byTooltip('重做'), findsOneWidget);
     expect(find.byTooltip('顺时针旋转90度'), findsOneWidget);
     expect(find.byTooltip('保存'), findsOneWidget);
     await tester.tap(find.byTooltip('顺时针旋转90度'));
@@ -108,7 +113,9 @@ void main() {
 
     expect(result, isNotNull);
     expect(result!.cancelled, isFalse);
-    expect(result!.quarterTurnsClockwise, 1);
+    expect(result!.imageTransforms, [
+      MathWorksheetImageTransform.rotateClockwise,
+    ]);
     final crop = result!.cropRect!;
     expect(crop.isValid, isTrue);
     expect(crop.left, greaterThan(0));
@@ -116,6 +123,105 @@ void main() {
     expect(crop.right, equals(1));
     expect(crop.bottom, equals(1));
     expect(crop.right - crop.left, lessThan(1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('比例、水平翻转和撤销重做可组合后保存', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(400, 800);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    late Directory directory;
+    late File file;
+    await tester.runAsync(() async {
+      directory = await Directory.systemTemp.createTemp(
+        'worksheet_crop_tools_',
+      );
+      file = File('${directory.path}/photo.png');
+      await file.writeAsBytes(await _sampleImage());
+    });
+    addTearDown(() async {
+      if (await directory.exists()) await directory.delete(recursive: true);
+    });
+
+    MathWorksheetCropDecision? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: FilledButton(
+              onPressed: () async {
+                result = await Navigator.of(tester.element(find.text('打开裁剪')))
+                    .push<MathWorksheetCropDecision>(
+                      MaterialPageRoute(
+                        builder: (_) => MathWorksheetCropPage(file: file),
+                      ),
+                    );
+              },
+              child: const Text('打开裁剪'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开裁剪'));
+    await tester.pump();
+    await _waitForCropCanvas(tester);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('裁剪比例：自由'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1:1'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('裁剪比例：1:1'), findsOneWidget);
+
+    final topLeftHandle = find.byKey(
+      const ValueKey('worksheet-crop-handle-topLeft'),
+    );
+    final originalHandlePosition = tester.getRect(topLeftHandle).center;
+    await tester.dragFrom(originalHandlePosition, const Offset(30, 30));
+    await tester.pumpAndSettle();
+    final movedHandlePosition = tester.getRect(topLeftHandle).center;
+    expect(
+      (movedHandlePosition - originalHandlePosition).distance,
+      greaterThan(10),
+    );
+    await tester.tap(find.byTooltip('撤销'));
+    await tester.pumpAndSettle();
+    expect(
+      (tester.getRect(topLeftHandle).center - originalHandlePosition).distance,
+      lessThan(2),
+    );
+    await tester.tap(find.byTooltip('重做'));
+    await tester.pumpAndSettle();
+    expect(
+      (tester.getRect(topLeftHandle).center - movedHandlePosition).distance,
+      lessThan(2),
+    );
+
+    await tester.tap(find.byTooltip('翻转'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('水平翻转'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('撤销'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('重做'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('顺时针旋转90度'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('保存'));
+    await tester.pumpAndSettle();
+
+    expect(result, isNotNull);
+    expect(result!.imageTransforms, [
+      MathWorksheetImageTransform.flipHorizontally,
+      MathWorksheetImageTransform.rotateClockwise,
+    ]);
+    final crop = result!.cropRect!;
+    final outputAspectRatio =
+        (crop.right - crop.left) * 200 / ((crop.bottom - crop.top) * 400);
+    expect(outputAspectRatio, closeTo(1, 1e-9));
     expect(tester.takeException(), isNull);
   });
 
@@ -152,6 +258,10 @@ void main() {
             ),
           );
           await _waitForCropCanvas(tester);
+          expect(find.byTooltip('裁剪比例：自由'), findsOneWidget);
+          expect(find.byTooltip('翻转'), findsOneWidget);
+          expect(find.byTooltip('撤销'), findsOneWidget);
+          expect(find.byTooltip('重做'), findsOneWidget);
           expect(find.byTooltip('顺时针旋转90度').hitTestable(), findsOneWidget);
           expect(find.byTooltip('保存').hitTestable(), findsOneWidget);
           expect(find.text('使用整张图片'), findsNothing);

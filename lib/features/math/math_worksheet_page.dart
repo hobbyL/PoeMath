@@ -76,9 +76,9 @@ Future<MathWorksheetPage> _storeWorksheetPhoto(
   String worksheetId,
   File file,
   MathWorksheetCropRect? cropRect,
-  int quarterTurnsClockwise,
+  List<MathWorksheetImageTransform> imageTransforms,
 ) async {
-  if (cropRect == null && quarterTurnsClockwise == 0) {
+  if (cropRect == null && imageTransforms.isEmpty) {
     return repository.addPageFromFile(worksheetId, file);
   }
   final bytes = await file.readAsBytes();
@@ -87,7 +87,7 @@ Future<MathWorksheetPage> _storeWorksheetPhoto(
     cropRect:
         cropRect ??
         const MathWorksheetCropRect(left: 0, top: 0, right: 1, bottom: 1),
-    quarterTurnsClockwise: quarterTurnsClockwise,
+    transforms: imageTransforms,
   );
   if (cropped == null || cropped.isEmpty) {
     throw const FormatException('无法生成裁剪后的图片');
@@ -143,7 +143,7 @@ class _MathWorksheetListPageState extends ConsumerState<MathWorksheetListPage> {
             worksheet.id,
             File(file.path),
             decision.cropRect,
-            decision.quarterTurnsClockwise,
+            decision.imageTransforms,
           );
           added++;
         } on Object catch (error) {
@@ -482,7 +482,7 @@ class _MathWorksheetDetailPageState
             widget.worksheetId,
             File(file.path),
             decision.cropRect,
-            decision.quarterTurnsClockwise,
+            decision.imageTransforms,
           );
           added++;
         } on Object catch (error) {

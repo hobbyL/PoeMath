@@ -25,6 +25,12 @@ class MathWorksheetCropRect {
       bottom - top >= 0.01;
 }
 
+enum MathWorksheetImageTransform {
+  rotateClockwise,
+  flipHorizontally,
+  flipVertically,
+}
+
 /// Produces the image that will be stored and used for worksheet recognition.
 class MathWorksheetImageCropper {
   const MathWorksheetImageCropper();
@@ -32,7 +38,7 @@ class MathWorksheetImageCropper {
   Future<Uint8List?> crop(
     Uint8List imageBytes, {
     required MathWorksheetCropRect cropRect,
-    int quarterTurnsClockwise = 0,
+    List<MathWorksheetImageTransform> transforms = const [],
   }) async {
     if (!cropRect.isValid) {
       throw const FormatException('试卷裁剪区域无效');
@@ -44,10 +50,9 @@ class MathWorksheetImageCropper {
     try {
       final frame = await codec.getNextFrame();
       image = frame.image;
-      final turns = ((quarterTurnsClockwise % 4) + 4) % 4;
       var cropSource = image;
-      for (var turn = 0; turn < turns; turn++) {
-        final nextImage = await _rotateClockwise(cropSource);
+      for (final transform in transforms) {
+        final nextImage = await transformImage(cropSource, transform);
         if (rotatedImage != null) rotatedImage.dispose();
         rotatedImage = nextImage;
         cropSource = nextImage;
@@ -108,16 +113,40 @@ class MathWorksheetImageCropper {
     }
   }
 
-  Future<ui.Image> _rotateClockwise(ui.Image image) async {
+  Future<ui.Image> transformImage(
+    ui.Image image,
+    MathWorksheetImageTransform transform,
+  ) async {
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
-    canvas
-      ..translate(image.height.toDouble(), 0)
-      ..rotate(math.pi / 2)
-      ..drawImage(image, ui.Offset.zero, ui.Paint());
+    final outputWidth = transform == MathWorksheetImageTransform.rotateClockwise
+        ? image.height
+        : image.width;
+    final outputHeight =
+        transform == MathWorksheetImageTransform.rotateClockwise
+        ? image.width
+        : image.height;
+    switch (transform) {
+      case MathWorksheetImageTransform.rotateClockwise:
+        canvas
+          ..translate(image.height.toDouble(), 0)
+          ..rotate(math.pi / 2);
+        break;
+      case MathWorksheetImageTransform.flipHorizontally:
+        canvas
+          ..translate(image.width.toDouble(), 0)
+          ..scale(-1, 1);
+        break;
+      case MathWorksheetImageTransform.flipVertically:
+        canvas
+          ..translate(0, image.height.toDouble())
+          ..scale(1, -1);
+        break;
+    }
+    canvas.drawImage(image, ui.Offset.zero, ui.Paint());
     final picture = recorder.endRecording();
     try {
-      return await picture.toImage(image.height, image.width);
+      return await picture.toImage(outputWidth, outputHeight);
     } finally {
       picture.dispose();
     }
