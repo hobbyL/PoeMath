@@ -283,6 +283,7 @@ class _MathWorksheetDetailPageState
   bool _busy = false;
   bool _savingRecognizedText = false;
   final Set<String> _addingQuestionPageIds = {};
+  final Map<String, Future<Uint8List>> _imageFutures = {};
 
   @override
   void initState() {
@@ -290,6 +291,7 @@ class _MathWorksheetDetailPageState
     WidgetsBinding.instance.addObserver(this);
     unawaited(_recoverInterruptedPages());
     unawaited(_syncConfirmedAnswersToMistakeBook());
+    unawaited(_ensurePageDimensions());
     _queue = ref.read(mathWorksheetOcrQueueProvider);
     _queueSubscription = _queue.changes.listen((_) {
       if (mounted) setState(() {});
@@ -344,6 +346,32 @@ class _MathWorksheetDetailPageState
         );
       }
     }
+  }
+
+  Future<void> _ensurePageDimensions() async {
+    final repository = ref.read(mathWorksheetRepositoryProvider);
+    var changed = false;
+    for (final page in repository.pagesFor(widget.worksheetId)) {
+      if ((page.width ?? 0) > 0 && (page.height ?? 0) > 0) continue;
+      try {
+        final bytes = await repository.images.read(page.imageRelativePath);
+        final codec = await ui.instantiateImageCodec(bytes);
+        try {
+          final frame = await codec.getNextFrame();
+          page
+            ..width = frame.image.width
+            ..height = frame.image.height;
+          frame.image.dispose();
+          await repository.updatePage(page);
+          changed = true;
+        } finally {
+          codec.dispose();
+        }
+      } on Object {
+        // 原图损坏时由卡片显示读取失败，不能阻塞整个详情页。
+      }
+    }
+    if (changed && mounted) setState(() {});
   }
 
   @override
@@ -774,8 +802,13 @@ class _MathWorksheetDetailPageState
             for (final page in pages) ...[
               _PageCard(
                 page: page,
-                imageLoader: () =>
-                    repository.images.read(page.imageRelativePath),
+                imageSize: (page.width ?? 0) > 0 && (page.height ?? 0) > 0
+                    ? Size(page.width!.toDouble(), page.height!.toDouble())
+                    : null,
+                imageFuture: _imageFutures.putIfAbsent(
+                  page.imageRelativePath,
+                  () => repository.images.read(page.imageRelativePath),
+                ),
                 onRetry: () => _startRecognition(pageId: page.id),
                 onEditQuestion: (question) => _editQuestion(question),
                 onAnswerQuestion: (question) => _answerQuestion(question),
@@ -1675,11 +1708,11 @@ String _normalizedWorksheetText(String text) {
 
 class _PageCard extends StatelessWidget {
   static const _imageViewportHeight = 260.0;
-  static const _imageHeight = 220.0;
 
   const _PageCard({
     required this.page,
-    required this.imageLoader,
+    required this.imageSize,
+    required this.imageFuture,
     required this.onRetry,
     required this.onEditQuestion,
     required this.onAnswerQuestion,
@@ -1700,7 +1733,8 @@ class _PageCard extends StatelessWidget {
   });
 
   final MathWorksheetPage page;
-  final Future<Uint8List> Function() imageLoader;
+  final Size? imageSize;
+  final Future<Uint8List> imageFuture;
   final VoidCallback onRetry;
   final ValueChanged<MathWorksheetQuestion> onEditQuestion;
   final ValueChanged<MathWorksheetQuestion> onAnswerQuestion;
@@ -1759,7 +1793,7 @@ class _PageCard extends StatelessWidget {
           Stack(
             children: [
               FutureBuilder<Uint8List>(
-                future: imageLoader(),
+                future: imageFuture,
                 builder: (context, snapshot) {
                   if (snapshot.hasError) {
                     return const SizedBox(
@@ -1773,25 +1807,38 @@ class _PageCard extends StatelessWidget {
                       child: Center(child: CircularProgressIndicator()),
                     );
                   }
-                  return Semantics(
-                    button: true,
-                    label: '第 ${page.position + 1} 页原图，点击查看大图',
-                    child: InkWell(
-                      onTap: () => _showImagePreview(context, snapshot.data!),
-                      child: SizedBox(
-                        width: double.infinity,
-                        height: _imageViewportHeight,
-                        child: Center(
-                          child: Image.memory(
-                            snapshot.data!,
+                  return LayoutBuilder(
+                    builder: (context, constraints) {
+                      final width = constraints.maxWidth.isFinite
+                          ? constraints.maxWidth
+                          : MediaQuery.sizeOf(context).width;
+                      final naturalHeight = imageSize == null
+                          ? _imageViewportHeight
+                          : width * imageSize!.height / imageSize!.width;
+                      final imageHeight = naturalHeight.clamp(
+                        1.0,
+                        _imageViewportHeight,
+                      );
+                      return Semantics(
+                        button: true,
+                        label: '第 ${page.position + 1} 页原图，点击查看大图',
+                        child: InkWell(
+                          onTap: () =>
+                              _showImagePreview(context, snapshot.data!),
+                          child: SizedBox(
                             width: double.infinity,
-                            height: _imageHeight,
-                            fit: BoxFit.contain,
-                            filterQuality: FilterQuality.medium,
+                            height: imageHeight,
+                            child: Image.memory(
+                              snapshot.data!,
+                              width: double.infinity,
+                              height: imageHeight,
+                              fit: BoxFit.contain,
+                              filterQuality: FilterQuality.medium,
+                            ),
                           ),
                         ),
-                      ),
-                    ),
+                      );
+                    },
                   );
                 },
               ),

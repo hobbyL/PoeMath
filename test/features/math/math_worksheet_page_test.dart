@@ -918,6 +918,54 @@ void main() {
     await drainHiveWritesForTesting(tester);
   });
 
+  testWidgets('超宽试卷图片按原图比例收起视口空白', (tester) async {
+    await tester.runAsync(() async {
+      await repository.deleteQuestion(geometryQuestion.id);
+      final page = repository.pagesFor(worksheet.id).single;
+      page
+        ..ocrText = ''
+        ..width = 1080
+        ..height = 298;
+      await repository.updatePage(page);
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          mathWorksheetRepositoryProvider.overrideWithValue(repository),
+          mathWorksheetOcrQueueProvider.overrideWithValue(queue),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.resolve(
+            subject: AppSubject.math,
+            brightness: Brightness.light,
+          ),
+          home: MathWorksheetDetailPage(worksheetId: worksheet.id),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump();
+
+    final pageCard = tester.getRect(
+      find.byKey(
+        ValueKey(
+          'worksheet-page-${repository.pagesFor(worksheet.id).single.id}',
+        ),
+      ),
+    );
+    expect(pageCard.height, closeTo(768 * 298 / 1080, 2));
+    expect(pageCard.height, lessThan(260));
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await drainHiveWritesForTesting(tester);
+  });
+
   testWidgets('空白待补录占位题不显示，保留顶部补录入口和已有题目', (tester) async {
     await tester.runAsync(
       () => repository.addQuestion(
