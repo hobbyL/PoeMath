@@ -98,6 +98,12 @@ void main() {
     expect(find.byTooltip('重做'), findsOneWidget);
     expect(find.byTooltip('顺时针旋转90度'), findsOneWidget);
     expect(find.byTooltip('保存'), findsOneWidget);
+    expect(
+      (tester.getCenter(find.byTooltip('保存')).dy -
+              tester.getCenter(find.byTooltip('顺时针旋转90度')).dy)
+          .abs(),
+      lessThan(1),
+    );
     await tester.tap(find.byTooltip('顺时针旋转90度'));
     await tester.pumpAndSettle();
     final rotatedTopLeft = find.byKey(

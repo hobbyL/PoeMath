@@ -2,6 +2,43 @@ import 'package:flutter/material.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
 
+String _normalizeOcrMathDelimiters(String source) {
+  final escapedBlock = RegExp(r'\\\$\\\$([\s\S]*?)\\\$\\\$');
+  final plainBlock = RegExp(r'\$\$([\s\S]*?)\$\$');
+  final escapedInline = RegExp(r'\\\$([^\n]*?)\\\$');
+  final plainInline = RegExp(r'(?<![\\$])\$(?!\$)([^\n]*?)(?<!\\)\$(?!\$)');
+  var result = source;
+
+  String normalize(String match, String body, String delimiter) {
+    final trimmed = body.trim();
+    if (trimmed.isEmpty || !_looksLikeMath(trimmed)) return match;
+    return '$delimiter$trimmed$delimiter';
+  }
+
+  result = result.replaceAllMapped(
+    escapedBlock,
+    (match) => normalize(match[0]!, match[1]!, r'$$'),
+  );
+  result = result.replaceAllMapped(
+    plainBlock,
+    (match) => normalize(match[0]!, match[1]!, r'$$'),
+  );
+  result = result.replaceAllMapped(
+    escapedInline,
+    (match) => normalize(match[0]!, match[1]!, r'$'),
+  );
+  result = result.replaceAllMapped(
+    plainInline,
+    (match) => normalize(match[0]!, match[1]!, r'$'),
+  );
+  return result;
+}
+
+bool _looksLikeMath(String value) =>
+    RegExp(r'\\[a-zA-Z]+').hasMatch(value) ||
+    (RegExp(r'\d').hasMatch(value) &&
+        RegExp(r'[+\-−×÷*/=<>≤≥≠±]').hasMatch(value));
+
 /// OCR Markdown 与 LaTeX 展示，同时禁用结果中的远程图片。
 class OcrMarkdownContent extends StatelessWidget {
   const OcrMarkdownContent(
@@ -36,6 +73,7 @@ class OcrMarkdownContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textStyle = style ?? Theme.of(context).textTheme.bodyLarge;
+    final normalizedText = _normalizeOcrMathDelimiters(text);
 
     Widget formula(String tex, TextStyle formulaStyle) => Math.tex(
       tex,
@@ -44,7 +82,7 @@ class OcrMarkdownContent extends StatelessWidget {
     );
 
     final markdown = GptMarkdown(
-      text,
+      normalizedText,
       isStreaming: false,
       style: textStyle,
       textAlign: textAlign,

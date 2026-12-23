@@ -677,6 +677,11 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
                 ),
           icon: const Icon(Icons.rotate_right),
         ),
+        IconButton(
+          tooltip: '保存',
+          onPressed: _image == null || _isTransforming ? null : _save,
+          icon: const Icon(Icons.save_outlined),
+        ),
       ],
     ),
   );
@@ -686,16 +691,7 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
     final theme = Theme.of(context);
     final image = _image;
     return AppScaffold(
-      appBar: AppBar(
-        title: const Text('编辑图片'),
-        actions: [
-          IconButton(
-            tooltip: '保存',
-            onPressed: image == null || _isTransforming ? null : _save,
-            icon: const Icon(Icons.save_outlined),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('编辑图片')),
       body: SafeArea(
         child: _loadError != null
             ? AppEmptyState(

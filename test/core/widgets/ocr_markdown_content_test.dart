@@ -34,6 +34,29 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('公式分隔符附近的空格和 Markdown 转义不会暴露公式源码', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: OcrMarkdownContent(
+            r'普通：$ (72-40)\div8=2 $'
+            '\n'
+            r'转义：\$ (72-40)\div8=2 \$',
+          ),
+        ),
+      ),
+    );
+
+    final formulas = tester.widgetList<Math>(find.byType(Math)).toList();
+    expect(formulas, hasLength(2));
+    for (final formula in formulas) {
+      expect(formula.parseError, isNull);
+    }
+    expect(find.textContaining(r'\div', findRichText: true), findsNothing);
+    expect(find.textContaining(r'$ (72-40)', findRichText: true), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('识别结果中的远程图片地址不会加载', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
