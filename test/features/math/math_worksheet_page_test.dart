@@ -950,15 +950,14 @@ void main() {
     );
     await tester.pump();
 
-    final pageCard = tester.getRect(
-      find.byKey(
-        ValueKey(
-          'worksheet-page-${repository.pagesFor(worksheet.id).single.id}',
-        ),
+    final pageImage = tester.getRect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics && widget.properties.label == '第 1 页原图，点击查看大图',
       ),
     );
-    expect(pageCard.height, closeTo(768 * 298 / 1080, 2));
-    expect(pageCard.height, lessThan(260));
+    expect(pageImage.height, closeTo(768 * 298 / 1080, 2));
+    expect(pageImage.height, lessThan(260));
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -1340,8 +1339,11 @@ void main() {
     );
     await tester.pump();
 
-    final pageCard = find.byKey(ValueKey('worksheet-page-${page.id}'));
-    expect(tester.getRect(pageCard).height, 260);
+    final pageImage = find.byWidgetPredicate(
+      (widget) =>
+          widget is Semantics && widget.properties.label == '第 1 页原图，点击查看大图',
+    );
+    expect(tester.getRect(pageImage).height, 260);
     expect(find.text('等待识别'), findsNothing);
     expect(tester.takeException(), isNull);
 

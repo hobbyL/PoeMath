@@ -1790,108 +1790,107 @@ class _PageCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Stack(
-            children: [
-              FutureBuilder<Uint8List>(
-                future: imageFuture,
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) {
-                    return const SizedBox(
-                      height: _imageViewportHeight,
-                      child: Center(child: Text('原图暂时无法读取')),
-                    );
-                  }
-                  if (!snapshot.hasData) {
-                    return const SizedBox(
-                      height: _imageViewportHeight,
-                      child: Center(child: CircularProgressIndicator()),
-                    );
-                  }
-                  return LayoutBuilder(
-                    builder: (context, constraints) {
-                      final width = constraints.maxWidth.isFinite
-                          ? constraints.maxWidth
-                          : MediaQuery.sizeOf(context).width;
-                      final naturalHeight = imageSize == null
-                          ? _imageViewportHeight
-                          : width * imageSize!.height / imageSize!.width;
-                      final imageHeight = naturalHeight.clamp(
-                        1.0,
-                        _imageViewportHeight,
-                      );
-                      return Semantics(
-                        button: true,
-                        label: '第 ${page.position + 1} 页原图，点击查看大图',
-                        child: InkWell(
-                          onTap: () =>
-                              _showImagePreview(context, snapshot.data!),
-                          child: SizedBox(
-                            width: double.infinity,
-                            height: imageHeight,
-                            child: Image.memory(
-                              snapshot.data!,
-                              width: double.infinity,
-                              height: imageHeight,
-                              fit: BoxFit.contain,
-                              filterQuality: FilterQuality.medium,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  );
-                },
-              ),
-              Positioned(
-                top: SpacingTokens.sm,
-                left: SpacingTokens.sm,
-                right: SpacingTokens.sm,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: ColoredCard(
-                          color: theme.colorScheme.surface,
-                          backgroundOpacity: .94,
-                          paperSurface: false,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: SpacingTokens.sm,
-                            vertical: SpacingTokens.xs,
-                          ),
-                          child: Text(
-                            '第 ${page.position + 1} 页 · ${_statusText(page.status)}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelLarge,
-                          ),
-                        ),
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              SpacingTokens.sm,
+              SpacingTokens.sm,
+              SpacingTokens.sm,
+              SpacingTokens.xs,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: ColoredCard(
+                      color: theme.colorScheme.surface,
+                      backgroundOpacity: .94,
+                      paperSurface: false,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: SpacingTokens.sm,
+                        vertical: SpacingTokens.xs,
+                      ),
+                      child: Text(
+                        '第 ${page.position + 1} 页 · ${_statusText(page.status)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge,
                       ),
                     ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          tooltip: '上移页面',
-                          onPressed: canMoveUp ? onMoveUp : null,
-                          icon: const Icon(Icons.keyboard_arrow_up),
-                        ),
-                        IconButton(
-                          tooltip: '下移页面',
-                          onPressed: canMoveDown ? onMoveDown : null,
-                          icon: const Icon(Icons.keyboard_arrow_down),
-                        ),
-                        IconButton(
-                          tooltip: '补录题目',
-                          onPressed: onAddQuestion,
-                          icon: const Icon(Icons.edit_note_outlined),
-                        ),
-                      ],
+                  ),
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: '上移页面',
+                      onPressed: canMoveUp ? onMoveUp : null,
+                      icon: const Icon(Icons.keyboard_arrow_up),
+                    ),
+                    IconButton(
+                      tooltip: '下移页面',
+                      onPressed: canMoveDown ? onMoveDown : null,
+                      icon: const Icon(Icons.keyboard_arrow_down),
+                    ),
+                    IconButton(
+                      tooltip: '补录题目',
+                      onPressed: onAddQuestion,
+                      icon: const Icon(Icons.edit_note_outlined),
                     ),
                   ],
                 ),
-              ),
-            ],
+              ],
+            ),
+          ),
+          FutureBuilder<Uint8List>(
+            future: imageFuture,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return const SizedBox(
+                  height: _imageViewportHeight,
+                  child: Center(child: Text('原图暂时无法读取')),
+                );
+              }
+              if (!snapshot.hasData) {
+                return const SizedBox(
+                  height: _imageViewportHeight,
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              return LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.maxWidth.isFinite
+                      ? constraints.maxWidth
+                      : MediaQuery.sizeOf(context).width;
+                  final naturalHeight = imageSize == null
+                      ? _imageViewportHeight
+                      : width * imageSize!.height / imageSize!.width;
+                  final imageHeight = naturalHeight.clamp(
+                    1.0,
+                    _imageViewportHeight,
+                  );
+                  return Semantics(
+                    button: true,
+                    label: '第 ${page.position + 1} 页原图，点击查看大图',
+                    child: InkWell(
+                      onTap: () => _showImagePreview(context, snapshot.data!),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: imageHeight,
+                        child: Image.memory(
+                          snapshot.data!,
+                          width: double.infinity,
+                          height: imageHeight,
+                          fit: BoxFit.contain,
+                          filterQuality: FilterQuality.medium,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
           ),
           if (canRetry ||
               page.errorMessage != null ||
