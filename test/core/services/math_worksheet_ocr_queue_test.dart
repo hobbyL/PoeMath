@@ -81,6 +81,48 @@ void main() {
     expect(repository.questionsFor(worksheet.id), hasLength(4));
   });
 
+  test('按本次导入页 ID 启动时保留其他待处理页', () async {
+    final worksheet = await repository.createWorksheet();
+    final existingPage = await repository.addPageFromBytes(
+      worksheet.id,
+      Uint8List.fromList([1]),
+    );
+    final importedPage = await repository.addPageFromBytes(
+      worksheet.id,
+      Uint8List.fromList([2]),
+    );
+    final recognizedImages = <Uint8List>[];
+    final queue = MathWorksheetOcrQueue(
+      repository,
+      ({
+        required Uint8List imageBytes,
+        required String token,
+        required PaddleOcrModel model,
+        required PaddleOcrCancelToken cancelToken,
+      }) async {
+        recognizedImages.add(imageBytes);
+        return const PaddleOcrDocumentResult(text: '本次导入页');
+      },
+      () async =>
+          const PaddleOcrSettingsSnapshot(token: 'test-token', enabled: true),
+    );
+    addTearDown(queue.dispose);
+
+    await queue.start(worksheet.id, pageIds: [importedPage.id]);
+
+    expect(recognizedImages.map((bytes) => bytes.toList()).toList(), [
+      <int>[2],
+    ]);
+    expect(
+      repository.pageById(existingPage.id)?.status,
+      MathWorksheetPageStatus.pending,
+    );
+    expect(
+      repository.pageById(importedPage.id)?.status,
+      MathWorksheetPageStatus.completed,
+    );
+  });
+
   test('用户停止队列后当前页中断，后续页保持待处理', () async {
     final worksheet = await repository.createWorksheet();
     final first = await repository.addPageFromBytes(

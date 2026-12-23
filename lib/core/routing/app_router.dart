@@ -852,12 +852,18 @@ GoRouter createAppRouter({
       ),
       GoRoute(
         path: AppRoutes.mathWorksheetDetail,
-        pageBuilder: (context, state) => fadeSlideTransitionPage(
-          state: state,
-          child: MathWorksheetDetailPage(
-            worksheetId: state.pathParameters['id']!,
-          ),
-        ),
+        pageBuilder: (context, state) {
+          final extra = state.extra;
+          return fadeSlideTransitionPage(
+            state: state,
+            child: MathWorksheetDetailPage(
+              worksheetId: state.pathParameters['id']!,
+              initialRecognitionPageIds: extra is List<String>
+                  ? extra
+                  : const <String>[],
+            ),
+          );
+        },
       ),
       GoRoute(
         path: AppRoutes.mathWorksheetQuestionReview,

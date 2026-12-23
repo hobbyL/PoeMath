@@ -89,6 +89,7 @@ class _MathWorksheetListPageState extends ConsumerState<MathWorksheetListPage> {
       var added = 0;
       var cancelled = false;
       Object? lastError;
+      final addedPageIds = <String>[];
       for (final file in files) {
         try {
           final decision = await _chooseCrop(File(file.path));
@@ -96,13 +97,14 @@ class _MathWorksheetListPageState extends ConsumerState<MathWorksheetListPage> {
             cancelled = true;
             break;
           }
-          await _storeWorksheetPhoto(
+          final page = await _storeWorksheetPhoto(
             repository,
             worksheet.id,
             File(file.path),
             decision.cropRect,
             decision.imageTransforms,
           );
+          addedPageIds.add(page.id);
           added++;
         } on Object catch (error) {
           lastError = error;
@@ -121,7 +123,12 @@ class _MathWorksheetListPageState extends ConsumerState<MathWorksheetListPage> {
         _showMessage(_worksheetImportMessage(lastError, added));
       }
       setState(() {});
-      await context.push(AppRoutes.mathWorksheetOf(worksheet.id));
+      // 点击裁剪页的“保存”是本次导入的明确用户操作。详情页只自动识别
+      // 这批刚保存的页面，不会重新上传试卷里已有的页面。
+      await context.push(
+        AppRoutes.mathWorksheetOf(worksheet.id),
+        extra: List<String>.unmodifiable(addedPageIds),
+      );
       if (mounted) setState(() {});
     } on Object catch (error) {
       if (mounted) _showError(error);
@@ -252,9 +259,14 @@ class _MathWorksheetListPageState extends ConsumerState<MathWorksheetListPage> {
 }
 
 class MathWorksheetDetailPage extends ConsumerStatefulWidget {
-  const MathWorksheetDetailPage({super.key, required this.worksheetId});
+  const MathWorksheetDetailPage({
+    super.key,
+    required this.worksheetId,
+    this.initialRecognitionPageIds = const <String>[],
+  });
 
   final String worksheetId;
+  final List<String> initialRecognitionPageIds;
 
   @override
   ConsumerState<MathWorksheetDetailPage> createState() =>
@@ -282,6 +294,12 @@ class _MathWorksheetDetailPageState
     _queueSubscription = _queue.changes.listen((_) {
       if (mounted) setState(() {});
     });
+    if (widget.initialRecognitionPageIds.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(_startRecognition(pageIds: widget.initialRecognitionPageIds));
+      });
+    }
   }
 
   @override
@@ -337,16 +355,22 @@ class _MathWorksheetDetailPageState
     super.dispose();
   }
 
-  Future<void> _startRecognition({String? pageId}) async {
+  Future<void> _startRecognition({
+    String? pageId,
+    Iterable<String>? pageIds,
+  }) async {
     if (_busy) return;
     final repository = ref.read(mathWorksheetRepositoryProvider);
     final pages = repository.pagesFor(widget.worksheetId);
+    final requestedPageIds = pageIds?.toSet();
     final selected = pageId == null
         ? pages.where((page) {
-            return page.status == MathWorksheetPageStatus.pending ||
-                page.status == MathWorksheetPageStatus.failed ||
-                page.status == MathWorksheetPageStatus.interrupted ||
-                page.status == MathWorksheetPageStatus.recognizing;
+            return (requestedPageIds == null ||
+                    requestedPageIds.contains(page.id)) &&
+                (page.status == MathWorksheetPageStatus.pending ||
+                    page.status == MathWorksheetPageStatus.failed ||
+                    page.status == MathWorksheetPageStatus.interrupted ||
+                    page.status == MathWorksheetPageStatus.recognizing);
           }).toList()
         : pages.where((page) => page.id == pageId).toList();
     if (selected.isEmpty) return;
@@ -355,7 +379,7 @@ class _MathWorksheetDetailPageState
     try {
       final queue = ref.read(mathWorksheetOcrQueueProvider);
       if (pageId == null) {
-        await queue.start(widget.worksheetId);
+        await queue.start(widget.worksheetId, pageIds: requestedPageIds);
       } else {
         await queue.retryPage(pageId);
       }
@@ -410,6 +434,7 @@ class _MathWorksheetDetailPageState
     if (_busy) return;
     if (!await ensureParentAccess(context) || !mounted) return;
     setState(() => _busy = true);
+    final addedPageIds = <String>[];
     try {
       final picker = ImagePicker();
       final files = multi
@@ -435,13 +460,14 @@ class _MathWorksheetDetailPageState
             cancelled = true;
             break;
           }
-          await _storeWorksheetPhoto(
+          final page = await _storeWorksheetPhoto(
             repository,
             widget.worksheetId,
             File(file.path),
             decision.cropRect,
             decision.imageTransforms,
           );
+          addedPageIds.add(page.id);
           added++;
         } on Object catch (error) {
           lastError = error;
@@ -475,6 +501,10 @@ class _MathWorksheetDetailPageState
       }
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+    // 保存裁剪结果后自动提交本次新页。OCR 队列仍执行家长授权和配置检查。
+    if (mounted && addedPageIds.isNotEmpty) {
+      await _startRecognition(pageIds: addedPageIds);
     }
   }
 
