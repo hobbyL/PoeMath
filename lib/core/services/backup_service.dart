@@ -161,6 +161,7 @@ class BackupService {
     bool includeCredentials = true,
     bool includePictureStoryCatalog = true,
   }) async {
+    final learning = BackupTextbookTransfer.exportLearning();
     final data = <String, dynamic>{
       'version': _backupVersion,
       'exportedAt': DateTime.now().toIso8601String(),
@@ -179,9 +180,9 @@ class BackupService {
       'userStats': BackupRecordTransfer.exportUserStats(),
       'challengeRecords': BackupRecordTransfer.exportChallengeRecords(),
       'learningActivities': BackupRecordTransfer.exportLearningActivities(),
-      'textbookLearning': BackupTextbookTransfer.exportLearning(),
+      'textbookLearning': learning,
       'mathTextbookProgressVersion': 1,
-      'englishProgressVersion': 1,
+      'englishProgressVersion': BackupTextbookTransfer.englishVersion(learning),
       'pictureStoryPractice': BackupPictureStoryTransfer.exportPractice(),
       'llmProblems': BackupRecordTransfer.exportLlmProblems(),
       'conversations': [
@@ -553,7 +554,7 @@ class BackupService {
               (key) => key.startsWith(_textbookMathPrefix),
             ),
         replaceEnglish:
-            data['englishProgressVersion'] == 1 ||
+            [1, 2].contains(data['englishProgressVersion']) ||
             (data['textbookLearning'] as Map<String, dynamic>).keys.any(
               (key) => key.startsWith(_textbookEnglishPrefix),
             ),

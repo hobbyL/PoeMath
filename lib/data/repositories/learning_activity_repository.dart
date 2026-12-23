@@ -226,7 +226,7 @@ class LearningActivityRepository {
             ? LearningActivityType.englishSpeaking
             : LearningActivityType.englishPractice,
         totalItems: attempt.kind == 'speaking'
-            ? attempt.spokenTexts.length
+            ? attempt.spokenTexts.length + attempt.spokenItems.length
             : attempt.answers.length,
         successfulItems: attempt.kind == 'speaking' ? 0 : attempt.correct,
         starsEarned: 0,
