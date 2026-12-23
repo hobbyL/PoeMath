@@ -1,23 +1,26 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:poemath/core/services/math_worksheet_image_cropper.dart';
 import 'package:poemath/core/services/math_worksheet_image_store.dart';
-import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 
 class MathWorksheetCropDecision {
   const MathWorksheetCropDecision({
     required this.cropRect,
+    this.quarterTurnsClockwise = 0,
     this.cancelled = false,
   });
 
   const MathWorksheetCropDecision.cancelled()
     : cropRect = null,
+      quarterTurnsClockwise = 0,
       cancelled = true;
 
   final MathWorksheetCropRect? cropRect;
+  final int quarterTurnsClockwise;
   final bool cancelled;
 }
 
@@ -39,6 +42,8 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
   _CropCorner? _activeResizeCorner;
   Offset? _resizeAnchor;
   Offset? _resizePoint;
+  int _quarterTurnsClockwise = 0;
+  bool _isRotating = false;
 
   static const double _minimumCropExtent = 0.01;
 
@@ -71,6 +76,7 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
       _image = null;
       _dragStart = null;
       _dragEnd = null;
+      _quarterTurnsClockwise = 0;
     });
     await _readImage();
   }
@@ -245,6 +251,61 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
     }
   }
 
+  Future<void> _rotateClockwise() async {
+    final image = _image;
+    if (image == null || _isRotating) return;
+    setState(() => _isRotating = true);
+    try {
+      final rotatedImage = await _rotateImageClockwise(image);
+      if (!mounted) {
+        rotatedImage.dispose();
+        return;
+      }
+      final crop = _cropRect;
+      final previousImage = _image;
+      setState(() {
+        _image = rotatedImage;
+        _quarterTurnsClockwise = (_quarterTurnsClockwise + 1) % 4;
+        if (crop != null) {
+          _dragStart = Offset(1 - crop.bottom, crop.left);
+          _dragEnd = Offset(1 - crop.top, crop.right);
+        }
+      });
+      previousImage?.dispose();
+    } on Object {
+      if (mounted) {
+        AppFeedback.show(context, '旋转图片失败，请重试', kind: AppFeedbackKind.error);
+      }
+    } finally {
+      if (mounted) setState(() => _isRotating = false);
+    }
+  }
+
+  Future<ui.Image> _rotateImageClockwise(ui.Image image) async {
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    canvas
+      ..translate(image.height.toDouble(), 0)
+      ..rotate(math.pi / 2)
+      ..drawImage(image, ui.Offset.zero, ui.Paint());
+    final picture = recorder.endRecording();
+    try {
+      return await picture.toImage(image.height, image.width);
+    } finally {
+      picture.dispose();
+    }
+  }
+
+  void _save() {
+    if (_image == null || _isRotating) return;
+    Navigator.of(context).pop(
+      MathWorksheetCropDecision(
+        cropRect: _isFullImageSelected ? null : _cropRect,
+        quarterTurnsClockwise: _quarterTurnsClockwise,
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _image?.dispose();
@@ -256,170 +317,107 @@ class _MathWorksheetCropPageState extends State<MathWorksheetCropPage> {
     final theme = Theme.of(context);
     final image = _image;
     return AppScaffold(
-      appBar: AppBar(title: const Text('截取识别区域')),
+      appBar: AppBar(
+        title: const Text('编辑图片'),
+        actions: [
+          IconButton(
+            tooltip: '顺时针旋转90度',
+            onPressed: image == null || _isRotating ? null : _rotateClockwise,
+            icon: const Icon(Icons.rotate_right),
+          ),
+          IconButton(
+            tooltip: '保存',
+            onPressed: image == null || _isRotating ? null : _save,
+            icon: const Icon(Icons.save_outlined),
+          ),
+        ],
+      ),
       body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(SpacingTokens.md),
-              child: Text(
-                _cropRect == null
-                    ? '在图片上拖动，框选要保留并识别的区域。'
-                    : _isFullImageSelected
-                    ? '已进入裁剪编辑，拖动四角调整保留范围。'
-                    : '拖动选区可移动，拖动四角可调整大小。',
-                style: theme.textTheme.bodyMedium,
-                textAlign: TextAlign.center,
-              ),
-            ),
-            Expanded(
-              child: _loadError != null
-                  ? AppEmptyState(
-                      icon: Icons.broken_image_outlined,
-                      title: '图片无法读取',
-                      description: '可以重试读取，或取消本次导入。',
-                      actions: [
-                        OutlinedButton.icon(
-                          onPressed: _loadImage,
-                          icon: const Icon(Icons.refresh),
-                          label: const Text('重试'),
-                        ),
-                      ],
-                    )
-                  : image == null
-                  ? const Center(child: CircularProgressIndicator())
-                  : LayoutBuilder(
-                      builder: (context, constraints) {
-                        final viewport = Size(
-                          constraints.maxWidth,
-                          constraints.maxHeight,
-                        );
-                        final fitted = applyBoxFit(
-                          BoxFit.contain,
-                          Size(image.width.toDouble(), image.height.toDouble()),
-                          viewport,
-                        );
-                        _imageBounds = Alignment.center.inscribe(
-                          fitted.destination,
-                          Offset.zero & viewport,
-                        );
-                        final imageBounds = _imageBounds!;
-                        final crop = _cropRect;
-                        final selected = crop == null
-                            ? null
-                            : Rect.fromLTRB(
-                                imageBounds.left +
-                                    crop.left * imageBounds.width,
-                                imageBounds.top + crop.top * imageBounds.height,
-                                imageBounds.left +
-                                    crop.right * imageBounds.width,
-                                imageBounds.top +
-                                    crop.bottom * imageBounds.height,
-                              );
-                        return SizedBox.expand(
-                          child: Stack(
-                            clipBehavior: Clip.hardEdge,
-                            children: [
-                              Positioned.fill(
-                                child: GestureDetector(
-                                  key: const ValueKey('worksheet-crop-canvas'),
-                                  behavior: HitTestBehavior.opaque,
-                                  onPanStart: _startSelection,
-                                  onPanUpdate: _updateSelection,
-                                  onPanEnd: _finishSelection,
-                                  child: CustomPaint(
-                                    painter: _MathWorksheetCropPainter(
-                                      image: image,
-                                      imageBounds: imageBounds,
-                                      cropRect: crop,
-                                      accent: theme.colorScheme.primary,
-                                      scrim: theme.colorScheme.scrim,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              if (selected != null) ...[
-                                Positioned.fromRect(
-                                  rect: selected,
-                                  child: GestureDetector(
-                                    key: const ValueKey(
-                                      'worksheet-crop-selection',
-                                    ),
-                                    behavior: HitTestBehavior.opaque,
-                                    onPanUpdate: _moveSelection,
-                                    child: const SizedBox.expand(),
-                                  ),
-                                ),
-                                for (final corner in _CropCorner.values)
-                                  _buildResizeHandle(
-                                    corner: corner,
-                                    selected: selected,
-                                    viewport: viewport,
-                                    theme: theme,
-                                  ),
-                              ],
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(SpacingTokens.md),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (_cropRect != null)
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: TextButton.icon(
-                        onPressed: () => setState(() {
-                          _dragStart = null;
-                          _dragEnd = null;
-                        }),
-                        icon: const Icon(Icons.restart_alt),
-                        label: const Text('重选区域'),
-                      ),
-                    ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextButton(
-                          onPressed: () => Navigator.of(context)
-                              .pop(const MathWorksheetCropDecision.cancelled()),
-                          child: const Text('取消导入'),
-                        ),
-                      ),
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: image == null
-                              ? null
-                              : () => Navigator.of(context).pop(
-                                  const MathWorksheetCropDecision(
-                                    cropRect: null,
-                                  ),
-                                ),
-                          child: const Text('使用整张图片'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: SpacingTokens.xs),
-                  FilledButton.icon(
-                    onPressed: _cropRect == null
-                        ? null
-                        : () => Navigator.of(
-                            context,
-                          ).pop(MathWorksheetCropDecision(cropRect: _cropRect)),
-                    icon: const Icon(Icons.crop),
-                    label: const Text('使用裁剪区域'),
+        child: _loadError != null
+            ? AppEmptyState(
+                icon: Icons.broken_image_outlined,
+                title: '图片无法读取',
+                description: '可以重试读取，或取消本次导入。',
+                actions: [
+                  OutlinedButton.icon(
+                    onPressed: _loadImage,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('重试'),
                   ),
                 ],
+              )
+            : image == null
+            ? const Center(child: CircularProgressIndicator())
+            : LayoutBuilder(
+                builder: (context, constraints) {
+                  final viewport = Size(
+                    constraints.maxWidth,
+                    constraints.maxHeight,
+                  );
+                  final fitted = applyBoxFit(
+                    BoxFit.contain,
+                    Size(image.width.toDouble(), image.height.toDouble()),
+                    viewport,
+                  );
+                  _imageBounds = Alignment.center.inscribe(
+                    fitted.destination,
+                    Offset.zero & viewport,
+                  );
+                  final imageBounds = _imageBounds!;
+                  final crop = _cropRect;
+                  final selected = crop == null
+                      ? null
+                      : Rect.fromLTRB(
+                          imageBounds.left + crop.left * imageBounds.width,
+                          imageBounds.top + crop.top * imageBounds.height,
+                          imageBounds.left + crop.right * imageBounds.width,
+                          imageBounds.top + crop.bottom * imageBounds.height,
+                        );
+                  return SizedBox.expand(
+                    child: Stack(
+                      clipBehavior: Clip.hardEdge,
+                      children: [
+                        Positioned.fill(
+                          child: GestureDetector(
+                            key: const ValueKey('worksheet-crop-canvas'),
+                            behavior: HitTestBehavior.opaque,
+                            onPanStart: _startSelection,
+                            onPanUpdate: _updateSelection,
+                            onPanEnd: _finishSelection,
+                            child: CustomPaint(
+                              painter: _MathWorksheetCropPainter(
+                                image: image,
+                                imageBounds: imageBounds,
+                                cropRect: crop,
+                                accent: theme.colorScheme.primary,
+                                scrim: theme.colorScheme.scrim,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (selected != null) ...[
+                          Positioned.fromRect(
+                            rect: selected,
+                            child: GestureDetector(
+                              key: const ValueKey('worksheet-crop-selection'),
+                              behavior: HitTestBehavior.opaque,
+                              onPanUpdate: _moveSelection,
+                              child: const SizedBox.expand(),
+                            ),
+                          ),
+                          for (final corner in _CropCorner.values)
+                            _buildResizeHandle(
+                              corner: corner,
+                              selected: selected,
+                              viewport: viewport,
+                              theme: theme,
+                            ),
+                        ],
+                      ],
+                    ),
+                  );
+                },
               ),
-            ),
-          ],
-        ),
       ),
     );
   }

@@ -84,20 +84,31 @@ void main() {
     await tester.tap(find.text('打开裁剪'));
     await tester.pump();
     await _waitForCropCanvas(tester);
+    await tester.pumpAndSettle();
     final selection = find.byKey(const ValueKey('worksheet-crop-selection'));
     final topLeft = find.byKey(const ValueKey('worksheet-crop-handle-topLeft'));
     expect(selection.hitTestable(), findsOneWidget);
     expect(topLeft.hitTestable(), findsOneWidget);
-    expect(find.text('重选区域'), findsOneWidget);
-    expect(find.text('已进入裁剪编辑，拖动四角调整保留范围。'), findsOneWidget);
-
-    await tester.dragFrom(tester.getRect(topLeft).center, const Offset(60, 40));
+    expect(find.text('已进入裁剪编辑，拖动四角调整保留范围。'), findsNothing);
+    expect(find.text('重选区域'), findsNothing);
+    expect(find.byTooltip('顺时针旋转90度'), findsOneWidget);
+    expect(find.byTooltip('保存'), findsOneWidget);
+    await tester.tap(find.byTooltip('顺时针旋转90度'));
+    await tester.pumpAndSettle();
+    final rotatedTopLeft = find.byKey(
+      const ValueKey('worksheet-crop-handle-topLeft'),
+    );
+    await tester.dragFrom(
+      tester.getRect(rotatedTopLeft).center,
+      const Offset(60, 40),
+    );
     await tester.pump();
-    await tester.tap(find.text('使用裁剪区域'));
+    await tester.tap(find.byTooltip('保存'));
     await tester.pumpAndSettle();
 
     expect(result, isNotNull);
     expect(result!.cancelled, isFalse);
+    expect(result!.quarterTurnsClockwise, 1);
     final crop = result!.cropRect!;
     expect(crop.isValid, isTrue);
     expect(crop.left, greaterThan(0));
@@ -141,8 +152,11 @@ void main() {
             ),
           );
           await _waitForCropCanvas(tester);
-          expect(find.text('使用整张图片').hitTestable(), findsOneWidget);
-          expect(find.text('使用裁剪区域').hitTestable(), findsOneWidget);
+          expect(find.byTooltip('顺时针旋转90度').hitTestable(), findsOneWidget);
+          expect(find.byTooltip('保存').hitTestable(), findsOneWidget);
+          expect(find.text('使用整张图片'), findsNothing);
+          expect(find.text('使用裁剪区域'), findsNothing);
+          expect(find.text('已进入裁剪编辑，拖动四角调整保留范围。'), findsNothing);
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox.shrink());
           await tester.pump();

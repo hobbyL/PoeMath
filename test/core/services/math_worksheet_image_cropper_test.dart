@@ -61,6 +61,75 @@ void main() {
     }
   });
 
+  test('顺时针旋转后按旋转后的方向裁剪并保存', () async {
+    final source = await _sampleImage();
+    final rotated = await const MathWorksheetImageCropper().crop(
+      source,
+      cropRect: const MathWorksheetCropRect(
+        left: 0,
+        top: 0,
+        right: 1,
+        bottom: 1,
+      ),
+      quarterTurnsClockwise: 1,
+    );
+    expect(rotated, isNotNull);
+
+    final codec = await ui.instantiateImageCodec(rotated!);
+    try {
+      final frame = await codec.getNextFrame();
+      expect(frame.image.width, 4);
+      expect(frame.image.height, 8);
+      final pixels = await frame.image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      );
+      expect(pixels, isNotNull);
+      // 顺时针旋转后，原图左侧红色区域位于图片上半部分。
+      expect(pixels!.getUint8(0), 255);
+      expect(pixels.getUint8(1), 0);
+      expect(pixels.getUint8(2), 0);
+      final bottomLeftOffset = (7 * frame.image.width) * 4;
+      expect(pixels.getUint8(bottomLeftOffset), 0);
+      expect(pixels.getUint8(bottomLeftOffset + 1), 0);
+      expect(pixels.getUint8(bottomLeftOffset + 2), 255);
+      frame.image.dispose();
+    } finally {
+      codec.dispose();
+    }
+  });
+
+  test('旋转后选取上半区域会裁切到旋转后的像素', () async {
+    final source = await _sampleImage();
+    final cropped = await const MathWorksheetImageCropper().crop(
+      source,
+      cropRect: const MathWorksheetCropRect(
+        left: 0,
+        top: 0,
+        right: 1,
+        bottom: 0.5,
+      ),
+      quarterTurnsClockwise: 1,
+    );
+    expect(cropped, isNotNull);
+
+    final codec = await ui.instantiateImageCodec(cropped!);
+    try {
+      final frame = await codec.getNextFrame();
+      expect(frame.image.width, 4);
+      expect(frame.image.height, 4);
+      final pixels = await frame.image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      );
+      expect(pixels, isNotNull);
+      expect(pixels!.getUint8(0), 255);
+      expect(pixels.getUint8(1), 0);
+      expect(pixels.getUint8(2), 0);
+      frame.image.dispose();
+    } finally {
+      codec.dispose();
+    }
+  });
+
   test('无效或极小的裁剪范围被拒绝', () async {
     final source = await _sampleImage();
     await expectLater(
