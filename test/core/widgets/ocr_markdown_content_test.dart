@@ -41,14 +41,22 @@ void main() {
           body: OcrMarkdownContent(
             r'普通：$ (72-40)\div8=2 $'
             '\n'
-            r'转义：\$ (72-40)\div8=2 \$',
+            r'转义：\$ (72-40)\div8=2 \$'
+            '\n'
+            r'PaddleOCR：$7\times9\bigcirc40\div5$'
+            '\n'
+            r'PaddleOCR 转义：\$7\times9\bigcirc40\div5\$'
+            '\n'
+            r'只转义左边：\$7\times9\bigcirc40\div5$'
+            '\n'
+            r'只转义右边：$7\times9\bigcirc40\div5\$',
           ),
         ),
       ),
     );
 
     final formulas = tester.widgetList<Math>(find.byType(Math)).toList();
-    expect(formulas, hasLength(2));
+    expect(formulas, hasLength(6));
     for (final formula in formulas) {
       expect(formula.parseError, isNull);
     }

@@ -17,6 +17,7 @@ import 'package:poemath/core/theme/app_theme.dart';
 import 'package:poemath/core/widgets/app_selection_sheet.dart';
 import 'package:poemath/core/widgets/app_tile.dart';
 import 'package:poemath/core/widgets/app_tile_group.dart';
+import 'package:poemath/core/widgets/colored_card.dart';
 import 'package:poemath/core/widgets/ocr_markdown_content.dart';
 import 'package:poemath/data/models/math_worksheet.dart';
 import 'package:poemath/data/models/math_mistake.dart';
@@ -682,7 +683,7 @@ void main() {
       final page = repository.pagesFor(worksheet.id).single;
       await repository.updateRecognizedText(
         page.id,
-        r'$$ 7\times9\bigcirc40\div5 $$',
+        r'\$7\times9\bigcirc40\div5\$',
       );
     });
 
@@ -713,6 +714,8 @@ void main() {
     expect(find.text('题目与作答'), findsNothing);
     expect(find.byTooltip('编辑识别内容'), findsOneWidget);
     expect(find.text('编辑'), findsNothing);
+    expect(find.byType(Math), findsWidgets);
+    expect(find.textContaining(r'\bigcirc', findRichText: true), findsNothing);
     final recognizedContent = tester.getRect(
       find.byType(OcrMarkdownContent).first,
     );
@@ -1084,6 +1087,13 @@ void main() {
       expect(moveDown.top, lessThan(addQuestion.top));
       expect(moveUp.top, lessThan(pageImage.top + 80));
       expect(moveUp.right, greaterThan(pageImage.center.dx));
+      expect(
+        find.ancestor(
+          of: find.byTooltip('上移页面'),
+          matching: find.byType(ColoredCard),
+        ),
+        findsOneWidget,
+      );
       expect(pageStatus.left, lessThan(pageImage.center.dx));
       expect(pageStatus.top, lessThan(pageImage.top + 80));
       expect(find.text('等待识别'), findsNothing);

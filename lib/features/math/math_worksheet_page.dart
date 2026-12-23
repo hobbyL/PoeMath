@@ -29,48 +29,6 @@ import 'package:poemath/math_engine/math_engine_api.dart';
 
 const double _geometryDrawingLogicalWidth = 1000;
 
-String _readableOcrText(String text) {
-  var result = text
-      .replaceAll(r'$$', '')
-      .replaceAll(r'$', '')
-      .replaceAllMapped(
-        RegExp(r'\\frac\{([^{}]*)\}\{([^{}]*)\}'),
-        (match) => '${match[1]}/${match[2]}',
-      )
-      .replaceAllMapped(
-        RegExp(r'\\sqrt\{([^{}]*)\}'),
-        (match) => '√(${match[1]})',
-      );
-  const replacements = <String, String>{
-    r'\bigcirc': ' ○ ',
-    r'\times': ' × ',
-    r'\div': ' ÷ ',
-    r'\cdot': ' · ',
-    r'\pm': ' ± ',
-    r'\mp': ' ∓ ',
-    r'\leq': ' ≤ ',
-    r'\le': ' ≤ ',
-    r'\geq': ' ≥ ',
-    r'\ge': ' ≥ ',
-    r'\neq': ' ≠ ',
-    r'\ne': ' ≠ ',
-    r'\approx': ' ≈ ',
-    r'\equiv': ' ≡ ',
-    r'\infty': '∞',
-    r'\pi': 'π',
-    r'\left': '',
-    r'\right': '',
-    r'\quad': ' ',
-    r'\,': ' ',
-    r'\;': ' ',
-    r'\!': '',
-  };
-  for (final entry in replacements.entries) {
-    result = result.replaceAll(entry.key, entry.value);
-  }
-  return result.replaceAll(RegExp(r'\s+'), ' ').trim();
-}
-
 Future<MathWorksheetPage> _storeWorksheetPhoto(
   MathWorksheetRepository repository,
   String worksheetId,
@@ -607,7 +565,7 @@ class _MathWorksheetDetailPageState
 
   Future<void> _editRecognizedText(MathWorksheetPage page) async {
     if (!await ensureParentAccess(context) || !mounted) return;
-    _recognizedTextController.text = _readableOcrText(page.ocrText);
+    _recognizedTextController.text = readableOcrMathText(page.ocrText);
     setState(() => _editingRecognizedPageId = page.id);
   }
 
@@ -1809,31 +1767,25 @@ class _PageCard extends StatelessWidget {
               Positioned(
                 top: SpacingTokens.sm,
                 right: SpacingTokens.sm,
-                child: ColoredCard(
-                  color: theme.colorScheme.surface,
-                  backgroundOpacity: .94,
-                  paperSurface: false,
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: '上移页面',
-                        onPressed: canMoveUp ? onMoveUp : null,
-                        icon: const Icon(Icons.keyboard_arrow_up),
-                      ),
-                      IconButton(
-                        tooltip: '下移页面',
-                        onPressed: canMoveDown ? onMoveDown : null,
-                        icon: const Icon(Icons.keyboard_arrow_down),
-                      ),
-                      IconButton(
-                        tooltip: '补录题目',
-                        onPressed: onAddQuestion,
-                        icon: const Icon(Icons.edit_note_outlined),
-                      ),
-                    ],
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: '上移页面',
+                      onPressed: canMoveUp ? onMoveUp : null,
+                      icon: const Icon(Icons.keyboard_arrow_up),
+                    ),
+                    IconButton(
+                      tooltip: '下移页面',
+                      onPressed: canMoveDown ? onMoveDown : null,
+                      icon: const Icon(Icons.keyboard_arrow_down),
+                    ),
+                    IconButton(
+                      tooltip: '补录题目',
+                      onPressed: onAddQuestion,
+                      icon: const Icon(Icons.edit_note_outlined),
+                    ),
+                  ],
                 ),
               ),
             ],

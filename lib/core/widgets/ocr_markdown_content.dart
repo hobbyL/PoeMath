@@ -2,11 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
 
-String _normalizeOcrMathDelimiters(String source) {
+String normalizeOcrMathDelimiters(String source) {
   final escapedBlock = RegExp(r'\\\$\\\$([\s\S]*?)\\\$\\\$');
   final plainBlock = RegExp(r'\$\$([\s\S]*?)\$\$');
-  final escapedInline = RegExp(r'\\\$([^\n]*?)\\\$');
-  final plainInline = RegExp(r'(?<![\\$])\$(?!\$)([^\n]*?)(?<!\\)\$(?!\$)');
+  final inline = RegExp(r'(?<![\\$])\\?\$(?!\$)([^\n]*?)(?<![\\$])\\?\$(?!\$)');
   var result = source;
 
   String normalize(String match, String body, String delimiter) {
@@ -24,14 +23,56 @@ String _normalizeOcrMathDelimiters(String source) {
     (match) => normalize(match[0]!, match[1]!, r'$$'),
   );
   result = result.replaceAllMapped(
-    escapedInline,
-    (match) => normalize(match[0]!, match[1]!, r'$'),
-  );
-  result = result.replaceAllMapped(
-    plainInline,
+    inline,
     (match) => normalize(match[0]!, match[1]!, r'$'),
   );
   return result;
+}
+
+String readableOcrMathText(String source) {
+  var result = normalizeOcrMathDelimiters(source)
+      .replaceAll(r'$$', '')
+      .replaceAll(r'$', '')
+      .replaceAllMapped(
+        RegExp(r'\\frac\{([^{}]*)\}\{([^{}]*)\}'),
+        (match) => '${match[1]}/${match[2]}',
+      )
+      .replaceAllMapped(
+        RegExp(r'\\sqrt\{([^{}]*)\}'),
+        (match) => '√(${match[1]})',
+      );
+  const replacements = <String, String>{
+    r'\bigcirc': ' ○ ',
+    r'\circ': ' ○ ',
+    r'\times': ' × ',
+    r'\div': ' ÷ ',
+    r'\cdot': ' · ',
+    r'\pm': ' ± ',
+    r'\mp': ' ∓ ',
+    r'\leq': ' ≤ ',
+    r'\le': ' ≤ ',
+    r'\geq': ' ≥ ',
+    r'\ge': ' ≥ ',
+    r'\neq': ' ≠ ',
+    r'\ne': ' ≠ ',
+    r'\approx': ' ≈ ',
+    r'\equiv': ' ≡ ',
+    r'\infty': '∞',
+    r'\pi': 'π',
+    r'\left': '',
+    r'\right': '',
+    r'\quad': ' ',
+    r'\,': ' ',
+    r'\;': ' ',
+    r'\!': '',
+  };
+  for (final entry in replacements.entries) {
+    result = result.replaceAll(entry.key, entry.value);
+  }
+  result = result
+      .replaceAllMapped(RegExp(r'\\([a-zA-Z]+)'), (match) => match[1]!)
+      .replaceAll(RegExp(r'[{}]'), '');
+  return result.replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 
 bool _looksLikeMath(String value) =>
@@ -73,12 +114,13 @@ class OcrMarkdownContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textStyle = style ?? Theme.of(context).textTheme.bodyLarge;
-    final normalizedText = _normalizeOcrMathDelimiters(text);
+    final normalizedText = normalizeOcrMathDelimiters(text);
 
     Widget formula(String tex, TextStyle formulaStyle) => Math.tex(
       tex,
       textStyle: formulaStyle,
-      onErrorFallback: (_) => Text(tex, style: formulaStyle),
+      onErrorFallback: (_) =>
+          Text(readableOcrMathText(tex), style: formulaStyle),
     );
 
     final markdown = GptMarkdown(
