@@ -1663,6 +1663,16 @@ String _worksheetImportMessage(Object? error, int added) {
   return added == 0 ? '导入失败，请检查图片大小和本机存储空间后重试' : '已保存 $added 页，部分图片未保存，请检查后重试';
 }
 
+String _normalizedWorksheetText(String text) {
+  final lines = text
+      .split(RegExp(r'\r?\n'))
+      .map((line) => line.trim().replaceAll(RegExp(r'\s+'), ' '))
+      .where((line) => line.isNotEmpty)
+      .toList();
+  lines.sort();
+  return lines.join('\n');
+}
+
 class _PageCard extends StatelessWidget {
   static const _imageViewportHeight = 260.0;
   static const _imageHeight = 220.0;
@@ -1726,6 +1736,14 @@ class _PageCard extends StatelessWidget {
               question.isInMistakeBook,
         )
         .toList(growable: false);
+    final recognizedTextIsRepresentedByQuestions =
+        visibleQuestions.isNotEmpty &&
+        _normalizedWorksheetText(page.ocrText) ==
+            _normalizedWorksheetText(
+              visibleQuestions
+                  .map((question) => question.displayText)
+                  .join('\n'),
+            );
     final canRetry =
         page.status == MathWorksheetPageStatus.failed ||
         page.status == MathWorksheetPageStatus.interrupted ||
@@ -1780,40 +1798,48 @@ class _PageCard extends StatelessWidget {
               Positioned(
                 top: SpacingTokens.sm,
                 left: SpacingTokens.sm,
-                child: ColoredCard(
-                  color: theme.colorScheme.surface,
-                  backgroundOpacity: .94,
-                  paperSurface: false,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: SpacingTokens.sm,
-                    vertical: SpacingTokens.xs,
-                  ),
-                  child: Text(
-                    '第 ${page.position + 1} 页 · ${_statusText(page.status)}',
-                    style: theme.textTheme.labelLarge,
-                  ),
-                ),
-              ),
-              Positioned(
-                top: SpacingTokens.sm,
                 right: SpacingTokens.sm,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                child: Row(
                   children: [
-                    IconButton(
-                      tooltip: '上移页面',
-                      onPressed: canMoveUp ? onMoveUp : null,
-                      icon: const Icon(Icons.keyboard_arrow_up),
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: ColoredCard(
+                          color: theme.colorScheme.surface,
+                          backgroundOpacity: .94,
+                          paperSurface: false,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: SpacingTokens.sm,
+                            vertical: SpacingTokens.xs,
+                          ),
+                          child: Text(
+                            '第 ${page.position + 1} 页 · ${_statusText(page.status)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelLarge,
+                          ),
+                        ),
+                      ),
                     ),
-                    IconButton(
-                      tooltip: '下移页面',
-                      onPressed: canMoveDown ? onMoveDown : null,
-                      icon: const Icon(Icons.keyboard_arrow_down),
-                    ),
-                    IconButton(
-                      tooltip: '补录题目',
-                      onPressed: onAddQuestion,
-                      icon: const Icon(Icons.edit_note_outlined),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: '上移页面',
+                          onPressed: canMoveUp ? onMoveUp : null,
+                          icon: const Icon(Icons.keyboard_arrow_up),
+                        ),
+                        IconButton(
+                          tooltip: '下移页面',
+                          onPressed: canMoveDown ? onMoveDown : null,
+                          icon: const Icon(Icons.keyboard_arrow_down),
+                        ),
+                        IconButton(
+                          tooltip: '补录题目',
+                          onPressed: onAddQuestion,
+                          icon: const Icon(Icons.edit_note_outlined),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -1843,7 +1869,9 @@ class _PageCard extends StatelessWidget {
                             )
                           : const SizedBox.shrink(),
                     ),
-                  if (page.ocrText.isNotEmpty) ...[
+                  if (page.ocrText.isNotEmpty &&
+                      (!recognizedTextIsRepresentedByQuestions ||
+                          isEditingRecognizedText)) ...[
                     const SizedBox(height: SpacingTokens.sm),
                     if (!isEditingRecognizedText)
                       Stack(
@@ -1911,6 +1939,17 @@ class _PageCard extends StatelessWidget {
                       ),
                     ],
                   ],
+                  if (page.ocrText.isNotEmpty &&
+                      recognizedTextIsRepresentedByQuestions &&
+                      !isEditingRecognizedText)
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: IconButton(
+                        tooltip: '编辑识别内容',
+                        onPressed: onEditRecognizedText,
+                        icon: const Icon(Icons.edit_outlined),
+                      ),
+                    ),
                   if (visibleQuestions.isNotEmpty) ...[
                     const SizedBox(height: SpacingTokens.md),
                     ReorderableListView(

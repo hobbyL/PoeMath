@@ -865,6 +865,46 @@ void main() {
     parentAccess.lock();
   });
 
+  testWidgets('题目候选已完整呈现识别结果时不重复显示原文', (tester) async {
+    final page = repository.pagesFor(worksheet.id).single;
+    await tester.runAsync(() async {
+      page.ocrText = '7 + 8 = 15';
+      geometryQuestion.editedText = page.ocrText;
+      await repository.updatePage(page);
+      await repository.updateQuestion(geometryQuestion);
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          mathWorksheetRepositoryProvider.overrideWithValue(repository),
+          mathWorksheetOcrQueueProvider.overrideWithValue(queue),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.resolve(
+            subject: AppSubject.math,
+            brightness: Brightness.light,
+          ),
+          home: MathWorksheetDetailPage(worksheetId: worksheet.id),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump();
+
+    expect(find.byType(OcrMarkdownContent), findsOneWidget);
+    expect(find.byTooltip('编辑识别内容'), findsOneWidget);
+    expect(find.text('识别内容'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await drainHiveWritesForTesting(tester);
+  });
+
   testWidgets('空白待补录占位题不显示，保留顶部补录入口和已有题目', (tester) async {
     await tester.runAsync(
       () => repository.addQuestion(
@@ -1129,8 +1169,20 @@ void main() {
           closeTo(SpacingTokens.minTapTarget + SpacingTokens.xs, 1),
         );
       }
-      final pageAddQuestion = tester.getRect(find.byTooltip('补录题目'));
-      expect(questionActionRects.last.right, closeTo(pageAddQuestion.right, 1));
+      final pageCardRect = tester.getRect(
+        find.byKey(
+          ValueKey(
+            'worksheet-page-${repository.pagesFor(worksheet.id).single.id}',
+          ),
+        ),
+      );
+      final pageActionRow = find
+          .ancestor(of: find.byTooltip('补录题目'), matching: find.byType(Row))
+          .first;
+      expect(
+        tester.getRect(pageActionRow).right,
+        closeTo(pageCardRect.right - SpacingTokens.sm, 2),
+      );
       expect(find.byIcon(Icons.rate_review_outlined), findsNothing);
       expect(find.byIcon(Icons.edit_outlined), findsNWidgets(2));
       expect(find.byIcon(Icons.edit_note_outlined), findsOneWidget);
@@ -1154,10 +1206,11 @@ void main() {
       );
       final pageImage = tester.getRect(pageImageFinder);
       final pageStatus = tester.getRect(find.text('第 1 页 · 已完成'));
-      expect(moveUp.left, moveDown.left);
-      expect(moveDown.left, addQuestion.left);
-      expect(moveUp.top, lessThan(moveDown.top));
-      expect(moveDown.top, lessThan(addQuestion.top));
+      expect(moveUp.left, lessThan(moveDown.left));
+      expect(moveDown.left, lessThan(addQuestion.left));
+      expect(moveUp.top, closeTo(moveDown.top, 1));
+      expect(moveDown.top, closeTo(addQuestion.top, 1));
+      expect(pageStatus.center.dy, closeTo(moveUp.center.dy, 1));
       expect(moveUp.top, lessThan(pageImage.top + 80));
       expect(moveUp.right, greaterThan(pageImage.center.dx));
       expect(
