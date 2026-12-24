@@ -430,7 +430,7 @@ class PictureStoryGenerationService {
           await _update(saved, item, expectedRequest: item.requestId);
           changed();
           if (stopped) break;
-          // 本机额度和服务限流不应继续消耗其余题的请求。
+          // 本机用量记录失败或服务商拒绝后，不继续消耗其余题的请求。
           if (error is CloudQuotaExceededException ||
               error is ImageGenerationException ||
               error is LlmHostLookupError ||

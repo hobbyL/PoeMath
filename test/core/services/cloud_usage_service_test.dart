@@ -317,6 +317,18 @@ void main() {
     expect(usage.used(CloudUsageKind.llm), 1);
   });
 
+  test('用量清理保留含今天在内的最近32个自然日', () async {
+    final now = DateTime(2026, 10, 17, 9, 30);
+    final usage = CloudUsageService(clock: () => now);
+    await HiveBoxes.meta.put('cloud_usage:2026-09-15:asr', 1);
+    await HiveBoxes.meta.put('cloud_usage:2026-09-16:asr', 2);
+
+    await usage.reserve(CloudUsageKind.asr);
+
+    expect(HiveBoxes.meta.containsKey('cloud_usage:2026-09-15:asr'), isFalse);
+    expect(HiveBoxes.meta.get('cloud_usage:2026-09-16:asr'), 2);
+  });
+
   for (final explain in [false, true]) {
     for (final ending in ['EOF', 'length', 'content_filter', 'error', 'stop']) {
       test(

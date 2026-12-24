@@ -227,7 +227,8 @@ class CloudUsageService {
 
   Future<void> _pruneCounts(Box<dynamic> box) async {
     // 仅保留最近 32 个日期的计数，不触碰结算或练习草稿。
-    final cutoff = addCalendarDays(_clock(), -32);
+    // 包含今天在内只保留最近 32 个自然日。
+    final cutoff = addCalendarDays(_clock(), -31);
     final keys = box.keys.whereType<String>().where((key) {
       if (!key.startsWith(_usagePrefix)) return false;
       final date = DateTime.tryParse(key.split(':')[1]);

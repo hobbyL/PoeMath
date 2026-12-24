@@ -355,7 +355,7 @@ class SettingsPage extends ConsumerWidget {
               AppTile(
                 icon: Icons.lock_outline,
                 iconColor: theme.colorScheme.primary,
-                title: '家长保护与云额度',
+                title: '家长保护与云服务',
                 subtitle: '家长密码、恢复码与云服务用量历史',
                 onTap: () => context.push(AppRoutes.parentProtection),
               ),

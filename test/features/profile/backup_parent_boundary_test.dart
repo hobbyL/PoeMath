@@ -50,7 +50,7 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(find.text('家长解锁'), findsWidgets);
-    expect(find.text('家长保护与云额度'), findsNothing);
+    expect(find.text('家长保护与云服务'), findsNothing);
     // 返回我的会读取本地快照，导航帧也要在真实异步域中执行。
     await tester.runAsync(() async {
       await tester.tap(find.text('取消'));
@@ -66,7 +66,7 @@ void main() {
     expect(router.routerDelegate.state.uri.path, AppRoutes.profile);
     expect(ParentAccessService.instance.isUnlocked, isFalse);
     expect(find.byType(SettingsPage, skipOffstage: false), findsNothing);
-    expect(find.text('家长保护与云额度'), findsNothing);
+    expect(find.text('家长保护与云服务'), findsNothing);
   });
 
   testWidgets('整包解密后可选择跳过未来版本凭据并恢复学习设置', (tester) async {

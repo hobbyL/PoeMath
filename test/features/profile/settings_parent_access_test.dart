@@ -486,7 +486,7 @@ void main() {
     await tester.runAsync(() => tester.pageBack());
     await _drainFrames(tester);
     await tester.runAsync(() => tester.tap(find.text('家长与数据')));
-    await _pumpUntil(tester, () => find.text('家长保护与云额度').evaluate().isNotEmpty);
+    await _pumpUntil(tester, () => find.text('家长保护与云服务').evaluate().isNotEmpty);
     expect(_unlockButton, findsNothing);
     await tester.runAsync(() => tester.pageBack());
     await _drainFrames(tester);
@@ -729,8 +729,8 @@ void main() {
       () => find.byType(SettingsPage).evaluate().isNotEmpty,
     );
     await tester.runAsync(() => tester.tap(find.text('家长与数据')));
-    await _pumpUntil(tester, () => find.text('家长保护与云额度').evaluate().isNotEmpty);
-    await tester.runAsync(() => tester.tap(find.text('家长保护与云额度')));
+    await _pumpUntil(tester, () => find.text('家长保护与云服务').evaluate().isNotEmpty);
+    await tester.runAsync(() => tester.tap(find.text('家长保护与云服务')));
     await _pumpUntil(
       tester,
       () => find.byType(ParentProtectionPage).evaluate().isNotEmpty,

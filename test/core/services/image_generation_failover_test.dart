@@ -174,7 +174,7 @@ void main() {
   });
 
   for (final quota in [false, true]) {
-    test('${quota ? '旧本机生图额度为1' : '暂停'}不会被误当成供应商回退条件', () async {
+    test('${quota ? '旧版本机生图限制设置' : '暂停'}不会被误当成供应商回退条件', () async {
       if (quota) await HiveBoxes.settings.put('cloud_daily_limit_image', 1);
       var active = true;
       var requests = 0;

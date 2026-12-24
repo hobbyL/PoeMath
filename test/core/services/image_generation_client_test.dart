@@ -77,7 +77,7 @@ void main() {
     expect(_config.toString(), isNot(contains(_config.apiKey)));
   });
 
-  test('每次只请求一张；兼容 GPT Image 默认 Base64，实际请求才计入生图额度', () async {
+  test('每次只请求一张；兼容 GPT Image 默认 Base64，实际请求才计入本机生图用量', () async {
     final source = Uint8List.fromList([137, 80, 78, 71, 1, 2, 3]);
     var sends = 0;
     final client = ImageGenerationClient(
@@ -115,7 +115,7 @@ void main() {
     expect(CloudUsageService.instance.used(CloudUsageKind.llm), 0);
   });
 
-  test('URL 图片下载不带 API Key，下载不会再次增加生图额度', () async {
+  test('URL 图片下载不带 API Key，下载不会再次增加本机生图用量', () async {
     final requests = <http.Request>[];
     final client = ImageGenerationClient(
       httpClient: MockClient((request) async {
@@ -193,7 +193,7 @@ void main() {
     expect(CloudUsageService.instance.used(CloudUsageKind.imageGeneration), 4);
   });
 
-  test('旧生图额度为零不再阻止请求，但请求前取消仍不会发出 HTTP', () async {
+  test('旧版零上限设置不再阻止请求，但请求前取消仍不会发出 HTTP', () async {
     var sends = 0;
     final transport = MockClient((_) async {
       sends++;

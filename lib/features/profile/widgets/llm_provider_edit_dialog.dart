@@ -813,7 +813,7 @@ class _LlmProviderEditDialogState
             const SizedBox(height: SpacingTokens.lg),
 
             if (widget.imageGeneration) ...[
-              const Text('连接测试会生成一张预览图，计入图片生成额度。'),
+              const Text('连接测试会生成一张预览图，计入本机生图用量；服务商费用以账户规则为准。'),
               const SizedBox(height: SpacingTokens.sm),
             ],
 

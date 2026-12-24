@@ -104,7 +104,7 @@ void main() {
     );
     expect(find.text('我的伙伴'), findsNothing);
     expect(find.text('AI 设置'), findsNothing);
-    expect(find.text('家长保护与云额度'), findsNothing);
+    expect(find.text('家长保护与云服务'), findsNothing);
     expect(find.text('通知提醒'), findsNothing);
     expect(find.text('关于韵算'), findsNothing);
     expect(find.text('主题设置'), findsNothing);
@@ -277,7 +277,7 @@ void main() {
     await tester.runAsync(unlockParentForTesting);
     await tester.tap(find.text('家长与数据'));
     await tester.pumpAndSettle();
-    expect(find.text('家长保护与云额度'), findsOneWidget);
+    expect(find.text('家长保护与云服务'), findsOneWidget);
     expect(find.text('存储管理'), findsOneWidget);
     expect(find.text('书籍管理'), findsNothing);
     expect(find.text('备份与恢复'), findsOneWidget);

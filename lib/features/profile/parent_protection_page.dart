@@ -152,7 +152,7 @@ class _ParentProtectionPageState extends State<ParentProtectionPage> {
     return AppScaffold(
       appBar: AppBar(
         title: const Text(
-          '家长保护与云额度',
+          '家长保护与云服务',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),

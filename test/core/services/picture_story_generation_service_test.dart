@@ -749,7 +749,7 @@ void main() {
     expect(CloudUsageService.instance.used(CloudUsageKind.llm), 0);
   });
 
-  test('规划格式修复有界，重复失败保留草稿且不消耗生图额度', () async {
+  test('规划格式修复有界，重复失败保留草稿且不增加本机生图用量', () async {
     planningResponses.addAll([
       '不完整 JSON',
       {'scenes': <Object>[]},

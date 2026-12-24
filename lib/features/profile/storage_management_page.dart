@@ -293,8 +293,8 @@ extension _StorageCacheLabels on StorageCacheKind {
   };
 
   String get clearDescription => switch (this) {
-    StorageCacheKind.textbookAudio ||
-    StorageCacheKind.cloudAudio => '清理后再次朗读会重新生成音频；使用云端生成时可能消耗云额度。教材和学习记录会保留。',
+    StorageCacheKind.textbookAudio || StorageCacheKind.cloudAudio =>
+      '清理后再次朗读会重新生成音频；使用云端生成时会重新请求服务，可能产生服务商用量或费用。教材和学习记录会保留。',
     StorageCacheKind.updates => '清理后需要重新下载更新安装包，当前应用版本会保留。',
     StorageCacheKind.pickers => '清理文件选择、相册和相机产生的临时副本，已导入的教材和题目配图会保留。',
     StorageCacheKind.mathWorksheetImages => '清理已删除试卷遗留的原图，正在使用或仍被试卷引用的图片会保留。',
