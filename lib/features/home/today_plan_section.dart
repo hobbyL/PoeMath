@@ -105,41 +105,25 @@ class _TodayPlanSectionState extends ConsumerState<TodayPlanSection> {
                         crossAxisAlignment: theme.appearance.ink
                             ? CrossAxisAlignment.center
                             : CrossAxisAlignment.start,
-                        title: task.kind == TodayTaskKind.mistake
+                        title:
+                            task.kind == TodayTaskKind.mistake &&
+                                _containsMathMarkup(task.title)
                             ? ''
                             : '${task.kind.label} · ${task.title}',
-                        titleContent: task.kind == TodayTaskKind.mistake
+                        titleContent:
+                            task.kind == TodayTaskKind.mistake &&
+                                _containsMathMarkup(task.title)
                             ? Wrap(
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 runSpacing: SpacingTokens.xs,
                                 children: [
                                   Text(
                                     '${task.kind.label} · ',
-                                    style: theme.textTheme.titleSmall?.copyWith(
-                                      fontFamily:
-                                          theme.appearance.ink ||
-                                              theme.appearance.storybook
-                                          ? null
-                                          : theme
-                                                .textTheme
-                                                .titleLarge
-                                                ?.fontFamily,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                                    style: _mistakeTitleStyle(theme),
                                   ),
                                   OcrMarkdownContent(
                                     task.title,
-                                    style: theme.textTheme.titleSmall?.copyWith(
-                                      fontFamily:
-                                          theme.appearance.ink ||
-                                              theme.appearance.storybook
-                                          ? null
-                                          : theme
-                                                .textTheme
-                                                .titleLarge
-                                                ?.fontFamily,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                                    style: _mistakeTitleStyle(theme),
                                     allowHorizontalLatexScroll: false,
                                   ),
                                 ],
@@ -163,6 +147,17 @@ class _TodayPlanSectionState extends ConsumerState<TodayPlanSection> {
           ),
         );
   }
+
+  TextStyle? _mistakeTitleStyle(ThemeData theme) =>
+      theme.textTheme.titleSmall?.copyWith(
+        fontFamily: theme.appearance.ink || theme.appearance.storybook
+            ? null
+            : theme.textTheme.titleLarge?.fontFamily,
+        fontWeight: FontWeight.w600,
+      );
+
+  bool _containsMathMarkup(String text) =>
+      text.contains(r'\') || text.contains(r'$$') || text.contains(r'\(');
 
   IconData _icon(TodayTaskKind kind) => switch (kind) {
     TodayTaskKind.review => Icons.history_edu,

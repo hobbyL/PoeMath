@@ -128,10 +128,10 @@ class _TextbookLearningPageState extends ConsumerState<TextbookLearningPage> {
                   : null,
               actions: widget.navigationTitle != null
                   ? [
-                      SizedBox(
-                        width:
-                            SpacingTokens.xxl *
-                            (widget.subject == TextbookSubject.math ? 1 : 2),
+                      const SizedBox(
+                        // 数学练习页右侧有两个工具按钮。课本页没有实际操作，
+                        // 仍需保留相同的两个按钮空间，栏目切换时标题不能跳动。
+                        width: SpacingTokens.xxl * 2,
                       ),
                     ]
                   : null,
