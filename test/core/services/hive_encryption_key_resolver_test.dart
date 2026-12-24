@@ -214,6 +214,30 @@ void main() {
       expect(box.get('p1'), 'plaintext');
       await box.close();
     });
+
+    test('数学试卷相关 box 也会从明文迁移为密文', () async {
+      const worksheetBoxNames = [
+        'math_worksheets',
+        'math_worksheet_pages',
+        'math_worksheet_questions',
+      ];
+      for (final name in worksheetBoxNames) {
+        await _writeBox(dir, name, {'migration_probe': name});
+      }
+
+      final result = await resolve();
+
+      expect(result.status, HiveKeyStatus.ok);
+      for (final name in worksheetBoxNames) {
+        final box = await Hive.openBox<dynamic>(
+          name,
+          crashRecovery: false,
+          encryptionCipher: result.cipher,
+        );
+        expect(box.get('migration_probe'), name, reason: '$name 必须完成加密迁移');
+        await box.close();
+      }
+    });
   });
 
   group('有密文数据 + 无密钥 → 降级（真机回归）', () {
@@ -311,12 +335,12 @@ void main() {
   });
 
   group('allBoxNames', () {
-    test('覆盖 HiveBoxes 打开的全部 21 个 box', () {
+    test('覆盖 HiveBoxes 打开的全部 24 个 box', () {
       // 漏一个就是一处明文泄漏，因此数量与名单都要钉住。
-      expect(HiveEncryptionKeyResolver.allBoxNames, hasLength(21));
+      expect(HiveEncryptionKeyResolver.allBoxNames, hasLength(24));
       expect(
         HiveEncryptionKeyResolver.allBoxNames.toSet(),
-        hasLength(21),
+        hasLength(24),
         reason: '名单中不应有重复项',
       );
       for (final required in [
@@ -324,6 +348,9 @@ void main() {
         'settings',
         'meta',
         'math_adventure_progress',
+        'math_worksheets',
+        'math_worksheet_pages',
+        'math_worksheet_questions',
       ]) {
         expect(HiveEncryptionKeyResolver.allBoxNames, contains(required));
       }

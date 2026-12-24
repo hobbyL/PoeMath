@@ -57,6 +57,9 @@ class HiveEncryptionKeyResolver {
     HiveKeys.conversationBox,
     HiveKeys.messageBox,
     HiveKeys.pictureStoryPracticeBox,
+    HiveKeys.mathWorksheetBox,
+    HiveKeys.mathWorksheetPageBox,
+    HiveKeys.mathWorksheetQuestionBox,
     HiveKeys.settingsBox,
     HiveKeys.metaBox,
   ];
