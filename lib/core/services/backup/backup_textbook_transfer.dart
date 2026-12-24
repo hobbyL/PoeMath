@@ -22,6 +22,15 @@ const String _textbookEnglishPrefix = backup_content.textbookEnglishPrefix;
 class BackupTextbookTransfer {
   BackupTextbookTransfer._();
 
+  static int englishVersion(Map<String, String> learning) =>
+      learning.entries.any(
+        (e) =>
+            e.key.startsWith(_textbookEnglishPrefix) &&
+            EnglishProgress.fromJson(jsonDecode(e.value)).version == 2,
+      )
+      ? 2
+      : 1;
+
   static Map<String, String> exportLearning() => {
     ..._exportTextbookProgressValues(HiveBoxes.settings, const [
       _textbookReadingPrefix,

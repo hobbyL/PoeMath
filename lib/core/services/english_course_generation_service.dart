@@ -55,15 +55,53 @@ class EnglishCourseGenerationService {
           );
         }
       }
+      source.check();
       final parser = EnglishCourseParser();
+      final previous = await courses.load(book);
+      source.check();
+      final parserChanged =
+          previous != null &&
+          previous.parserVersion != EnglishCourseParser.version;
+      if (!pages.any(EnglishCourseParser.hasUsableText)) {
+        final scanOnly = pages.every(
+          (page) => page.status == 'no_text' && page.text.trim().isEmpty,
+        );
+        if (parserChanged) {
+          final outline = parser.outline(book, pages);
+          await courses.seed(
+            book,
+            outline,
+            check: source.check,
+            unavailableSourcePages: {for (final page in pages) page.page},
+          );
+          changed();
+        }
+        throw FormatException(
+          scanOnly
+              ? '这份 PDF 未提取到可用文字；纯扫描件暂不支持 OCR。'
+              : '这份 PDF 的文字未能可靠提取，请检查原书后重试。',
+        );
+      }
       final outline = parser.outline(book, pages);
-      final course = await courses.seed(book, outline, check: source.check);
+      final course = await courses.seed(
+        book,
+        outline,
+        check: source.check,
+        unavailableSourcePages: parserChanged
+            ? {
+                for (final page in pages)
+                  if (!EnglishCourseParser.hasUsableText(page)) page.page,
+              }
+            : const {},
+      );
       changed();
       final vocabulary = parser.vocabulary(pages);
       var done = 0;
       for (final plan in outline.lessons) {
         source.check();
-        if (!refresh && course.lesson(plan.id)?.prepared == true) {
+        if (!refresh &&
+            !parserChanged &&
+            course.lesson(plan.id)?.prepared == true) {
           done++;
           continue;
         }

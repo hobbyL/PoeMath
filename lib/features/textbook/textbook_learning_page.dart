@@ -24,6 +24,8 @@ class TextbookLearningPage extends ConsumerStatefulWidget {
     this.subject = TextbookSubject.chinese,
     this.showAppBar = true,
     this.bodySwipeWrapper,
+    this.emptyStateBuilder,
+    this.headerBuilder,
   });
 
   final Widget? navigationTitle;
@@ -32,6 +34,8 @@ class TextbookLearningPage extends ConsumerStatefulWidget {
   final TextbookSubject subject;
   final bool showAppBar;
   final Widget Function(Widget child)? bodySwipeWrapper;
+  final WidgetBuilder? emptyStateBuilder;
+  final WidgetBuilder? headerBuilder;
 
   @override
   ConsumerState<TextbookLearningPage> createState() =>
@@ -66,27 +70,42 @@ class _TextbookLearningPageState extends ConsumerState<TextbookLearningPage> {
             if (books.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: AppEmptyState(
-                  icon: Icons.menu_book_outlined,
-                  title:
-                      '暂无$volume${switch (widget.subject) {
-                        TextbookSubject.math => '数学',
-                        TextbookSubject.english => '英语',
-                        _ => '',
-                      }}课本',
-                  description: '请家长在“设置 → 学习与内容 → 书籍管理”中添加。',
-                  actions: const [
-                    ContentPreparationActions(
-                      managementRoute: AppRoutes.textbookManagement,
+                child:
+                    widget.emptyStateBuilder?.call(context) ??
+                    AppEmptyState(
+                      icon: Icons.menu_book_outlined,
+                      title:
+                          '暂无$volume${switch (widget.subject) {
+                            TextbookSubject.math => '数学',
+                            TextbookSubject.english => '英语',
+                            _ => '',
+                          }}课本',
+                      description: '请家长在“设置 → 学习与内容 → 书籍管理”中添加。',
+                      actions: const [
+                        ContentPreparationActions(
+                          managementRoute: AppRoutes.textbookManagement,
+                        ),
+                      ],
                     ),
-                  ],
-                ),
               )
-            else
+            else ...[
+              if (widget.headerBuilder != null)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      SpacingTokens.md,
+                      SpacingTokens.md,
+                      SpacingTokens.md,
+                      0,
+                    ),
+                    child: widget.headerBuilder!(context),
+                  ),
+                ),
               TextbookCoverGrid(
                 itemCount: books.length,
                 itemBuilder: (context, index) => _bookCard(books[index]),
               ),
+            ],
           ],
         ),
       ),

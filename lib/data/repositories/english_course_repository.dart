@@ -95,13 +95,25 @@ class EnglishCourseRepository {
     Textbook book,
     EnglishCourse outline, {
     required void Function() check,
+    Set<int> unavailableSourcePages = const {},
   }) => _serial(() async {
     check();
     final old = await _load(book);
     if (old == null) return _write(book, outline, check);
     final merged = [
       for (final plan in outline.lessons) old.lesson(plan.id) ?? plan,
-      ...old.lessons.where((l) => outline.lesson(l.id) == null),
+      ...old.lessons.where((lesson) {
+        if (outline.lesson(lesson.id) != null) return false;
+        final allSourcePagesUnavailable =
+            unavailableSourcePages.isNotEmpty &&
+            List.generate(
+              lesson.endPage - lesson.startPage + 1,
+              (index) => lesson.startPage + index,
+            ).every(unavailableSourcePages.contains);
+        return !allSourcePagesUnavailable ||
+            lesson.edited ||
+            lesson.approvedCount > 0;
+      }),
     ];
     return _write(
       book,

@@ -13,6 +13,9 @@ import 'package:poemath/data/models/textbook.dart';
 import 'package:poemath/domain/english_practice.dart';
 import 'package:poemath/features/english/english_providers.dart';
 import 'package:poemath/features/english/english_widgets.dart';
+import 'package:poemath/features/english/phonics/phonics_course_page.dart';
+import 'package:poemath/features/english/initiation/initiation_course_page.dart';
+import 'package:poemath/features/english/initiation/initiation_history_page.dart';
 import 'package:poemath/features/home/providers/home_providers.dart'
     show dayKeyProvider;
 import 'package:poemath/features/textbook/providers/textbook_learning_providers.dart';
@@ -20,11 +23,15 @@ import 'package:poemath/features/textbook/textbook_learning_page.dart';
 
 enum EnglishSection {
   textbook,
+  initiation,
   practice,
   review;
 
-  static EnglishSection? fromId(String? id) =>
-      values.where((section) => section.name == id).firstOrNull;
+  // Keep old links and callers working while the second section becomes 启蒙.
+  static const phonics = initiation;
+  static EnglishSection? fromId(String? id) => id == 'phonics'
+      ? initiation
+      : values.where((section) => section.name == id).firstOrNull;
 }
 
 final _englishPageStorage = Provider.family<PageStorageBucket, String>(
@@ -116,24 +123,19 @@ class _EnglishTabPageState extends ConsumerState<EnglishTabPage> {
           segments: [
             ButtonSegment(
               value: EnglishSection.textbook,
-              label: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text('课本($count)', maxLines: 1),
-              ),
+              label: Text('课本($count)', maxLines: 1),
+            ),
+            const ButtonSegment(
+              value: EnglishSection.initiation,
+              label: Text('启蒙', maxLines: 1),
             ),
             const ButtonSegment(
               value: EnglishSection.practice,
-              label: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text('练习', maxLines: 1),
-              ),
+              label: Text('练习', maxLines: 1),
             ),
             const ButtonSegment(
               value: EnglishSection.review,
-              label: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text('复习', maxLines: 1),
-              ),
+              label: Text('复习', maxLines: 1),
             ),
           ],
           selected: selected,
@@ -145,21 +147,38 @@ class _EnglishTabPageState extends ConsumerState<EnglishTabPage> {
           ? null
           : (child) =>
                 SwipeNavigationBody(enabled: section == _section, child: child);
-      final navigationTitle = preview ? null : switcherFor(section);
       return switch (section) {
         EnglishSection.textbook => TextbookLearningPage(
           subject: TextbookSubject.english,
-          navigationTitle: navigationTitle,
+          navigationTitle: null,
           navigationToolbarHeight: toolbarHeight,
-          showAppBar: !preview,
+          showAppBar: false,
+          bodySwipeWrapper: bodySwipeWrapper,
+          emptyStateBuilder: (context) => AppEmptyState(
+            icon: Icons.menu_book_outlined,
+            title: '暂无英语课本',
+            description: '可以先在“启蒙”栏目学习，或请家长添加校内课本。',
+            actions: [
+              OutlinedButton.icon(
+                onPressed: () => context.push(AppRoutes.textbookManagement),
+                icon: const Icon(Icons.library_add_outlined),
+                label: const Text('家长添加校内课本'),
+              ),
+            ],
+          ),
+        ),
+        EnglishSection.initiation => EnglishInitiationHome(
+          navigationTitle: null,
+          navigationToolbarHeight: toolbarHeight,
+          showAppBar: false,
           bodySwipeWrapper: bodySwipeWrapper,
         ),
         EnglishSection.practice ||
         EnglishSection.review => _EnglishActivityPage(
           section: section,
-          navigationTitle: navigationTitle,
+          navigationTitle: null,
           navigationToolbarHeight: toolbarHeight,
-          showAppBar: !preview,
+          showAppBar: false,
           bodySwipeWrapper: bodySwipeWrapper,
         ),
       };
@@ -193,18 +212,32 @@ class _EnglishTabPageState extends ConsumerState<EnglishTabPage> {
           : null,
       child: PageStorage(
         bucket: pageStorage,
-        child: IndexedStack(
-          key: ValueKey(_profileId),
-          index: _section.index,
-          children: [
-            for (final section in EnglishSection.values)
-              TickerMode(
-                enabled: widget.previewOnly || section == _section,
-                child: widget.previewOnly || _visited.contains(section)
-                    ? sectionPage(section, preview: widget.previewOnly)
-                    : const SizedBox.shrink(),
-              ),
-          ],
+        child: Scaffold(
+          appBar: widget.previewOnly
+              ? null
+              : AppBar(
+                  automaticallyImplyLeading: false,
+                  centerTitle: true,
+                  titleSpacing: SpacingTokens.md,
+                  toolbarHeight: toolbarHeight,
+                  title: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: switcherFor(_section),
+                  ),
+                ),
+          body: IndexedStack(
+            key: ValueKey(_profileId),
+            index: _section.index,
+            children: [
+              for (final section in EnglishSection.values)
+                TickerMode(
+                  enabled: widget.previewOnly || section == _section,
+                  child: widget.previewOnly || _visited.contains(section)
+                      ? sectionPage(section, preview: widget.previewOnly)
+                      : const SizedBox.shrink(),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -232,26 +265,23 @@ class _EnglishActivityPage extends ConsumerWidget {
     final body = SafeArea(
       top: false,
       bottom: false,
-      child: books.isEmpty
-          ? const Center(
-              child: AppEmptyState(
-                icon: Icons.menu_book_outlined,
-                title: '暂无英语课本',
-                description: '请家长先添加英语课本。',
-              ),
-            )
-          : ListView(
-              key: PageStorageKey('english-${section.name}'),
-              padding: const EdgeInsets.all(SpacingTokens.md),
-              children: [
-                for (final (index, book) in books.indexed)
-                  _EnglishBookActivity(
-                    book: book,
-                    section: section,
-                    addTopSpacing: index > 0,
-                  ),
-              ],
+      child: ListView(
+        key: PageStorageKey('english-${section.name}'),
+        padding: const EdgeInsets.all(SpacingTokens.md),
+        children: [
+          InitiationReviewEntry(practice: section == EnglishSection.practice),
+          if (section == EnglishSection.review) ...[
+            const SizedBox(height: SpacingTokens.md),
+            const PhonicsReviewEntry(),
+          ],
+          for (final book in books)
+            _EnglishBookActivity(
+              book: book,
+              section: section,
+              addTopSpacing: true,
             ),
+        ],
+      ),
     );
     return Scaffold(
       appBar: showAppBar

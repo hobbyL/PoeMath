@@ -1,0 +1,13 @@
+PoeMath English initiation — original AI-assisted teaching draft
+
+96 thematic lessons: 72 learning lessons and 24 reviews.
+Content edition: initiation-v1. Authoring draft: initiation-content-draft-1.0.
+English words and language facts are not claimed as original inventions.
+Scenes, explanations, dialogues, readings and exercises were authored for this
+project from its fixed curriculum plan, without copying commercial textbooks.
+No teaching images, prerecorded audio, external models or recognition are used.
+Narration uses the application's configured TTS service when available.
+
+Status: draft. No human teaching review or learning-outcome claim is implied.
+Reviewer and review date remain unset. Development preview only until reviewed.
+Editable source: tools/poem_importer/data/sources/english_initiation.yaml.

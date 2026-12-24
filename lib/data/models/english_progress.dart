@@ -3,6 +3,8 @@ import 'package:poemath/domain/pet/pet_collection_state.dart';
 import 'package:poemath/data/models/english_course.dart';
 import 'package:poemath/data/models/textbook.dart';
 import 'package:poemath/domain/english_practice.dart';
+import 'package:poemath/data/models/english_initiation_progress.dart';
+import 'package:poemath/data/models/english_initiation_course.dart';
 
 class EnglishAttempt {
   EnglishAttempt({
@@ -17,10 +19,13 @@ class EnglishAttempt {
     List<String> spokenTexts = const [],
     List<String> recordingIds = const [],
     Map<String, String> spokenFingerprints = const {},
+    List<EnglishSpokenItem> spokenItems = const [],
   }) : answers = List.unmodifiable(answers),
        spokenTexts = List.unmodifiable(spokenTexts),
        recordingIds = List.unmodifiable(recordingIds),
-       spokenFingerprints = Map.unmodifiable(spokenFingerprints);
+       spokenFingerprints = Map.unmodifiable(spokenFingerprints),
+       spokenItems = List.unmodifiable(spokenItems);
+  final List<EnglishSpokenItem> spokenItems;
   final String? petRewardIntentJson;
   final String id, lessonId, title, kind;
   final DateTime completedAt;
@@ -46,6 +51,10 @@ class EnglishAttempt {
     'spokenFingerprints': spokenFingerprints,
     // Opaque ids only; no filesystem path is ever serialized in progress.
     'recordingIds': portable ? <String>[] : recordingIds,
+    if (spokenItems.isNotEmpty)
+      'spokenItems': spokenItems
+          .map((s) => s.toJson(portable: portable))
+          .toList(),
   };
   factory EnglishAttempt.fromJson(Object? raw) {
     final j = englishObject(raw);
@@ -83,6 +92,11 @@ class EnglishAttempt {
         max: 500,
       ),
       recordingIds: ids,
+      spokenItems: englishList(
+        j['spokenItems'] ?? <dynamic>[],
+        EnglishSpokenItem.fromJson,
+        max: 500,
+      ),
       spokenFingerprints:
           englishObject(j['spokenFingerprints'] ?? <String, dynamic>{})
               .map((k, v) {
@@ -104,15 +118,32 @@ class EnglishProgress {
     this.lastTargetId,
     Map<String, EnglishReviewRecord> reviews = const {},
     List<EnglishAttempt> attempts = const [],
+    this.version = 1,
+    Map<String, EnglishStudyItem> studyItems = const {},
+    Map<String, EnglishLessonState> lessonStates = const {},
+    Map<String, EnglishSpeakingTarget> speakingQueue = const {},
   }) : reviews = Map.unmodifiable(reviews),
-       attempts = List.unmodifiable(attempts);
+       attempts = List.unmodifiable(attempts),
+       studyItems = Map.unmodifiable(studyItems),
+       lessonStates = Map.unmodifiable(lessonStates),
+       speakingQueue = Map.unmodifiable(speakingQueue);
+  final int version;
+  final Map<String, EnglishStudyItem> studyItems;
+  final Map<String, EnglishLessonState> lessonStates;
+  final Map<String, EnglishSpeakingTarget> speakingQueue;
   static const prefix = 'textbook_english_v1:';
   final String profileId, bookId, editionId;
   final String? lastLessonId, lastTargetId;
   final Map<String, EnglishReviewRecord> reviews;
   final List<EnglishAttempt> attempts;
   Map<String, dynamic> toJson({bool portable = false}) => {
-    'version': 1,
+    'version': version,
+    if (version == 2) ...{
+      'courseKind': 'builtinInitiation',
+      'studyItems': studyItems.map((k, v) => MapEntry(k, v.toJson())),
+      'lessonStates': lessonStates.map((k, v) => MapEntry(k, v.toJson())),
+      'speakingQueue': speakingQueue.map((k, v) => MapEntry(k, v.toJson())),
+    },
     'profileId': profileId,
     'bookId': bookId,
     'editionId': editionId,
@@ -124,7 +155,11 @@ class EnglishProgress {
   factory EnglishProgress.fromJson(Object? raw) {
     final j = englishObject(raw);
     final id = englishString(j['bookId']);
-    if (j['version'] != 1 || !Textbook.isValidId(id)) {
+    if (![1, 2].contains(j['version']) ||
+        !Textbook.isValidId(id) ||
+        (j['version'] == 2 &&
+            (id != englishInitiationCourseId ||
+                j['courseKind'] != 'builtinInitiation'))) {
       throw const FormatException('英语进度版本或原书无效');
     }
     final records = englishObject(j['reviews']);
@@ -134,6 +169,31 @@ class EnglishProgress {
       EnglishAttempt.fromJson,
       max: 5000,
     );
+    final v2 = j['version'] == 2;
+    for (final attempt in attempts) {
+      if ((!v2 && attempt.spokenItems.isNotEmpty) ||
+          attempt.answers.any(
+            (a) => (a.question.target.origin == 'builtinInitiation') != v2,
+          ) ||
+          (v2 &&
+              (attempt.spokenTexts.isNotEmpty ||
+                  attempt.recordingIds.isNotEmpty ||
+                  attempt.spokenFingerprints.isNotEmpty ||
+                  (attempt.kind != 'practice' && attempt.answers.isNotEmpty) ||
+                  attempt.spokenItems.map((s) => s.targetId).toSet().length !=
+                      attempt.spokenItems.length ||
+                  (attempt.kind == 'speaking') !=
+                      attempt.spokenItems.isNotEmpty))) {
+        throw const FormatException('英语录音记录与进度版本不匹配');
+      }
+    }
+    Map<String, T> decode<T>(String key, T Function(Object?) parse, int max) {
+      if (!v2) return {};
+      final map = englishObject(j[key]);
+      if (map.length > max) throw const FormatException('启蒙进度条目过多');
+      return map.map((k, v) => MapEntry(englishString(k, max: 500), parse(v)));
+    }
+
     if (attempts.map((a) => a.id).toSet().length != attempts.length) {
       throw const FormatException('英语记录重复');
     }
@@ -165,6 +225,14 @@ class EnglishProgress {
         ),
       ),
       attempts: attempts,
+      version: j['version'] as int,
+      studyItems: decode('studyItems', EnglishStudyItem.fromJson, 20000),
+      lessonStates: decode('lessonStates', EnglishLessonState.fromJson, 500),
+      speakingQueue: decode(
+        'speakingQueue',
+        EnglishSpeakingTarget.fromJson,
+        4000,
+      ),
     );
   }
 }

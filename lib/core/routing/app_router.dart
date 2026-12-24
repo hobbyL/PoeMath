@@ -9,6 +9,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:poemath/core/widgets/floating_companion_scope.dart';
 import 'package:poemath/features/pet/pet_pages.dart';
 import 'package:poemath/features/english/english_tab_page.dart';
+import 'package:poemath/features/english/initiation/initiation_course_page.dart';
+import 'package:poemath/features/english/initiation/initiation_lesson_page.dart';
+import 'package:poemath/features/english/initiation/initiation_practice_page.dart';
+import 'package:poemath/features/english/initiation/initiation_history_page.dart';
+import 'package:poemath/features/english/phonics/phonics_course_page.dart';
+import 'package:poemath/features/english/phonics/phonics_lesson_page.dart';
+import 'package:poemath/features/english/phonics/phonics_practice_page.dart';
+import 'package:poemath/features/english/phonics/phonics_history_page.dart';
 import 'package:poemath/features/english/english_course_page.dart';
 import 'package:poemath/features/english/english_target_editor.dart';
 import 'package:poemath/features/english/english_study_page.dart';
@@ -218,6 +226,10 @@ GoRouter createAppRouter({
           ),
           GoRoute(
             path: AppRoutes.englishTab,
+            redirect: (_, state) =>
+                state.uri.queryParameters['section'] == 'phonics'
+                ? AppRoutes.englishPhonics
+                : null,
             pageBuilder: (context, state) => NoTransitionPage<void>(
               key: state.pageKey,
               child: EnglishTabPage(
@@ -235,6 +247,65 @@ GoRouter createAppRouter({
             ),
           ),
         ],
+      ),
+      GoRoute(
+        path: AppRoutes.englishInitiation,
+        builder: (_, s) => const EnglishInitiationCoursePage(),
+      ),
+      GoRoute(
+        path: AppRoutes.englishInitiationHistory,
+        builder: (_, s) => const EnglishInitiationHistoryPage(),
+      ),
+      GoRoute(
+        path: AppRoutes.englishInitiationUnit,
+        builder: (_, s) =>
+            EnglishInitiationUnitPage(unitId: s.pathParameters['unit']!),
+      ),
+      GoRoute(
+        path: AppRoutes.englishInitiationReview,
+        builder: (_, s) =>
+            EnglishInitiationReviewPage(mode: s.pathParameters['mode']!),
+      ),
+      GoRoute(
+        path: AppRoutes.englishInitiationPractice,
+        builder: (_, s) => EnglishInitiationPracticePage(
+          lessonId: s.pathParameters['lesson']!,
+          mode: s.uri.queryParameters['mode'] ?? 'learn',
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.englishInitiationLesson,
+        builder: (_, s) => EnglishInitiationLessonPage(
+          lessonId: s.pathParameters['lesson']!,
+          targetId: s.uri.queryParameters['target'],
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.englishPhonicsSample,
+        redirect: (_, s) => AppRoutes.englishPhonicsLessonOf('u01-l01'),
+      ),
+      GoRoute(
+        path: AppRoutes.englishPhonics,
+        builder: (_, s) => EnglishPhonicsCoursePage(
+          mode: s.uri.queryParameters['mode'] ?? 'learn',
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.englishPhonicsHistory,
+        builder: (_, s) => const EnglishPhonicsHistoryPage(),
+      ),
+      GoRoute(
+        path: AppRoutes.englishPhonicsPractice,
+        builder: (_, s) => EnglishPhonicsPracticePage(
+          lessonId: s.pathParameters['lesson']!,
+          due: s.uri.queryParameters['due'] == '1',
+          retry: s.uri.queryParameters['retry'] == '1',
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.englishPhonicsLesson,
+        builder: (_, s) =>
+            EnglishPhonicsLessonPage(lessonId: s.pathParameters['lesson']!),
       ),
       GoRoute(
         path: AppRoutes.englishCourse,

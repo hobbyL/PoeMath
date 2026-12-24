@@ -17,6 +17,50 @@ class AppRoutes {
   static const String poemTab = '/poem';
   static const String mathTab = '/math';
   static const String englishTab = '/english';
+  static const englishInitiation = '/english/initiation';
+  static const englishInitiationUnit = '/english/initiation/unit/:unit';
+  static const englishInitiationLesson = '/english/initiation/lesson/:lesson';
+  static const englishInitiationPractice =
+      '/english/initiation/lesson/:lesson/practice';
+  static const englishInitiationHistory = '/english/initiation/history';
+  static const englishInitiationReview = '/english/initiation/review/:mode';
+  static String englishInitiationUnitOf(String unit) =>
+      Uri(pathSegments: ['', 'english', 'initiation', 'unit', unit]).toString();
+  static String englishInitiationLessonOf(String lesson, {String? target}) =>
+      Uri(
+        pathSegments: ['', 'english', 'initiation', 'lesson', lesson],
+        queryParameters: target == null ? null : {'target': target},
+      ).toString();
+  static String englishInitiationPracticeOf(
+    String lesson, {
+    String mode = 'learn',
+  }) => Uri(
+    pathSegments: ['', 'english', 'initiation', 'lesson', lesson, 'practice'],
+    queryParameters: mode == 'learn' ? null : {'mode': mode},
+  ).toString();
+  static String englishInitiationReviewOf(String mode) =>
+      Uri(pathSegments: ['', 'english', 'initiation', 'review', mode])
+          .toString();
+  static const String englishPhonicsSample = '/english/phonics/sample';
+  static const englishPhonics = '/english/phonics';
+  static const englishPhonicsLesson = '/english/phonics/lesson/:lesson';
+  static const englishPhonicsPractice =
+      '/english/phonics/lesson/:lesson/practice';
+  static const englishPhonicsHistory = '/english/phonics/history';
+  static String englishPhonicsOf({String mode = 'learn'}) => Uri(
+    path: englishPhonics,
+    queryParameters: mode == 'learn' ? null : {'mode': mode},
+  ).toString();
+  static String englishPhonicsLessonOf(
+    String lesson, {
+    bool practice = false,
+    bool due = false,
+    bool retry = false,
+  }) => Uri(
+    path:
+        '/english/phonics/lesson/${Uri.encodeComponent(lesson)}${practice ? '/practice' : ''}',
+    queryParameters: {if (due) 'due': '1', if (retry) 'retry': '1'},
+  ).toString();
   static String englishSectionOf(String section) =>
       Uri(path: englishTab, queryParameters: {'section': section}).toString();
   static const englishCourse = '/english/book/:id';

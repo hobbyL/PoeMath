@@ -289,11 +289,20 @@ class EnglishTarget {
     final j = englishObject(raw);
     final sources = englishList(j['sources'], EnglishSource.fromJson, max: 100);
     final aiPhrase = j['origin'] == 'aiPhrase';
+    final builtinPhonics = j['origin'] == 'builtinPhonics';
+    final builtinInitiation = j['origin'] == 'builtinInitiation';
     final phraseSource = j['phraseSource'] == null
         ? null
         : EnglishPhraseSource.fromJson(j['phraseSource']);
-    if (!aiPhrase && (sources.isEmpty || phraseSource != null)) {
+    if (!aiPhrase &&
+        !builtinPhonics &&
+        !builtinInitiation &&
+        (sources.isEmpty || phraseSource != null)) {
       throw const FormatException('学习内容缺少原书来源');
+    }
+    if ((builtinPhonics || builtinInitiation) &&
+        (sources.isNotEmpty || phraseSource != null || j['picture'] != null)) {
+      throw const FormatException('内置拼读内容不能携带虚构原书来源');
     }
     final options = englishList(
       j['options'],
@@ -317,7 +326,14 @@ class EnglishTarget {
         j['caseSensitive'] is! bool ||
         j['spellingEnabled'] is! bool ||
         j['pictureReviewed'] is! bool ||
-        !['textbook', 'parent', 'rule', 'aiPhrase'].contains(j['origin'])) {
+        ![
+          'textbook',
+          'parent',
+          'rule',
+          'aiPhrase',
+          'builtinPhonics',
+          'builtinInitiation',
+        ].contains(j['origin'])) {
       throw const FormatException('英语内容类型或选项无效');
     }
     if (aiPhrase &&
@@ -427,7 +443,11 @@ class EnglishLesson {
     final targets = englishList(j['targets'], EnglishTarget.fromJson);
     final start = englishInt(j['startPage'], min: 1),
         end = englishInt(j['endPage'], min: 1);
-    if (start > end ||
+    if (targets.any(
+          (target) =>
+              ['builtinPhonics', 'builtinInitiation'].contains(target.origin),
+        ) ||
+        start > end ||
         end - start > 39 ||
         targets.map((t) => t.id).toSet().length != targets.length ||
         j['prepared'] is! bool ||

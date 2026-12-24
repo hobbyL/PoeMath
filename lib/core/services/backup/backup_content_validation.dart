@@ -83,7 +83,7 @@ void validateAssistantData(Map<String, dynamic> data) {
 
 void validateTextbookLearning(Map<String, dynamic> data) {
   if (data.containsKey('englishProgressVersion') &&
-      (data['englishProgressVersion'] != 1 ||
+      (![1, 2].contains(data['englishProgressVersion']) ||
           !data.containsKey('textbookLearning'))) {
     fields.invalidField('englishProgressVersion', '英语进度版本或数据段无效');
   }
@@ -102,6 +102,14 @@ void validateTextbookLearning(Map<String, dynamic> data) {
   }
   for (final entry in learning.entries) {
     _validateTextbookProgressEntry(entry.key, entry.value);
+  }
+  final hasV2 = learning.entries.any(
+    (e) =>
+        e.key.startsWith(textbookEnglishPrefix) &&
+        EnglishProgress.fromJson(jsonDecode(e.value as String)).version == 2,
+  );
+  if ((hasV2 ? 2 : 1) != (data['englishProgressVersion'] ?? 1)) {
+    fields.invalidField('englishProgressVersion', '英语进度版本与内容不一致');
   }
 }
 

@@ -364,9 +364,22 @@ void main() {
       {MathSection.textbook},
     );
 
-    // 数学末尾进入英语；英语先经过课本、练习、复习，再进入我的页。
+    // 数学末尾进入英语；英语先经过课本、启蒙、练习、复习，再进入我的页。
     await swipe(find.byType(MathHomePage), -120);
     expect(find.byType(EnglishTabPage), findsOneWidget);
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      3,
+    );
+    await swipe(find.byType(EnglishTabPage), -120);
+    expect(
+      tester
+          .widget<SegmentedButton<EnglishSection>>(
+            find.byType(SegmentedButton<EnglishSection>),
+          )
+          .selected,
+      {EnglishSection.initiation},
+    );
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       3,

@@ -88,6 +88,22 @@ class EnglishRecordingStore {
     return await file.exists() ? file.path : null;
   }
 
+  Future<void> deleteRecording(
+    String profileId,
+    String id,
+    void Function() check, {
+    required String bookId,
+  }) async {
+    check();
+    final file = await _file(profileId, id, bookId: bookId);
+    check();
+    if (await file.exists()) {
+      check();
+      await file.delete();
+    }
+    check();
+  }
+
   Future<void> deleteBook(String bookId, void Function() check) async {
     if (!Textbook.isValidId(bookId)) throw const FormatException('原书身份无效');
     check();

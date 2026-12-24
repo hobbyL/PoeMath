@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -200,5 +201,288 @@ void main() {
     expect(refreshed.pending.single.id, edited.id);
     expect(refreshed.pending.single.approvedCount, 0);
     expect(sources.every((s) => s.closed), isTrue);
+  });
+
+  test('无文字 PDF 不创建空课程，并提示扫描件暂不支持 OCR', () async {
+    final root = await Directory.systemTemp.createTemp('english-scan-only-');
+    addTearDown(() => root.delete(recursive: true));
+    final book = englishBook(pages: 2);
+    final repository = EnglishCourseRepository(
+      directoryProvider: () async => root,
+    );
+    DraftFixtureSource? source;
+    final service = EnglishCourseGenerationService(
+      repository,
+      _Installed(),
+      open:
+          ({
+            required path,
+            required book,
+            required cache,
+            required token,
+          }) async {
+            source = DraftFixtureSource(
+              token,
+              pages: {
+                for (var page = 1; page <= 2; page++)
+                  page: TextbookPageText(
+                    page: page,
+                    text: '',
+                    width: 600,
+                    height: 800,
+                    status: 'no_text',
+                  ),
+              },
+            );
+            return source!;
+          },
+    );
+
+    await expectLater(
+      service.run(book, TextbookDraftToken(), (m, d, t) {}, () {}),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          contains('纯扫描件暂不支持 OCR'),
+        ),
+      ),
+    );
+
+    expect(await repository.load(book), isNull);
+    expect(source?.closed, isTrue);
+  });
+
+  test('异常文字页不参与课程结构、词表和学习目标生成', () {
+    final parser = EnglishCourseParser();
+    final book = englishBook(pages: 4);
+    const invalid = TextbookPageText(
+      page: 3,
+      text: 'Unit 99 Secret\nLesson 5\nA phantom kite.',
+      width: 600,
+      height: 800,
+      status: 'cid_placeholders',
+    );
+    final course = parser.outline(book, [
+      layoutFixturePage(1, ['Unit 1 Garden']),
+      layoutFixturePage(2, ['Lesson 1', 'I see a kite.']),
+      invalid,
+      layoutFixturePage(4, ['Lesson 2', 'A blue bird.']),
+    ]);
+
+    expect(course.lessons.map((lesson) => lesson.title), [
+      '单元导入',
+      'Lesson 1',
+      'Lesson 2',
+    ]);
+    expect(course.coverage[3], '文字提取异常，未使用该页内容');
+    expect(parser.vocabulary([invalid]), isEmpty);
+    final prepared = parser.prepare(course.lessons[1], [invalid], const []);
+    expect(prepared.targets, isEmpty);
+    expect(prepared.issues, contains('PDF 第 3 页文字提取异常，未使用该页内容。'));
+  });
+
+  test('解析版本升级重建目录并清除异常页旧自动内容，保留家长修改', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'english-parser-upgrade-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    final book = englishBook(pages: 4);
+    final repository = EnglishCourseRepository(
+      directoryProvider: () async => root,
+    );
+    DraftFixtureSource makeSource(
+      TextbookDraftToken token, {
+      required bool old,
+    }) => DraftFixtureSource(
+      token,
+      pages: {
+        1: layoutFixturePage(1, ['Unit 1 Garden']),
+        2: old
+            ? layoutFixturePage(2, ['Lesson 1', 'A phantom kite.'])
+            : const TextbookPageText(
+                page: 2,
+                text: '',
+                width: 600,
+                height: 800,
+                status: 'no_text',
+              ),
+        3: layoutFixturePage(3, ['Lesson 2', 'A blue bird.']),
+        4: layoutFixturePage(4, ['Story Time', 'Hello, bird!']),
+      },
+    );
+
+    final initialService = EnglishCourseGenerationService(
+      repository,
+      _Installed(),
+      open: ({
+        required path,
+        required book,
+        required cache,
+        required token,
+      }) async => makeSource(token, old: true),
+    );
+    await initialService.run(book, TextbookDraftToken(), (m, d, t) {}, () {});
+
+    var previous = (await repository.load(book))!;
+    final pageTwo = previous.lessons.firstWhere(
+      (lesson) => lesson.startPage == 2,
+    );
+    expect(pageTwo.targets, isNotEmpty);
+    final pageThree = previous.lessons.firstWhere(
+      (lesson) => lesson.startPage == 3,
+    );
+    final editedPageThree = pageThree.change({
+      'edited': true,
+      'targets': pageThree.targets
+          .map((target) => target.approve().toJson())
+          .toList(),
+    });
+    await repository.saveLesson(
+      book,
+      editedPageThree,
+      expectedRevision: previous.revision,
+      check: () {},
+    );
+    previous = (await repository.load(book))!;
+
+    final raw =
+        jsonDecode(jsonEncode(previous.toJson())) as Map<String, dynamic>;
+    raw['parserVersion'] = EnglishCourseParser.version - 1;
+    final lessons = (raw['lessons'] as List).cast<Map<String, dynamic>>();
+    final stale = lessons.firstWhere((lesson) => lesson['id'] == pageTwo.id);
+    stale['targets'] = [
+      pageTwo.targets.first.change({'text': 'A phantom kite.'}).toJson(),
+    ];
+    lessons.add(
+      pageTwo.change({
+        'id': 'legacy-unmatched-page-four',
+        'title': '旧解析器未匹配内容',
+        'startPage': 4,
+        'endPage': 4,
+        'targets': <Map<String, dynamic>>[],
+      }).toJson(),
+    );
+    final localCourse = File(
+      '${root.path}/textbooks/english-courses/${book.pdfSha256}.json',
+    );
+    await localCourse.writeAsString(jsonEncode(raw));
+
+    final upgradedService = EnglishCourseGenerationService(
+      repository,
+      _Installed(),
+      open: ({
+        required path,
+        required book,
+        required cache,
+        required token,
+      }) async => makeSource(token, old: false),
+    );
+    await upgradedService.run(book, TextbookDraftToken(), (m, d, t) {}, () {});
+
+    final upgraded = (await repository.load(book))!;
+    expect(upgraded.parserVersion, EnglishCourseParser.version);
+    expect(upgraded.lessons.any((lesson) => lesson.id == pageTwo.id), isFalse);
+    expect(
+      upgraded.lessons
+          .expand((lesson) => lesson.targets)
+          .any((target) => target.text == 'A phantom kite.'),
+      isFalse,
+    );
+    expect(upgraded.lesson(pageThree.id)!.edited, isTrue);
+    expect(upgraded.pending.map((lesson) => lesson.id), contains(pageThree.id));
+    expect(upgraded.lesson('legacy-unmatched-page-four'), isNotNull);
+    expect(upgraded.coverage[2], '未提取到可用文字；扫描图片目前不支持 OCR');
+  });
+
+  test('解析器升级后整册都无法提取文字时清理旧自动内容并保留家长修改', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'english-parser-upgrade-scan-only-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    final book = englishBook(pages: 3);
+    final repository = EnglishCourseRepository(
+      directoryProvider: () async => root,
+    );
+    final initialService = EnglishCourseGenerationService(
+      repository,
+      _Installed(),
+      open:
+          ({
+            required path,
+            required book,
+            required cache,
+            required token,
+          }) async => DraftFixtureSource(
+            token,
+            pages: {
+              1: layoutFixturePage(1, ['Unit 1 Garden']),
+              2: layoutFixturePage(2, ['Lesson 1', 'I see a kite.']),
+              3: layoutFixturePage(3, ['A blue bird.']),
+            },
+          ),
+    );
+    await initialService.run(book, TextbookDraftToken(), (m, d, t) {}, () {});
+
+    var previous = (await repository.load(book))!;
+    final lesson = previous.lessons.firstWhere((item) => item.startPage == 2);
+    await repository.saveLesson(
+      book,
+      lesson.change({'edited': true}),
+      expectedRevision: previous.revision,
+      check: () {},
+    );
+    previous = (await repository.load(book))!;
+    final raw =
+        jsonDecode(jsonEncode(previous.toJson())) as Map<String, dynamic>;
+    raw['parserVersion'] = EnglishCourseParser.version - 1;
+    final localCourse = File(
+      '${root.path}/textbooks/english-courses/${book.pdfSha256}.json',
+    );
+    await localCourse.writeAsString(jsonEncode(raw));
+
+    final scanOnlyService = EnglishCourseGenerationService(
+      repository,
+      _Installed(),
+      open:
+          ({
+            required path,
+            required book,
+            required cache,
+            required token,
+          }) async => DraftFixtureSource(
+            token,
+            pages: {
+              for (var page = 1; page <= 3; page++)
+                page: TextbookPageText(
+                  page: page,
+                  text: '',
+                  width: 600,
+                  height: 800,
+                  status: 'no_text',
+                ),
+            },
+          ),
+    );
+    await expectLater(
+      scanOnlyService.run(book, TextbookDraftToken(), (m, d, t) {}, () {}),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          contains('纯扫描件暂不支持 OCR'),
+        ),
+      ),
+    );
+
+    final upgraded = (await repository.load(book))!;
+    expect(upgraded.parserVersion, EnglishCourseParser.version);
+    expect(upgraded.lessons.map((item) => item.id), [lesson.id]);
+    expect(upgraded.lesson(lesson.id)!.edited, isTrue);
+    expect(upgraded.coverage.keys, {1, 2, 3});
+    expect(
+      upgraded.coverage.values.every((issue) => issue.startsWith('未提取到可用文字')),
+      isTrue,
+    );
   });
 }

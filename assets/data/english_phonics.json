@@ -1,0 +1,5863 @@
+{
+  "schemaVersion": 1,
+  "editionId": "phonics-v1",
+  "contentVersion": 1,
+  "title": "拼读",
+  "baseAccent": "en-US",
+  "author": "PoeMath 原创课程编排与中文教学内容",
+  "pronunciationReference": "https://github.com/cmusphinx/cmudict",
+  "rules": [
+    {
+      "id": "a",
+      "letters": "a",
+      "phones": [
+        "AE"
+      ],
+      "ipa": "æ",
+      "note": "这里的 a 表示 /æ/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "b",
+      "letters": "b",
+      "phones": [
+        "B"
+      ],
+      "ipa": "b",
+      "note": "这里的 b 表示 /b/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "c",
+      "letters": "c",
+      "phones": [
+        "K"
+      ],
+      "ipa": "k",
+      "note": "这里的 c 表示 /k/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "d",
+      "letters": "d",
+      "phones": [
+        "D"
+      ],
+      "ipa": "d",
+      "note": "这里的 d 表示 /d/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "e",
+      "letters": "e",
+      "phones": [
+        "EH"
+      ],
+      "ipa": "ɛ",
+      "note": "这里的 e 表示 /ɛ/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "f",
+      "letters": "f",
+      "phones": [
+        "F"
+      ],
+      "ipa": "f",
+      "note": "这里的 f 表示 /f/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "g",
+      "letters": "g",
+      "phones": [
+        "G"
+      ],
+      "ipa": "ɡ",
+      "note": "这里的 g 表示 /ɡ/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "h",
+      "letters": "h",
+      "phones": [
+        "HH"
+      ],
+      "ipa": "h",
+      "note": "这里的 h 表示 /h/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "i",
+      "letters": "i",
+      "phones": [
+        "IH"
+      ],
+      "ipa": "ɪ",
+      "note": "这里的 i 表示 /ɪ/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "j",
+      "letters": "j",
+      "phones": [
+        "JH"
+      ],
+      "ipa": "dʒ",
+      "note": "这里的 j 表示 /dʒ/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "k",
+      "letters": "k",
+      "phones": [
+        "K"
+      ],
+      "ipa": "k",
+      "note": "这里的 k 表示 /k/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "l",
+      "letters": "l",
+      "phones": [
+        "L"
+      ],
+      "ipa": "l",
+      "note": "这里的 l 表示 /l/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "m",
+      "letters": "m",
+      "phones": [
+        "M"
+      ],
+      "ipa": "m",
+      "note": "这里的 m 表示 /m/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "n",
+      "letters": "n",
+      "phones": [
+        "N"
+      ],
+      "ipa": "n",
+      "note": "这里的 n 表示 /n/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "o",
+      "letters": "o",
+      "phones": [
+        "AA"
+      ],
+      "ipa": "ɑ",
+      "note": "这里的 o 表示 /ɑ/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "p",
+      "letters": "p",
+      "phones": [
+        "P"
+      ],
+      "ipa": "p",
+      "note": "这里的 p 表示 /p/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "r",
+      "letters": "r",
+      "phones": [
+        "R"
+      ],
+      "ipa": "ɹ",
+      "note": "这里的 r 表示 /ɹ/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "s",
+      "letters": "s",
+      "phones": [
+        "S"
+      ],
+      "ipa": "s",
+      "note": "这里的 s 表示 /s/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "t",
+      "letters": "t",
+      "phones": [
+        "T"
+      ],
+      "ipa": "t",
+      "note": "这里的 t 表示 /t/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "u",
+      "letters": "u",
+      "phones": [
+        "AH"
+      ],
+      "ipa": "ʌ",
+      "note": "这里的 u 表示 /ʌ/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "v",
+      "letters": "v",
+      "phones": [
+        "V"
+      ],
+      "ipa": "v",
+      "note": "这里的 v 表示 /v/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "w",
+      "letters": "w",
+      "phones": [
+        "W"
+      ],
+      "ipa": "w",
+      "note": "这里的 w 表示 /w/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "y",
+      "letters": "y",
+      "phones": [
+        "Y"
+      ],
+      "ipa": "j",
+      "note": "这里的 y 表示 /j/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "z",
+      "letters": "z",
+      "phones": [
+        "Z"
+      ],
+      "ipa": "z",
+      "note": "这里的 z 表示 /z/，读字母在词里的音，和字母名称分开认识。"
+    },
+    {
+      "id": "qu",
+      "letters": "qu",
+      "phones": [
+        "K",
+        "W"
+      ],
+      "ipa": "kw",
+      "note": "在 quit、quiz 中，q 和 u 一起表示 /k/ 与 /w/ 的连音。"
+    },
+    {
+      "id": "x",
+      "letters": "x",
+      "phones": [
+        "K",
+        "S"
+      ],
+      "ipa": "ks",
+      "note": "这里的 x 把 /k/ 和 /s/ 连起来，不是一个独立音素。"
+    },
+    {
+      "id": "ll",
+      "letters": "ll",
+      "phones": [
+        "L"
+      ],
+      "ipa": "l",
+      "note": "在 shell 中，两个 l 一起表示一个 /l/。"
+    },
+    {
+      "id": "sh",
+      "letters": "sh",
+      "phones": [
+        "SH"
+      ],
+      "ipa": "ʃ",
+      "note": "sh 的两个字母一起表示一个音，不能读成 s 加 h 的字母名。"
+    },
+    {
+      "id": "ch",
+      "letters": "ch",
+      "phones": [
+        "CH"
+      ],
+      "ipa": "tʃ",
+      "note": "在 chin、chat 中，ch 一起表示 /tʃ/。"
+    },
+    {
+      "id": "th",
+      "letters": "th",
+      "phones": [
+        "TH"
+      ],
+      "ipa": "θ",
+      "note": "thin 中的 th 发清辅音，舌尖轻触上下齿之间。"
+    },
+    {
+      "id": "th_voiced",
+      "letters": "th",
+      "phones": [
+        "DH"
+      ],
+      "ipa": "ð",
+      "note": "this 中的 th 发浊辅音，与 thin 的 th 区分。"
+    },
+    {
+      "id": "ck",
+      "letters": "ck",
+      "phones": [
+        "K"
+      ],
+      "ipa": "k",
+      "note": "在 duck、back 的结尾，ck 一起表示 /k/。"
+    },
+    {
+      "id": "ng",
+      "letters": "ng",
+      "phones": [
+        "NG"
+      ],
+      "ipa": "ŋ",
+      "note": "sing 结尾的 ng 一起表示 /ŋ/，不另加 /ɡ/。"
+    },
+    {
+      "id": "nk",
+      "letters": "nk",
+      "phones": [
+        "NG",
+        "K"
+      ],
+      "ipa": "ŋk",
+      "note": "bank 中 nk 表示 /ŋ/ 接 /k/，两个声音连起来。"
+    },
+    {
+      "id": "a_long",
+      "letters": "a",
+      "phones": [
+        "EY"
+      ],
+      "ipa": "eɪ",
+      "note": "在 cake 这类词中，a 与词尾不发音的 e 配合，表示 /eɪ/。"
+    },
+    {
+      "id": "i_long",
+      "letters": "i",
+      "phones": [
+        "AY"
+      ],
+      "ipa": "aɪ",
+      "note": "在 bike 这类词中，i 与词尾不发音的 e 配合，表示 /aɪ/。"
+    },
+    {
+      "id": "o_long",
+      "letters": "o",
+      "phones": [
+        "OW"
+      ],
+      "ipa": "oʊ",
+      "note": "在 home 这类词中，o 与词尾不发音的 e 配合，表示 /oʊ/。"
+    },
+    {
+      "id": "u_yu",
+      "letters": "u",
+      "phones": [
+        "Y",
+        "UW"
+      ],
+      "ipa": "juː",
+      "note": "在 cute、cube 中，u 与词尾 e 配合，表示 /j/ 接 /uː/。"
+    },
+    {
+      "id": "u_long",
+      "letters": "u",
+      "phones": [
+        "UW"
+      ],
+      "ipa": "uː",
+      "note": "在美式 tube、flute 中，u 与词尾 e 配合，表示 /uː/。"
+    },
+    {
+      "id": "silent_e",
+      "letters": "e",
+      "phones": [],
+      "ipa": "",
+      "note": "这些词末尾的 e 不单独发音；它与前面的元音构成长元音拼写。"
+    },
+    {
+      "id": "s_z",
+      "letters": "s",
+      "phones": [
+        "Z"
+      ],
+      "ipa": "z",
+      "note": "在 nose 和部分复数词尾中，s 表示 /z/；不要把所有 s 都读成 /s/。"
+    },
+    {
+      "id": "ai",
+      "letters": "ai",
+      "phones": [
+        "EY"
+      ],
+      "ipa": "eɪ",
+      "note": "rain、train 中的 ai 一起表示 /eɪ/。"
+    },
+    {
+      "id": "ay",
+      "letters": "ay",
+      "phones": [
+        "EY"
+      ],
+      "ipa": "eɪ",
+      "note": "day、play 结尾的 ay 一起表示 /eɪ/。"
+    },
+    {
+      "id": "ee",
+      "letters": "ee",
+      "phones": [
+        "IY"
+      ],
+      "ipa": "iː",
+      "note": "seed、feet 中的 ee 一起表示 /iː/。"
+    },
+    {
+      "id": "ea",
+      "letters": "ea",
+      "phones": [
+        "IY"
+      ],
+      "ipa": "iː",
+      "note": "leaf、team 中的 ea 一起表示 /iː/；ea 在其他词中还可能有不同读法。"
+    },
+    {
+      "id": "oa",
+      "letters": "oa",
+      "phones": [
+        "OW"
+      ],
+      "ipa": "oʊ",
+      "note": "boat、coat 中的 oa 一起表示 /oʊ/。"
+    },
+    {
+      "id": "ow_long",
+      "letters": "ow",
+      "phones": [
+        "OW"
+      ],
+      "ipa": "oʊ",
+      "note": "snow、grow 中的 ow 表示 /oʊ/，与 cow 的读法区分。"
+    },
+    {
+      "id": "igh",
+      "letters": "igh",
+      "phones": [
+        "AY"
+      ],
+      "ipa": "aɪ",
+      "note": "light、night 中的 igh 一起表示 /aɪ/。"
+    },
+    {
+      "id": "y_long",
+      "letters": "y",
+      "phones": [
+        "AY"
+      ],
+      "ipa": "aɪ",
+      "note": "sky、fly 这类单音节词结尾的 y 表示 /aɪ/。"
+    },
+    {
+      "id": "ar",
+      "letters": "ar",
+      "phones": [
+        "AA",
+        "R"
+      ],
+      "ipa": "ɑɹ",
+      "note": "car、park 中的 ar 在美式示范中包含卷舌的 r。"
+    },
+    {
+      "id": "or",
+      "letters": "or",
+      "phones": [
+        "AO",
+        "R"
+      ],
+      "ipa": "ɔɹ",
+      "note": "fork、short 中的 or 在美式示范中包含 r；不是所有 or 都这样读。"
+    },
+    {
+      "id": "er",
+      "letters": "er",
+      "phones": [
+        "ER"
+      ],
+      "ipa": "ɝ",
+      "note": "her、fern 中的 er 是卷舌元音。"
+    },
+    {
+      "id": "ir",
+      "letters": "ir",
+      "phones": [
+        "ER"
+      ],
+      "ipa": "ɝ",
+      "note": "bird、shirt 中的 ir 与本课 er 的读音相同。"
+    },
+    {
+      "id": "ur",
+      "letters": "ur",
+      "phones": [
+        "ER"
+      ],
+      "ipa": "ɝ",
+      "note": "turn 中的 ur 与本课 er、ir 的读音相同。"
+    },
+    {
+      "id": "oo_long",
+      "letters": "oo",
+      "phones": [
+        "UW"
+      ],
+      "ipa": "uː",
+      "note": "moon、food 中的 oo 表示 /uː/。"
+    },
+    {
+      "id": "oo_short",
+      "letters": "oo",
+      "phones": [
+        "UH"
+      ],
+      "ipa": "ʊ",
+      "note": "book、foot 中的 oo 表示 /ʊ/，与 moon 区分。"
+    },
+    {
+      "id": "ou",
+      "letters": "ou",
+      "phones": [
+        "AW"
+      ],
+      "ipa": "aʊ",
+      "note": "out、mouth 中的 ou 表示 /aʊ/；不要推广到所有 ou。"
+    },
+    {
+      "id": "ow",
+      "letters": "ow",
+      "phones": [
+        "AW"
+      ],
+      "ipa": "aʊ",
+      "note": "cow、town 中的 ow 表示 /aʊ/，与 snow 的读法区分。"
+    },
+    {
+      "id": "oi",
+      "letters": "oi",
+      "phones": [
+        "OY"
+      ],
+      "ipa": "ɔɪ",
+      "note": "coin、soil 中的 oi 表示 /ɔɪ/。"
+    },
+    {
+      "id": "oy",
+      "letters": "oy",
+      "phones": [
+        "OY"
+      ],
+      "ipa": "ɔɪ",
+      "note": "boy、toy 结尾的 oy 表示 /ɔɪ/。"
+    },
+    {
+      "id": "aw",
+      "letters": "aw",
+      "phones": [
+        "AO"
+      ],
+      "ipa": "ɔ",
+      "note": "saw、paw 中的 aw 表示 /ɔ/；部分美式口音会与 /ɑ/ 合流。"
+    },
+    {
+      "id": "au",
+      "letters": "au",
+      "phones": [
+        "AO"
+      ],
+      "ipa": "ɔ",
+      "note": "haul、launch 中的 au 表示 /ɔ/；这里按所列例词学习。"
+    },
+    {
+      "id": "c_soft",
+      "letters": "c",
+      "phones": [
+        "S"
+      ],
+      "ipa": "s",
+      "note": "cent、cell 中 c 在 e 前读 /s/，与 cat 中的 c 区分。"
+    },
+    {
+      "id": "g_soft",
+      "letters": "g",
+      "phones": [
+        "JH"
+      ],
+      "ipa": "dʒ",
+      "note": "gem、gym 中 g 读 /dʒ/；g 在 e、i、y 前也有例外，不能一概套用。"
+    },
+    {
+      "id": "y_short",
+      "letters": "y",
+      "phones": [
+        "IH"
+      ],
+      "ipa": "ɪ",
+      "note": "gym 中的 y 表示 /ɪ/，与 yes 开头和 sky 结尾的 y 区分。"
+    },
+    {
+      "id": "ph",
+      "letters": "ph",
+      "phones": [
+        "F"
+      ],
+      "ipa": "f",
+      "note": "phone 中的 ph 一起表示 /f/。"
+    },
+    {
+      "id": "wh",
+      "letters": "wh",
+      "phones": [
+        "W"
+      ],
+      "ipa": "w",
+      "note": "所选美式示范中，whip、when 中的 wh 读 /w/；部分口音读法不同。"
+    },
+    {
+      "id": "es",
+      "letters": "es",
+      "phones": [
+        "IH",
+        "Z"
+      ],
+      "ipa": "ɪz",
+      "note": "buses、boxes 末尾的 es 增加一个音节，读 /ɪz/。"
+    },
+    {
+      "id": "ed_t",
+      "letters": "ed",
+      "phones": [
+        "T"
+      ],
+      "ipa": "t",
+      "note": "packed、jumped 的 ed 读 /t/，不另加一个音节。"
+    },
+    {
+      "id": "ed_d",
+      "letters": "ed",
+      "phones": [
+        "D"
+      ],
+      "ipa": "d",
+      "note": "played、cleaned 的 ed 读 /d/，不另加一个音节。"
+    },
+    {
+      "id": "ed_id",
+      "letters": "ed",
+      "phones": [
+        "IH",
+        "D"
+      ],
+      "ipa": "ɪd",
+      "note": "painted、landed 的 ed 在 /t/ 或 /d/ 后读 /ɪd/，增加一个音节。"
+    },
+    {
+      "id": "ing",
+      "letters": "ing",
+      "phones": [
+        "IH",
+        "NG"
+      ],
+      "ipa": "ɪŋ",
+      "note": "这里把 ing 看作词尾声音块；末尾 ng 不另读 /ɡ/。"
+    },
+    {
+      "id": "tt",
+      "letters": "tt",
+      "phones": [
+        "T"
+      ],
+      "ipa": "t",
+      "note": "sitting 中的 tt 保留一个 /t/，不要重复读两遍。"
+    },
+    {
+      "id": "nn",
+      "letters": "nn",
+      "phones": [
+        "N"
+      ],
+      "ipa": "n",
+      "note": "running 中的 nn 保留一个 /n/。"
+    },
+    {
+      "id": "pp",
+      "letters": "pp",
+      "phones": [
+        "P"
+      ],
+      "ipa": "p",
+      "note": "hopping 中的 pp 保留一个 /p/。"
+    },
+    {
+      "id": "mm",
+      "letters": "mm",
+      "phones": [
+        "M"
+      ],
+      "ipa": "m",
+      "note": "swimming 中的 mm 保留一个 /m/。"
+    }
+  ],
+  "lessons": [
+    {
+      "id": "u01-l01",
+      "unitId": "unit-01",
+      "unitTitle": "短元音与三音合词",
+      "title": "短元音 a",
+      "goal": "先认识 a 的短音，再把辅音和元音连成词。",
+      "review": false,
+      "introduces": [
+        "c",
+        "a",
+        "t",
+        "m",
+        "s",
+        "p"
+      ],
+      "prerequisites": [],
+      "words": [
+        {
+          "text": "cat",
+          "meaning": "猫",
+          "segments": [
+            "c",
+            "a",
+            "t"
+          ],
+          "pronunciation": [
+            "K",
+            "AE",
+            "T"
+          ]
+        },
+        {
+          "text": "mat",
+          "meaning": "垫子",
+          "segments": [
+            "m",
+            "a",
+            "t"
+          ],
+          "pronunciation": [
+            "M",
+            "AE",
+            "T"
+          ]
+        },
+        {
+          "text": "sat",
+          "meaning": "坐下了",
+          "segments": [
+            "s",
+            "a",
+            "t"
+          ],
+          "pronunciation": [
+            "S",
+            "AE",
+            "T"
+          ]
+        },
+        {
+          "text": "map",
+          "meaning": "地图",
+          "segments": [
+            "m",
+            "a",
+            "p"
+          ],
+          "pronunciation": [
+            "M",
+            "AE",
+            "P"
+          ]
+        }
+      ],
+      "soundPrompt": "cat 里，哪个字母或组合表示 /æ/？",
+      "soundOptions": [
+        "c",
+        "a",
+        "t"
+      ],
+      "soundAnswer": "a",
+      "soundExplanation": "cat（猫）中，a 对应 /æ/。",
+      "reading": "The cat sat on a mat.",
+      "readingMeaning": "猫坐在垫子上。",
+      "supportWords": {
+        "a": "一个（冠词）",
+        "on": "在……上面",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "谁坐在垫子上？",
+      "readingOptions": [
+        "猫",
+        "地图",
+        "杯子"
+      ],
+      "readingAnswer": "猫",
+      "readingExplanation": "短句中的 cat 是猫，sat 表示坐下了。"
+    },
+    {
+      "id": "u01-l02",
+      "unitId": "unit-01",
+      "unitTitle": "短元音与三音合词",
+      "title": "短元音 a 的新伙伴",
+      "goal": "保持 a 的短音，换开头和结尾读新词。",
+      "review": false,
+      "introduces": [
+        "b",
+        "g",
+        "d",
+        "n"
+      ],
+      "prerequisites": [
+        "u01-l01"
+      ],
+      "words": [
+        {
+          "text": "bag",
+          "meaning": "包",
+          "segments": [
+            "b",
+            "a",
+            "g"
+          ],
+          "pronunciation": [
+            "B",
+            "AE",
+            "G"
+          ]
+        },
+        {
+          "text": "dad",
+          "meaning": "爸爸",
+          "segments": [
+            "d",
+            "a",
+            "d"
+          ],
+          "pronunciation": [
+            "D",
+            "AE",
+            "D"
+          ]
+        },
+        {
+          "text": "pan",
+          "meaning": "平底锅",
+          "segments": [
+            "p",
+            "a",
+            "n"
+          ],
+          "pronunciation": [
+            "P",
+            "AE",
+            "N"
+          ]
+        },
+        {
+          "text": "tap",
+          "meaning": "水龙头",
+          "segments": [
+            "t",
+            "a",
+            "p"
+          ],
+          "pronunciation": [
+            "T",
+            "AE",
+            "P"
+          ]
+        }
+      ],
+      "soundPrompt": "bag 里，哪个字母或组合表示 /æ/？",
+      "soundOptions": [
+        "b",
+        "a",
+        "g"
+      ],
+      "soundAnswer": "a",
+      "soundExplanation": "bag（包）中，a 对应 /æ/。",
+      "reading": "Dad has a bag.",
+      "readingMeaning": "爸爸有一个包。",
+      "supportWords": {
+        "a": "一个（冠词）",
+        "has": "有"
+      },
+      "readingPrompt": "爸爸有什么？",
+      "readingOptions": [
+        "一个包",
+        "一顶帽子",
+        "一只猫"
+      ],
+      "readingAnswer": "一个包",
+      "readingExplanation": "has a bag 表示有一个包。"
+    },
+    {
+      "id": "u01-l03",
+      "unitId": "unit-01",
+      "unitTitle": "短元音与三音合词",
+      "title": "短元音 i",
+      "goal": "听清 i 的短音，和 a 的短音作比较。",
+      "review": false,
+      "introduces": [
+        "i",
+        "l",
+        "f"
+      ],
+      "prerequisites": [
+        "u01-l02"
+      ],
+      "words": [
+        {
+          "text": "sit",
+          "meaning": "坐",
+          "segments": [
+            "s",
+            "i",
+            "t"
+          ],
+          "pronunciation": [
+            "S",
+            "IH",
+            "T"
+          ]
+        },
+        {
+          "text": "pin",
+          "meaning": "别针",
+          "segments": [
+            "p",
+            "i",
+            "n"
+          ],
+          "pronunciation": [
+            "P",
+            "IH",
+            "N"
+          ]
+        },
+        {
+          "text": "lip",
+          "meaning": "嘴唇",
+          "segments": [
+            "l",
+            "i",
+            "p"
+          ],
+          "pronunciation": [
+            "L",
+            "IH",
+            "P"
+          ]
+        },
+        {
+          "text": "fin",
+          "meaning": "鱼鳍",
+          "segments": [
+            "f",
+            "i",
+            "n"
+          ],
+          "pronunciation": [
+            "F",
+            "IH",
+            "N"
+          ]
+        }
+      ],
+      "soundPrompt": "sit 里，哪个字母或组合表示 /ɪ/？",
+      "soundOptions": [
+        "s",
+        "i",
+        "t"
+      ],
+      "soundAnswer": "i",
+      "soundExplanation": "sit（坐）中，i 对应 /ɪ/。",
+      "reading": "Sit on the mat.",
+      "readingMeaning": "坐在垫子上。",
+      "supportWords": {
+        "on": "在……上面",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "短句让你做什么？",
+      "readingOptions": [
+        "坐在垫子上",
+        "打开包",
+        "画地图"
+      ],
+      "readingAnswer": "坐在垫子上",
+      "readingExplanation": "Sit 是坐，on the mat 表示在垫子上。"
+    },
+    {
+      "id": "u01-l04",
+      "unitId": "unit-01",
+      "unitTitle": "短元音与三音合词",
+      "title": "短元音 o",
+      "goal": "本课以美式短音 o 的例词练习合音。",
+      "review": false,
+      "introduces": [
+        "o",
+        "h"
+      ],
+      "prerequisites": [
+        "u01-l03"
+      ],
+      "words": [
+        {
+          "text": "pot",
+          "meaning": "锅",
+          "segments": [
+            "p",
+            "o",
+            "t"
+          ],
+          "pronunciation": [
+            "P",
+            "AA",
+            "T"
+          ]
+        },
+        {
+          "text": "top",
+          "meaning": "陀螺",
+          "segments": [
+            "t",
+            "o",
+            "p"
+          ],
+          "pronunciation": [
+            "T",
+            "AA",
+            "P"
+          ]
+        },
+        {
+          "text": "hot",
+          "meaning": "热的",
+          "segments": [
+            "h",
+            "o",
+            "t"
+          ],
+          "pronunciation": [
+            "HH",
+            "AA",
+            "T"
+          ]
+        },
+        {
+          "text": "cot",
+          "meaning": "小床",
+          "segments": [
+            "c",
+            "o",
+            "t"
+          ],
+          "pronunciation": [
+            "K",
+            "AA",
+            "T"
+          ]
+        }
+      ],
+      "soundPrompt": "pot 里，哪个字母或组合表示 /ɑ/？",
+      "soundOptions": [
+        "p",
+        "o",
+        "t"
+      ],
+      "soundAnswer": "o",
+      "soundExplanation": "pot（锅）中，o 对应 /ɑ/。",
+      "reading": "The pot is hot.",
+      "readingMeaning": "锅是热的。",
+      "supportWords": {
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "锅怎么样？",
+      "readingOptions": [
+        "热的",
+        "冷的",
+        "湿的"
+      ],
+      "readingAnswer": "热的",
+      "readingExplanation": "hot 表示热的；热锅要请大人处理。"
+    },
+    {
+      "id": "u01-l05",
+      "unitId": "unit-01",
+      "unitTitle": "短元音与三音合词",
+      "title": "短元音 u",
+      "goal": "认识 u 的短音，练习首音和尾音变化。",
+      "review": false,
+      "introduces": [
+        "u"
+      ],
+      "prerequisites": [
+        "u01-l04"
+      ],
+      "words": [
+        {
+          "text": "sun",
+          "meaning": "太阳",
+          "segments": [
+            "s",
+            "u",
+            "n"
+          ],
+          "pronunciation": [
+            "S",
+            "AH",
+            "N"
+          ]
+        },
+        {
+          "text": "cup",
+          "meaning": "杯子",
+          "segments": [
+            "c",
+            "u",
+            "p"
+          ],
+          "pronunciation": [
+            "K",
+            "AH",
+            "P"
+          ]
+        },
+        {
+          "text": "bus",
+          "meaning": "公共汽车",
+          "segments": [
+            "b",
+            "u",
+            "s"
+          ],
+          "pronunciation": [
+            "B",
+            "AH",
+            "S"
+          ]
+        },
+        {
+          "text": "mud",
+          "meaning": "泥",
+          "segments": [
+            "m",
+            "u",
+            "d"
+          ],
+          "pronunciation": [
+            "M",
+            "AH",
+            "D"
+          ]
+        }
+      ],
+      "soundPrompt": "sun 里，哪个字母或组合表示 /ʌ/？",
+      "soundOptions": [
+        "s",
+        "u",
+        "n"
+      ],
+      "soundAnswer": "u",
+      "soundExplanation": "sun（太阳）中，u 对应 /ʌ/。",
+      "reading": "The cup is in the mud.",
+      "readingMeaning": "杯子在泥里。",
+      "supportWords": {
+        "in": "在……里面",
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "杯子在哪里？",
+      "readingOptions": [
+        "泥里",
+        "包里",
+        "床上"
+      ],
+      "readingAnswer": "泥里",
+      "readingExplanation": "in the mud 表示在泥里。"
+    },
+    {
+      "id": "u01-l06",
+      "unitId": "unit-01",
+      "unitTitle": "短元音与三音合词",
+      "title": "短元音 e",
+      "goal": "把 e 的短音放进常见词，区别 i 的短音。",
+      "review": false,
+      "introduces": [
+        "e"
+      ],
+      "prerequisites": [
+        "u01-l05"
+      ],
+      "words": [
+        {
+          "text": "hen",
+          "meaning": "母鸡",
+          "segments": [
+            "h",
+            "e",
+            "n"
+          ],
+          "pronunciation": [
+            "HH",
+            "EH",
+            "N"
+          ]
+        },
+        {
+          "text": "pen",
+          "meaning": "钢笔",
+          "segments": [
+            "p",
+            "e",
+            "n"
+          ],
+          "pronunciation": [
+            "P",
+            "EH",
+            "N"
+          ]
+        },
+        {
+          "text": "net",
+          "meaning": "网",
+          "segments": [
+            "n",
+            "e",
+            "t"
+          ],
+          "pronunciation": [
+            "N",
+            "EH",
+            "T"
+          ]
+        },
+        {
+          "text": "bed",
+          "meaning": "床",
+          "segments": [
+            "b",
+            "e",
+            "d"
+          ],
+          "pronunciation": [
+            "B",
+            "EH",
+            "D"
+          ]
+        }
+      ],
+      "soundPrompt": "hen 里，哪个字母或组合表示 /ɛ/？",
+      "soundOptions": [
+        "h",
+        "e",
+        "n"
+      ],
+      "soundAnswer": "e",
+      "soundExplanation": "hen（母鸡）中，e 对应 /ɛ/。",
+      "reading": "The hen is on the bed.",
+      "readingMeaning": "母鸡在床上。",
+      "supportWords": {
+        "is": "是／处于",
+        "on": "在……上面",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "床上有什么？",
+      "readingOptions": [
+        "母鸡",
+        "太阳",
+        "钢笔"
+      ],
+      "readingAnswer": "母鸡",
+      "readingExplanation": "The hen 指母鸡，on the bed 表示在床上。"
+    },
+    {
+      "id": "u01-l07",
+      "unitId": "unit-01",
+      "unitTitle": "短元音与三音合词",
+      "title": "五个短元音复习",
+      "goal": "换一换中间的元音，复习已经学过的词。",
+      "review": true,
+      "introduces": [],
+      "prerequisites": [
+        "u01-l06"
+      ],
+      "words": [
+        {
+          "text": "cat",
+          "meaning": "猫",
+          "segments": [
+            "c",
+            "a",
+            "t"
+          ],
+          "pronunciation": [
+            "K",
+            "AE",
+            "T"
+          ]
+        },
+        {
+          "text": "pen",
+          "meaning": "钢笔",
+          "segments": [
+            "p",
+            "e",
+            "n"
+          ],
+          "pronunciation": [
+            "P",
+            "EH",
+            "N"
+          ]
+        },
+        {
+          "text": "pin",
+          "meaning": "别针",
+          "segments": [
+            "p",
+            "i",
+            "n"
+          ],
+          "pronunciation": [
+            "P",
+            "IH",
+            "N"
+          ]
+        },
+        {
+          "text": "pot",
+          "meaning": "锅",
+          "segments": [
+            "p",
+            "o",
+            "t"
+          ],
+          "pronunciation": [
+            "P",
+            "AA",
+            "T"
+          ]
+        },
+        {
+          "text": "cup",
+          "meaning": "杯子",
+          "segments": [
+            "c",
+            "u",
+            "p"
+          ],
+          "pronunciation": [
+            "K",
+            "AH",
+            "P"
+          ]
+        }
+      ],
+      "soundPrompt": "cat 里，哪个字母或组合表示 /æ/？",
+      "soundOptions": [
+        "c",
+        "a",
+        "t"
+      ],
+      "soundAnswer": "a",
+      "soundExplanation": "cat（猫）中，a 对应 /æ/。",
+      "reading": "The pen is in the cup.",
+      "readingMeaning": "钢笔在杯子里。",
+      "supportWords": {
+        "in": "在……里面",
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "什么在杯子里？",
+      "readingOptions": [
+        "钢笔",
+        "母鸡",
+        "陀螺"
+      ],
+      "readingAnswer": "钢笔",
+      "readingExplanation": "短句说的是 pen，不是 pin。"
+    },
+    {
+      "id": "u02-l01",
+      "unitId": "unit-02",
+      "unitTitle": "辅音与字母组合起步",
+      "title": "认识 j、k 和 h",
+      "goal": "认识新辅音，把熟悉的短元音连起来。",
+      "review": false,
+      "introduces": [
+        "j",
+        "k"
+      ],
+      "prerequisites": [
+        "u01-l07"
+      ],
+      "words": [
+        {
+          "text": "jam",
+          "meaning": "果酱",
+          "segments": [
+            "j",
+            "a",
+            "m"
+          ],
+          "pronunciation": [
+            "JH",
+            "AE",
+            "M"
+          ]
+        },
+        {
+          "text": "jet",
+          "meaning": "喷气式飞机",
+          "segments": [
+            "j",
+            "e",
+            "t"
+          ],
+          "pronunciation": [
+            "JH",
+            "EH",
+            "T"
+          ]
+        },
+        {
+          "text": "kid",
+          "meaning": "孩子",
+          "segments": [
+            "k",
+            "i",
+            "d"
+          ],
+          "pronunciation": [
+            "K",
+            "IH",
+            "D"
+          ]
+        },
+        {
+          "text": "hat",
+          "meaning": "帽子",
+          "segments": [
+            "h",
+            "a",
+            "t"
+          ],
+          "pronunciation": [
+            "HH",
+            "AE",
+            "T"
+          ]
+        }
+      ],
+      "soundPrompt": "jam 里，哪个字母或组合表示 /dʒ/？",
+      "soundOptions": [
+        "j",
+        "a",
+        "m"
+      ],
+      "soundAnswer": "j",
+      "soundExplanation": "jam（果酱）中，j 对应 /dʒ/。",
+      "reading": "The kid has a hat.",
+      "readingMeaning": "孩子有一顶帽子。",
+      "supportWords": {
+        "a": "一个（冠词）",
+        "has": "有",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "孩子有什么？",
+      "readingOptions": [
+        "帽子",
+        "网",
+        "锅"
+      ],
+      "readingAnswer": "帽子",
+      "readingExplanation": "has a hat 表示有一顶帽子。"
+    },
+    {
+      "id": "u02-l02",
+      "unitId": "unit-02",
+      "unitTitle": "辅音与字母组合起步",
+      "title": "认识 v 和 w",
+      "goal": "比较 v、w 在词首的发音，继续读短元音词。",
+      "review": false,
+      "introduces": [
+        "v",
+        "w"
+      ],
+      "prerequisites": [
+        "u02-l01"
+      ],
+      "words": [
+        {
+          "text": "van",
+          "meaning": "厢式货车",
+          "segments": [
+            "v",
+            "a",
+            "n"
+          ],
+          "pronunciation": [
+            "V",
+            "AE",
+            "N"
+          ]
+        },
+        {
+          "text": "vet",
+          "meaning": "兽医",
+          "segments": [
+            "v",
+            "e",
+            "t"
+          ],
+          "pronunciation": [
+            "V",
+            "EH",
+            "T"
+          ]
+        },
+        {
+          "text": "web",
+          "meaning": "蜘蛛网",
+          "segments": [
+            "w",
+            "e",
+            "b"
+          ],
+          "pronunciation": [
+            "W",
+            "EH",
+            "B"
+          ]
+        },
+        {
+          "text": "win",
+          "meaning": "获胜",
+          "segments": [
+            "w",
+            "i",
+            "n"
+          ],
+          "pronunciation": [
+            "W",
+            "IH",
+            "N"
+          ]
+        }
+      ],
+      "soundPrompt": "van 里，哪个字母或组合表示 /v/？",
+      "soundOptions": [
+        "v",
+        "a",
+        "n"
+      ],
+      "soundAnswer": "v",
+      "soundExplanation": "van（厢式货车）中，v 对应 /v/。",
+      "reading": "The vet is in the van.",
+      "readingMeaning": "兽医在厢式货车里。",
+      "supportWords": {
+        "in": "在……里面",
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "谁在车里？",
+      "readingOptions": [
+        "兽医",
+        "爸爸",
+        "母鸡"
+      ],
+      "readingAnswer": "兽医",
+      "readingExplanation": "vet 指兽医，van 指厢式货车。"
+    },
+    {
+      "id": "u02-l03",
+      "unitId": "unit-02",
+      "unitTitle": "辅音与字母组合起步",
+      "title": "认识 y 和 z",
+      "goal": "词首 y 与 z 加上已学的短元音，读出新词。",
+      "review": false,
+      "introduces": [
+        "y",
+        "z"
+      ],
+      "prerequisites": [
+        "u02-l02"
+      ],
+      "words": [
+        {
+          "text": "yak",
+          "meaning": "牦牛",
+          "segments": [
+            "y",
+            "a",
+            "k"
+          ],
+          "pronunciation": [
+            "Y",
+            "AE",
+            "K"
+          ]
+        },
+        {
+          "text": "yes",
+          "meaning": "是的",
+          "segments": [
+            "y",
+            "e",
+            "s"
+          ],
+          "pronunciation": [
+            "Y",
+            "EH",
+            "S"
+          ]
+        },
+        {
+          "text": "zip",
+          "meaning": "拉链",
+          "segments": [
+            "z",
+            "i",
+            "p"
+          ],
+          "pronunciation": [
+            "Z",
+            "IH",
+            "P"
+          ]
+        },
+        {
+          "text": "zap",
+          "meaning": "快速击中",
+          "segments": [
+            "z",
+            "a",
+            "p"
+          ],
+          "pronunciation": [
+            "Z",
+            "AE",
+            "P"
+          ]
+        }
+      ],
+      "soundPrompt": "yak 里，哪个字母或组合表示 /j/？",
+      "soundOptions": [
+        "y",
+        "a",
+        "k"
+      ],
+      "soundAnswer": "y",
+      "soundExplanation": "yak（牦牛）中，y 对应 /j/。",
+      "reading": "The yak is big.",
+      "readingMeaning": "牦牛很大。",
+      "supportWords": {
+        "big": "大的",
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "牦牛怎么样？",
+      "readingOptions": [
+        "很大",
+        "很小",
+        "很热"
+      ],
+      "readingAnswer": "很大",
+      "readingExplanation": "big 表示大的，这里用来描述牦牛。"
+    },
+    {
+      "id": "u02-l04",
+      "unitId": "unit-02",
+      "unitTitle": "辅音与字母组合起步",
+      "title": "认识 qu 和 x",
+      "goal": "qu、x 可以表示相连的两个辅音，不用字母名代替。",
+      "review": false,
+      "introduces": [
+        "qu",
+        "x"
+      ],
+      "prerequisites": [
+        "u02-l03"
+      ],
+      "words": [
+        {
+          "text": "quit",
+          "meaning": "停止",
+          "segments": [
+            "qu",
+            "i",
+            "t"
+          ],
+          "pronunciation": [
+            "K",
+            "W",
+            "IH",
+            "T"
+          ]
+        },
+        {
+          "text": "quiz",
+          "meaning": "小测验",
+          "segments": [
+            "qu",
+            "i",
+            "z"
+          ],
+          "pronunciation": [
+            "K",
+            "W",
+            "IH",
+            "Z"
+          ]
+        },
+        {
+          "text": "box",
+          "meaning": "盒子",
+          "segments": [
+            "b",
+            "o",
+            "x"
+          ],
+          "pronunciation": [
+            "B",
+            "AA",
+            "K",
+            "S"
+          ]
+        },
+        {
+          "text": "fox",
+          "meaning": "狐狸",
+          "segments": [
+            "f",
+            "o",
+            "x"
+          ],
+          "pronunciation": [
+            "F",
+            "AA",
+            "K",
+            "S"
+          ]
+        }
+      ],
+      "soundPrompt": "quit 里，哪个字母或组合表示 /kw/？",
+      "soundOptions": [
+        "qu",
+        "i",
+        "t"
+      ],
+      "soundAnswer": "qu",
+      "soundExplanation": "quit（停止）中，qu 对应 /kw/。",
+      "reading": "The fox is in the box.",
+      "readingMeaning": "狐狸在盒子里。",
+      "supportWords": {
+        "in": "在……里面",
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "狐狸在哪里？",
+      "readingOptions": [
+        "盒子里",
+        "床上",
+        "泥里"
+      ],
+      "readingAnswer": "盒子里",
+      "readingExplanation": "in the box 表示在盒子里。"
+    },
+    {
+      "id": "u02-l05",
+      "unitId": "unit-02",
+      "unitTitle": "辅音与字母组合起步",
+      "title": "辅音与短元音复习",
+      "goal": "复习新辅音，不改变每个词的元音读法。",
+      "review": true,
+      "introduces": [],
+      "prerequisites": [
+        "u02-l04"
+      ],
+      "words": [
+        {
+          "text": "jam",
+          "meaning": "果酱",
+          "segments": [
+            "j",
+            "a",
+            "m"
+          ],
+          "pronunciation": [
+            "JH",
+            "AE",
+            "M"
+          ]
+        },
+        {
+          "text": "vet",
+          "meaning": "兽医",
+          "segments": [
+            "v",
+            "e",
+            "t"
+          ],
+          "pronunciation": [
+            "V",
+            "EH",
+            "T"
+          ]
+        },
+        {
+          "text": "zip",
+          "meaning": "拉链",
+          "segments": [
+            "z",
+            "i",
+            "p"
+          ],
+          "pronunciation": [
+            "Z",
+            "IH",
+            "P"
+          ]
+        },
+        {
+          "text": "fox",
+          "meaning": "狐狸",
+          "segments": [
+            "f",
+            "o",
+            "x"
+          ],
+          "pronunciation": [
+            "F",
+            "AA",
+            "K",
+            "S"
+          ]
+        }
+      ],
+      "soundPrompt": "jam 里，哪个字母或组合表示 /dʒ/？",
+      "soundOptions": [
+        "j",
+        "a",
+        "m"
+      ],
+      "soundAnswer": "j",
+      "soundExplanation": "jam（果酱）中，j 对应 /dʒ/。",
+      "reading": "The fox has a hat.",
+      "readingMeaning": "狐狸有一顶帽子。",
+      "supportWords": {
+        "a": "一个（冠词）",
+        "has": "有",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "谁有帽子？",
+      "readingOptions": [
+        "狐狸",
+        "兽医",
+        "牦牛"
+      ],
+      "readingAnswer": "狐狸",
+      "readingExplanation": "The fox 是这句话说的对象。"
+    },
+    {
+      "id": "u03-l01",
+      "unitId": "unit-03",
+      "unitTitle": "常见辅音组合",
+      "title": "sh：两个字母一个音",
+      "goal": "把 sh 看作一个声音块，并认识词尾 ll。",
+      "review": false,
+      "introduces": [
+        "sh",
+        "ll"
+      ],
+      "prerequisites": [
+        "u02-l05"
+      ],
+      "words": [
+        {
+          "text": "ship",
+          "meaning": "轮船",
+          "segments": [
+            "sh",
+            "i",
+            "p"
+          ],
+          "pronunciation": [
+            "SH",
+            "IH",
+            "P"
+          ]
+        },
+        {
+          "text": "shop",
+          "meaning": "商店",
+          "segments": [
+            "sh",
+            "o",
+            "p"
+          ],
+          "pronunciation": [
+            "SH",
+            "AA",
+            "P"
+          ]
+        },
+        {
+          "text": "fish",
+          "meaning": "鱼",
+          "segments": [
+            "f",
+            "i",
+            "sh"
+          ],
+          "pronunciation": [
+            "F",
+            "IH",
+            "SH"
+          ]
+        },
+        {
+          "text": "shell",
+          "meaning": "贝壳",
+          "segments": [
+            "sh",
+            "e",
+            "ll"
+          ],
+          "pronunciation": [
+            "SH",
+            "EH",
+            "L"
+          ]
+        }
+      ],
+      "soundPrompt": "ship 里，哪个字母或组合表示 /ʃ/？",
+      "soundOptions": [
+        "sh",
+        "i",
+        "p"
+      ],
+      "soundAnswer": "sh",
+      "soundExplanation": "ship（轮船）中，sh 对应 /ʃ/。",
+      "reading": "The fish is in the shop.",
+      "readingMeaning": "鱼在商店里。",
+      "supportWords": {
+        "in": "在……里面",
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "鱼在哪里？",
+      "readingOptions": [
+        "商店里",
+        "轮船上",
+        "床上"
+      ],
+      "readingAnswer": "商店里",
+      "readingExplanation": "in the shop 表示在商店里。"
+    },
+    {
+      "id": "u03-l02",
+      "unitId": "unit-03",
+      "unitTitle": "常见辅音组合",
+      "title": "ch：合起来发音",
+      "goal": "ch 一起发音，再与短元音合起来。",
+      "review": false,
+      "introduces": [
+        "ch"
+      ],
+      "prerequisites": [
+        "u03-l01"
+      ],
+      "words": [
+        {
+          "text": "chin",
+          "meaning": "下巴",
+          "segments": [
+            "ch",
+            "i",
+            "n"
+          ],
+          "pronunciation": [
+            "CH",
+            "IH",
+            "N"
+          ]
+        },
+        {
+          "text": "chat",
+          "meaning": "聊天",
+          "segments": [
+            "ch",
+            "a",
+            "t"
+          ],
+          "pronunciation": [
+            "CH",
+            "AE",
+            "T"
+          ]
+        },
+        {
+          "text": "chop",
+          "meaning": "切",
+          "segments": [
+            "ch",
+            "o",
+            "p"
+          ],
+          "pronunciation": [
+            "CH",
+            "AA",
+            "P"
+          ]
+        },
+        {
+          "text": "much",
+          "meaning": "很多",
+          "segments": [
+            "m",
+            "u",
+            "ch"
+          ],
+          "pronunciation": [
+            "M",
+            "AH",
+            "CH"
+          ]
+        }
+      ],
+      "soundPrompt": "chin 里，哪个字母或组合表示 /tʃ/？",
+      "soundOptions": [
+        "ch",
+        "i",
+        "n"
+      ],
+      "soundAnswer": "ch",
+      "soundExplanation": "chin（下巴）中，ch 对应 /tʃ/。",
+      "reading": "Dad and the kid chat.",
+      "readingMeaning": "爸爸和孩子聊天。",
+      "supportWords": {
+        "and": "和",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "爸爸和孩子在做什么？",
+      "readingOptions": [
+        "聊天",
+        "跑步",
+        "睡觉"
+      ],
+      "readingAnswer": "聊天",
+      "readingExplanation": "chat 表示聊天；and 连接爸爸和孩子。"
+    },
+    {
+      "id": "u03-l03",
+      "unitId": "unit-03",
+      "unitTitle": "常见辅音组合",
+      "title": "th 的清音",
+      "goal": "比较 th 与已经学过的 sh、ch。",
+      "review": false,
+      "introduces": [
+        "th"
+      ],
+      "prerequisites": [
+        "u03-l02"
+      ],
+      "words": [
+        {
+          "text": "thin",
+          "meaning": "瘦的",
+          "segments": [
+            "th",
+            "i",
+            "n"
+          ],
+          "pronunciation": [
+            "TH",
+            "IH",
+            "N"
+          ]
+        },
+        {
+          "text": "thud",
+          "meaning": "砰的一声",
+          "segments": [
+            "th",
+            "u",
+            "d"
+          ],
+          "pronunciation": [
+            "TH",
+            "AH",
+            "D"
+          ]
+        },
+        {
+          "text": "bath",
+          "meaning": "洗澡水",
+          "segments": [
+            "b",
+            "a",
+            "th"
+          ],
+          "pronunciation": [
+            "B",
+            "AE",
+            "TH"
+          ]
+        },
+        {
+          "text": "math",
+          "meaning": "数学",
+          "segments": [
+            "m",
+            "a",
+            "th"
+          ],
+          "pronunciation": [
+            "M",
+            "AE",
+            "TH"
+          ]
+        }
+      ],
+      "soundPrompt": "thin 里，哪个字母或组合表示 /θ/？",
+      "soundOptions": [
+        "th",
+        "i",
+        "n"
+      ],
+      "soundAnswer": "th",
+      "soundExplanation": "thin（瘦的）中，th 对应 /θ/。",
+      "reading": "The kid has a bath.",
+      "readingMeaning": "孩子洗了个澡。",
+      "supportWords": {
+        "a": "一个（冠词）",
+        "has": "有",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "孩子在做什么？",
+      "readingOptions": [
+        "洗澡",
+        "购物",
+        "画画"
+      ],
+      "readingAnswer": "洗澡",
+      "readingExplanation": "has a bath 在这句话里表示洗澡。"
+    },
+    {
+      "id": "u03-l04",
+      "unitId": "unit-03",
+      "unitTitle": "常见辅音组合",
+      "title": "th 的浊音",
+      "goal": "同样是 th，在 this 这类词里读另一种声音。",
+      "review": false,
+      "introduces": [
+        "th_voiced"
+      ],
+      "prerequisites": [
+        "u03-l03"
+      ],
+      "words": [
+        {
+          "text": "this",
+          "meaning": "这个",
+          "segments": [
+            "th_voiced",
+            "i",
+            "s"
+          ],
+          "pronunciation": [
+            "DH",
+            "IH",
+            "S"
+          ]
+        },
+        {
+          "text": "that",
+          "meaning": "那个",
+          "segments": [
+            "th_voiced",
+            "a",
+            "t"
+          ],
+          "pronunciation": [
+            "DH",
+            "AE",
+            "T"
+          ]
+        },
+        {
+          "text": "them",
+          "meaning": "他们",
+          "segments": [
+            "th_voiced",
+            "e",
+            "m"
+          ],
+          "pronunciation": [
+            "DH",
+            "EH",
+            "M"
+          ]
+        },
+        {
+          "text": "then",
+          "meaning": "然后",
+          "segments": [
+            "th_voiced",
+            "e",
+            "n"
+          ],
+          "pronunciation": [
+            "DH",
+            "EH",
+            "N"
+          ]
+        }
+      ],
+      "soundPrompt": "this 里，哪个字母或组合表示 /ð/？",
+      "soundOptions": [
+        "th",
+        "i",
+        "s"
+      ],
+      "soundAnswer": "th",
+      "soundExplanation": "this（这个）中，th 对应 /ð/。",
+      "reading": "This is a ship.",
+      "readingMeaning": "这是一艘轮船。",
+      "supportWords": {
+        "a": "一个（冠词）",
+        "is": "是／处于"
+      },
+      "readingPrompt": "这是什么？",
+      "readingOptions": [
+        "轮船",
+        "盒子",
+        "贝壳"
+      ],
+      "readingAnswer": "轮船",
+      "readingExplanation": "This is 用来介绍眼前的事物。"
+    },
+    {
+      "id": "u03-l05",
+      "unitId": "unit-03",
+      "unitTitle": "常见辅音组合",
+      "title": "词尾 ck",
+      "goal": "ck 在这些短元音词尾共同表示一个辅音。",
+      "review": false,
+      "introduces": [
+        "ck"
+      ],
+      "prerequisites": [
+        "u03-l04"
+      ],
+      "words": [
+        {
+          "text": "duck",
+          "meaning": "鸭子",
+          "segments": [
+            "d",
+            "u",
+            "ck"
+          ],
+          "pronunciation": [
+            "D",
+            "AH",
+            "K"
+          ]
+        },
+        {
+          "text": "sock",
+          "meaning": "短袜",
+          "segments": [
+            "s",
+            "o",
+            "ck"
+          ],
+          "pronunciation": [
+            "S",
+            "AA",
+            "K"
+          ]
+        },
+        {
+          "text": "lock",
+          "meaning": "锁",
+          "segments": [
+            "l",
+            "o",
+            "ck"
+          ],
+          "pronunciation": [
+            "L",
+            "AA",
+            "K"
+          ]
+        },
+        {
+          "text": "back",
+          "meaning": "背部",
+          "segments": [
+            "b",
+            "a",
+            "ck"
+          ],
+          "pronunciation": [
+            "B",
+            "AE",
+            "K"
+          ]
+        }
+      ],
+      "soundPrompt": "duck 里，哪个字母或组合表示 /k/？",
+      "soundOptions": [
+        "d",
+        "u",
+        "ck"
+      ],
+      "soundAnswer": "ck",
+      "soundExplanation": "duck（鸭子）中，ck 对应 /k/。",
+      "reading": "The duck is on the mat.",
+      "readingMeaning": "鸭子在垫子上。",
+      "supportWords": {
+        "is": "是／处于",
+        "on": "在……上面",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "垫子上有什么？",
+      "readingOptions": [
+        "鸭子",
+        "短袜",
+        "锁"
+      ],
+      "readingAnswer": "鸭子",
+      "readingExplanation": "The duck 指鸭子。"
+    },
+    {
+      "id": "u03-l06",
+      "unitId": "unit-03",
+      "unitTitle": "常见辅音组合",
+      "title": "ng 和 nk",
+      "goal": "分清 sing 的尾音和 bank 末尾连着的两个声音。",
+      "review": false,
+      "introduces": [
+        "ng",
+        "r",
+        "nk"
+      ],
+      "prerequisites": [
+        "u03-l05"
+      ],
+      "words": [
+        {
+          "text": "sing",
+          "meaning": "唱歌",
+          "segments": [
+            "s",
+            "i",
+            "ng"
+          ],
+          "pronunciation": [
+            "S",
+            "IH",
+            "NG"
+          ]
+        },
+        {
+          "text": "ring",
+          "meaning": "戒指",
+          "segments": [
+            "r",
+            "i",
+            "ng"
+          ],
+          "pronunciation": [
+            "R",
+            "IH",
+            "NG"
+          ]
+        },
+        {
+          "text": "bank",
+          "meaning": "银行",
+          "segments": [
+            "b",
+            "a",
+            "nk"
+          ],
+          "pronunciation": [
+            "B",
+            "AE",
+            "NG",
+            "K"
+          ]
+        },
+        {
+          "text": "pink",
+          "meaning": "粉红色的",
+          "segments": [
+            "p",
+            "i",
+            "nk"
+          ],
+          "pronunciation": [
+            "P",
+            "IH",
+            "NG",
+            "K"
+          ]
+        }
+      ],
+      "soundPrompt": "sing 里，哪个字母或组合表示 /ŋ/？",
+      "soundOptions": [
+        "s",
+        "i",
+        "ng"
+      ],
+      "soundAnswer": "ng",
+      "soundExplanation": "sing（唱歌）中，ng 对应 /ŋ/。",
+      "reading": "The ring is in the pink box.",
+      "readingMeaning": "戒指在粉红色的盒子里。",
+      "supportWords": {
+        "in": "在……里面",
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "盒子是什么颜色？",
+      "readingOptions": [
+        "粉红色",
+        "绿色",
+        "黑色"
+      ],
+      "readingAnswer": "粉红色",
+      "readingExplanation": "pink 修饰 box，说明盒子的颜色。"
+    },
+    {
+      "id": "u03-l07",
+      "unitId": "unit-03",
+      "unitTitle": "常见辅音组合",
+      "title": "辅音组合复习",
+      "goal": "在已学词里找到共同发音的字母组合。",
+      "review": true,
+      "introduces": [],
+      "prerequisites": [
+        "u03-l06"
+      ],
+      "words": [
+        {
+          "text": "fish",
+          "meaning": "鱼",
+          "segments": [
+            "f",
+            "i",
+            "sh"
+          ],
+          "pronunciation": [
+            "F",
+            "IH",
+            "SH"
+          ]
+        },
+        {
+          "text": "chop",
+          "meaning": "切",
+          "segments": [
+            "ch",
+            "o",
+            "p"
+          ],
+          "pronunciation": [
+            "CH",
+            "AA",
+            "P"
+          ]
+        },
+        {
+          "text": "thin",
+          "meaning": "瘦的",
+          "segments": [
+            "th",
+            "i",
+            "n"
+          ],
+          "pronunciation": [
+            "TH",
+            "IH",
+            "N"
+          ]
+        },
+        {
+          "text": "ring",
+          "meaning": "戒指",
+          "segments": [
+            "r",
+            "i",
+            "ng"
+          ],
+          "pronunciation": [
+            "R",
+            "IH",
+            "NG"
+          ]
+        }
+      ],
+      "soundPrompt": "fish 里，哪个字母或组合表示 /ʃ/？",
+      "soundOptions": [
+        "f",
+        "i",
+        "sh"
+      ],
+      "soundAnswer": "sh",
+      "soundExplanation": "fish（鱼）中，sh 对应 /ʃ/。",
+      "reading": "The thin cat has a fish.",
+      "readingMeaning": "瘦猫有一条鱼。",
+      "supportWords": {
+        "a": "一个（冠词）",
+        "has": "有",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "猫有什么？",
+      "readingOptions": [
+        "鱼",
+        "戒指",
+        "短袜"
+      ],
+      "readingAnswer": "鱼",
+      "readingExplanation": "has a fish 表示有一条鱼。"
+    },
+    {
+      "id": "u04-l01",
+      "unitId": "unit-04",
+      "unitTitle": "辅音连缀",
+      "title": "s 开头的连缀",
+      "goal": "s 和后面的辅音分别发音，再连起来。",
+      "review": false,
+      "introduces": [],
+      "prerequisites": [
+        "u03-l07"
+      ],
+      "words": [
+        {
+          "text": "stop",
+          "meaning": "停下",
+          "segments": [
+            "s",
+            "t",
+            "o",
+            "p"
+          ],
+          "pronunciation": [
+            "S",
+            "T",
+            "AA",
+            "P"
+          ]
+        },
+        {
+          "text": "step",
+          "meaning": "台阶",
+          "segments": [
+            "s",
+            "t",
+            "e",
+            "p"
+          ],
+          "pronunciation": [
+            "S",
+            "T",
+            "EH",
+            "P"
+          ]
+        },
+        {
+          "text": "swim",
+          "meaning": "游泳",
+          "segments": [
+            "s",
+            "w",
+            "i",
+            "m"
+          ],
+          "pronunciation": [
+            "S",
+            "W",
+            "IH",
+            "M"
+          ]
+        },
+        {
+          "text": "spin",
+          "meaning": "旋转",
+          "segments": [
+            "s",
+            "p",
+            "i",
+            "n"
+          ],
+          "pronunciation": [
+            "S",
+            "P",
+            "IH",
+            "N"
+          ]
+        }
+      ],
+      "soundPrompt": "stop 中，紧接在 s 后面的辅音字母是哪一个？",
+      "soundOptions": [
+        "s",
+        "t",
+        "o",
+        "p"
+      ],
+      "soundAnswer": "t",
+      "soundExplanation": "stop 的辅音连缀保留各自的声音；这里要找的是 t。",
+      "reading": "Stop on the top step.",
+      "readingMeaning": "在最上面的台阶停下。",
+      "supportWords": {
+        "on": "在……上面",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "应该在哪里停下？",
+      "readingOptions": [
+        "最上面的台阶",
+        "水里",
+        "商店里"
+      ],
+      "readingAnswer": "最上面的台阶",
+      "readingExplanation": "top step 指最上面的台阶。"
+    },
+    {
+      "id": "u04-l02",
+      "unitId": "unit-04",
+      "unitTitle": "辅音连缀",
+      "title": "l 前面的辅音",
+      "goal": "cl、fl、pl、sl 都保留各自辅音，再合成词。",
+      "review": false,
+      "introduces": [],
+      "prerequisites": [
+        "u04-l01"
+      ],
+      "words": [
+        {
+          "text": "clap",
+          "meaning": "拍手",
+          "segments": [
+            "c",
+            "l",
+            "a",
+            "p"
+          ],
+          "pronunciation": [
+            "K",
+            "L",
+            "AE",
+            "P"
+          ]
+        },
+        {
+          "text": "flag",
+          "meaning": "旗",
+          "segments": [
+            "f",
+            "l",
+            "a",
+            "g"
+          ],
+          "pronunciation": [
+            "F",
+            "L",
+            "AE",
+            "G"
+          ]
+        },
+        {
+          "text": "plum",
+          "meaning": "李子",
+          "segments": [
+            "p",
+            "l",
+            "u",
+            "m"
+          ],
+          "pronunciation": [
+            "P",
+            "L",
+            "AH",
+            "M"
+          ]
+        },
+        {
+          "text": "sled",
+          "meaning": "雪橇",
+          "segments": [
+            "s",
+            "l",
+            "e",
+            "d"
+          ],
+          "pronunciation": [
+            "S",
+            "L",
+            "EH",
+            "D"
+          ]
+        }
+      ],
+      "soundPrompt": "clap 中，紧接在 c 后面的辅音字母是哪一个？",
+      "soundOptions": [
+        "c",
+        "l",
+        "a",
+        "p"
+      ],
+      "soundAnswer": "l",
+      "soundExplanation": "clap 的辅音连缀保留各自的声音；这里要找的是 l。",
+      "reading": "The kid can clap.",
+      "readingMeaning": "孩子会拍手。",
+      "supportWords": {
+        "can": "能／会",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "孩子会做什么？",
+      "readingOptions": [
+        "拍手",
+        "游泳",
+        "唱歌"
+      ],
+      "readingAnswer": "拍手",
+      "readingExplanation": "can clap 表示会拍手。"
+    },
+    {
+      "id": "u04-l03",
+      "unitId": "unit-04",
+      "unitTitle": "辅音连缀",
+      "title": "r 前面的辅音",
+      "goal": "cr、fr、dr、gr 由两个相连的辅音组成。",
+      "review": false,
+      "introduces": [],
+      "prerequisites": [
+        "u04-l02"
+      ],
+      "words": [
+        {
+          "text": "crab",
+          "meaning": "螃蟹",
+          "segments": [
+            "c",
+            "r",
+            "a",
+            "b"
+          ],
+          "pronunciation": [
+            "K",
+            "R",
+            "AE",
+            "B"
+          ]
+        },
+        {
+          "text": "frog",
+          "meaning": "青蛙",
+          "segments": [
+            "f",
+            "r",
+            "o",
+            "g"
+          ],
+          "pronunciation": [
+            "F",
+            "R",
+            "AA",
+            "G"
+          ]
+        },
+        {
+          "text": "drum",
+          "meaning": "鼓",
+          "segments": [
+            "d",
+            "r",
+            "u",
+            "m"
+          ],
+          "pronunciation": [
+            "D",
+            "R",
+            "AH",
+            "M"
+          ]
+        },
+        {
+          "text": "grin",
+          "meaning": "咧嘴笑",
+          "segments": [
+            "g",
+            "r",
+            "i",
+            "n"
+          ],
+          "pronunciation": [
+            "G",
+            "R",
+            "IH",
+            "N"
+          ]
+        }
+      ],
+      "soundPrompt": "crab 中，紧接在 c 后面的辅音字母是哪一个？",
+      "soundOptions": [
+        "c",
+        "r",
+        "a",
+        "b"
+      ],
+      "soundAnswer": "r",
+      "soundExplanation": "crab 的辅音连缀保留各自的声音；这里要找的是 r。",
+      "reading": "The frog is on the drum.",
+      "readingMeaning": "青蛙在鼓上。",
+      "supportWords": {
+        "is": "是／处于",
+        "on": "在……上面",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "青蛙在哪里？",
+      "readingOptions": [
+        "鼓上",
+        "旗子上",
+        "盒子里"
+      ],
+      "readingAnswer": "鼓上",
+      "readingExplanation": "on the drum 表示在鼓上。"
+    },
+    {
+      "id": "u04-l04",
+      "unitId": "unit-04",
+      "unitTitle": "辅音连缀",
+      "title": "词尾辅音连缀",
+      "goal": "读完元音后，把尾部辅音读完整。",
+      "review": false,
+      "introduces": [],
+      "prerequisites": [
+        "u04-l03"
+      ],
+      "words": [
+        {
+          "text": "hand",
+          "meaning": "手",
+          "segments": [
+            "h",
+            "a",
+            "n",
+            "d"
+          ],
+          "pronunciation": [
+            "HH",
+            "AE",
+            "N",
+            "D"
+          ]
+        },
+        {
+          "text": "tent",
+          "meaning": "帐篷",
+          "segments": [
+            "t",
+            "e",
+            "n",
+            "t"
+          ],
+          "pronunciation": [
+            "T",
+            "EH",
+            "N",
+            "T"
+          ]
+        },
+        {
+          "text": "lamp",
+          "meaning": "灯",
+          "segments": [
+            "l",
+            "a",
+            "m",
+            "p"
+          ],
+          "pronunciation": [
+            "L",
+            "AE",
+            "M",
+            "P"
+          ]
+        },
+        {
+          "text": "milk",
+          "meaning": "牛奶",
+          "segments": [
+            "m",
+            "i",
+            "l",
+            "k"
+          ],
+          "pronunciation": [
+            "M",
+            "IH",
+            "L",
+            "K"
+          ]
+        }
+      ],
+      "soundPrompt": "hand 中，最后的辅音字母是哪一个？",
+      "soundOptions": [
+        "h",
+        "a",
+        "n",
+        "d"
+      ],
+      "soundAnswer": "d",
+      "soundExplanation": "hand 的辅音连缀保留各自的声音；这里要找的是 d。",
+      "reading": "The lamp is in the tent.",
+      "readingMeaning": "灯在帐篷里。",
+      "supportWords": {
+        "in": "在……里面",
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "帐篷里有什么？",
+      "readingOptions": [
+        "灯",
+        "牛奶",
+        "旗子"
+      ],
+      "readingAnswer": "灯",
+      "readingExplanation": "The lamp 指灯。"
+    },
+    {
+      "id": "u04-l05",
+      "unitId": "unit-04",
+      "unitTitle": "辅音连缀",
+      "title": "更长的单音节词",
+      "goal": "组合已经学过的声音块，尝试读更长的新词。",
+      "review": false,
+      "introduces": [],
+      "prerequisites": [
+        "u04-l04"
+      ],
+      "words": [
+        {
+          "text": "stamp",
+          "meaning": "邮票",
+          "segments": [
+            "s",
+            "t",
+            "a",
+            "m",
+            "p"
+          ],
+          "pronunciation": [
+            "S",
+            "T",
+            "AE",
+            "M",
+            "P"
+          ]
+        },
+        {
+          "text": "plant",
+          "meaning": "植物",
+          "segments": [
+            "p",
+            "l",
+            "a",
+            "n",
+            "t"
+          ],
+          "pronunciation": [
+            "P",
+            "L",
+            "AE",
+            "N",
+            "T"
+          ]
+        },
+        {
+          "text": "crisp",
+          "meaning": "脆的",
+          "segments": [
+            "c",
+            "r",
+            "i",
+            "s",
+            "p"
+          ],
+          "pronunciation": [
+            "K",
+            "R",
+            "IH",
+            "S",
+            "P"
+          ]
+        },
+        {
+          "text": "crust",
+          "meaning": "面包外皮",
+          "segments": [
+            "c",
+            "r",
+            "u",
+            "s",
+            "t"
+          ],
+          "pronunciation": [
+            "K",
+            "R",
+            "AH",
+            "S",
+            "T"
+          ]
+        }
+      ],
+      "soundPrompt": "stamp 中，紧接在 s 后面的辅音字母是哪一个？",
+      "soundOptions": [
+        "s",
+        "t",
+        "a",
+        "m",
+        "p"
+      ],
+      "soundAnswer": "t",
+      "soundExplanation": "stamp 的辅音连缀保留各自的声音；这里要找的是 t。",
+      "reading": "The stamp is on the box.",
+      "readingMeaning": "邮票在盒子上。",
+      "supportWords": {
+        "is": "是／处于",
+        "on": "在……上面",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "邮票在哪里？",
+      "readingOptions": [
+        "盒子上",
+        "帐篷里",
+        "杯子里"
+      ],
+      "readingAnswer": "盒子上",
+      "readingExplanation": "on the box 表示在盒子上。"
+    },
+    {
+      "id": "u05-l01",
+      "unitId": "unit-05",
+      "unitTitle": "词尾 e 与长元音",
+      "title": "a 与词尾 e",
+      "goal": "比较短元音 a 和 a…e，在本课词里尾部 e 不发音。",
+      "review": false,
+      "introduces": [
+        "a_long",
+        "silent_e"
+      ],
+      "prerequisites": [
+        "u04-l05"
+      ],
+      "words": [
+        {
+          "text": "cake",
+          "meaning": "蛋糕",
+          "segments": [
+            "c",
+            "a_long",
+            "k",
+            "silent_e"
+          ],
+          "pronunciation": [
+            "K",
+            "EY",
+            "K"
+          ]
+        },
+        {
+          "text": "name",
+          "meaning": "名字",
+          "segments": [
+            "n",
+            "a_long",
+            "m",
+            "silent_e"
+          ],
+          "pronunciation": [
+            "N",
+            "EY",
+            "M"
+          ]
+        },
+        {
+          "text": "game",
+          "meaning": "游戏",
+          "segments": [
+            "g",
+            "a_long",
+            "m",
+            "silent_e"
+          ],
+          "pronunciation": [
+            "G",
+            "EY",
+            "M"
+          ]
+        },
+        {
+          "text": "tape",
+          "meaning": "胶带",
+          "segments": [
+            "t",
+            "a_long",
+            "p",
+            "silent_e"
+          ],
+          "pronunciation": [
+            "T",
+            "EY",
+            "P"
+          ]
+        }
+      ],
+      "soundPrompt": "cake 里，哪个字母或组合表示 /eɪ/？",
+      "soundOptions": [
+        "c",
+        "a",
+        "k",
+        "e"
+      ],
+      "soundAnswer": "a",
+      "soundExplanation": "cake（蛋糕）中，a 对应 /eɪ/。",
+      "reading": "The cake is on the plate.",
+      "readingMeaning": "蛋糕在盘子上。",
+      "supportWords": {
+        "is": "是／处于",
+        "on": "在……上面",
+        "plate": "盘子",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "盘子上有什么？",
+      "readingOptions": [
+        "蛋糕",
+        "胶带",
+        "邮票"
+      ],
+      "readingAnswer": "蛋糕",
+      "readingExplanation": "cake 指蛋糕；plate 是本句辅助词，先听示范再读。"
+    },
+    {
+      "id": "u05-l02",
+      "unitId": "unit-05",
+      "unitTitle": "词尾 e 与长元音",
+      "title": "i 与词尾 e",
+      "goal": "比较短元音 i 和 i…e，注意词尾的辅音。",
+      "review": false,
+      "introduces": [
+        "i_long"
+      ],
+      "prerequisites": [
+        "u05-l01"
+      ],
+      "words": [
+        {
+          "text": "bike",
+          "meaning": "自行车",
+          "segments": [
+            "b",
+            "i_long",
+            "k",
+            "silent_e"
+          ],
+          "pronunciation": [
+            "B",
+            "AY",
+            "K"
+          ]
+        },
+        {
+          "text": "kite",
+          "meaning": "风筝",
+          "segments": [
+            "k",
+            "i_long",
+            "t",
+            "silent_e"
+          ],
+          "pronunciation": [
+            "K",
+            "AY",
+            "T"
+          ]
+        },
+        {
+          "text": "five",
+          "meaning": "五",
+          "segments": [
+            "f",
+            "i_long",
+            "v",
+            "silent_e"
+          ],
+          "pronunciation": [
+            "F",
+            "AY",
+            "V"
+          ]
+        },
+        {
+          "text": "line",
+          "meaning": "线",
+          "segments": [
+            "l",
+            "i_long",
+            "n",
+            "silent_e"
+          ],
+          "pronunciation": [
+            "L",
+            "AY",
+            "N"
+          ]
+        }
+      ],
+      "soundPrompt": "bike 里，哪个字母或组合表示 /aɪ/？",
+      "soundOptions": [
+        "b",
+        "i",
+        "k",
+        "e"
+      ],
+      "soundAnswer": "i",
+      "soundExplanation": "bike（自行车）中，i 对应 /aɪ/。",
+      "reading": "The kid has a kite.",
+      "readingMeaning": "孩子有一只风筝。",
+      "supportWords": {
+        "a": "一个（冠词）",
+        "has": "有",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "孩子有什么？",
+      "readingOptions": [
+        "风筝",
+        "蛋糕",
+        "帐篷"
+      ],
+      "readingAnswer": "风筝",
+      "readingExplanation": "kite 与 bike 的首音、尾音不同。"
+    },
+    {
+      "id": "u05-l03",
+      "unitId": "unit-05",
+      "unitTitle": "词尾 e 与长元音",
+      "title": "o 与词尾 e",
+      "goal": "在 o…e 的词里读长元音；nose 中的 s 读浊音。",
+      "review": false,
+      "introduces": [
+        "o_long",
+        "s_z"
+      ],
+      "prerequisites": [
+        "u05-l02"
+      ],
+      "words": [
+        {
+          "text": "home",
+          "meaning": "家",
+          "segments": [
+            "h",
+            "o_long",
+            "m",
+            "silent_e"
+          ],
+          "pronunciation": [
+            "HH",
+            "OW",
+            "M"
+          ]
+        },
+        {
+          "text": "nose",
+          "meaning": "鼻子",
+          "segments": [
+            "n",
+            "o_long",
+            "s_z",
+            "silent_e"
+          ],
+          "pronunciation": [
+            "N",
+            "OW",
+            "Z"
+          ]
+        },
+        {
+          "text": "rope",
+          "meaning": "绳子",
+          "segments": [
+            "r",
+            "o_long",
+            "p",
+            "silent_e"
+          ],
+          "pronunciation": [
+            "R",
+            "OW",
+            "P"
+          ]
+        },
+        {
+          "text": "bone",
+          "meaning": "骨头",
+          "segments": [
+            "b",
+            "o_long",
+            "n",
+            "silent_e"
+          ],
+          "pronunciation": [
+            "B",
+            "OW",
+            "N"
+          ]
+        }
+      ],
+      "soundPrompt": "home 里，哪个字母或组合表示 /oʊ/？",
+      "soundOptions": [
+        "h",
+        "o",
+        "m",
+        "e"
+      ],
+      "soundAnswer": "o",
+      "soundExplanation": "home（家）中，o 对应 /oʊ/。",
+      "reading": "The rope is at home.",
+      "readingMeaning": "绳子在家里。",
+      "supportWords": {
+        "at": "在",
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "什么在家里？",
+      "readingOptions": [
+        "绳子",
+        "风筝",
+        "轮船"
+      ],
+      "readingAnswer": "绳子",
+      "readingExplanation": "The rope 指绳子，at home 表示在家里。"
+    },
+    {
+      "id": "u05-l04",
+      "unitId": "unit-05",
+      "unitTitle": "词尾 e 与长元音",
+      "title": "u 与词尾 e",
+      "goal": "比较 cute 与 tube：本课美式例词中的 u 有两种长音。",
+      "review": false,
+      "introduces": [
+        "u_yu",
+        "u_long"
+      ],
+      "prerequisites": [
+        "u05-l03"
+      ],
+      "words": [
+        {
+          "text": "cube",
+          "meaning": "立方体",
+          "segments": [
+            "c",
+            "u_yu",
+            "b",
+            "silent_e"
+          ],
+          "pronunciation": [
+            "K",
+            "Y",
+            "UW",
+            "B"
+          ]
+        },
+        {
+          "text": "cute",
+          "meaning": "可爱的",
+          "segments": [
+            "c",
+            "u_yu",
+            "t",
+            "silent_e"
+          ],
+          "pronunciation": [
+            "K",
+            "Y",
+            "UW",
+            "T"
+          ]
+        },
+        {
+          "text": "tube",
+          "meaning": "管子",
+          "segments": [
+            "t",
+            "u_long",
+            "b",
+            "silent_e"
+          ],
+          "pronunciation": [
+            "T",
+            "UW",
+            "B"
+          ]
+        },
+        {
+          "text": "flute",
+          "meaning": "长笛",
+          "segments": [
+            "f",
+            "l",
+            "u_long",
+            "t",
+            "silent_e"
+          ],
+          "pronunciation": [
+            "F",
+            "L",
+            "UW",
+            "T"
+          ]
+        }
+      ],
+      "soundPrompt": "cube 里，哪个字母或组合表示 /juː/？",
+      "soundOptions": [
+        "c",
+        "u",
+        "b",
+        "e"
+      ],
+      "soundAnswer": "u",
+      "soundExplanation": "cube（立方体）中，u 对应 /juː/。",
+      "reading": "The cute cat is at home.",
+      "readingMeaning": "可爱的猫在家里。",
+      "supportWords": {
+        "at": "在",
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "猫在哪里？",
+      "readingOptions": [
+        "家里",
+        "银行里",
+        "船上"
+      ],
+      "readingAnswer": "家里",
+      "readingExplanation": "cute 描述猫可爱，at home 说明地点。"
+    },
+    {
+      "id": "u05-l05",
+      "unitId": "unit-05",
+      "unitTitle": "词尾 e 与长元音",
+      "title": "短音与长音复习",
+      "goal": "注意词尾 e 和元音的配合，复习本单元词。",
+      "review": true,
+      "introduces": [],
+      "prerequisites": [
+        "u05-l04"
+      ],
+      "words": [
+        {
+          "text": "cake",
+          "meaning": "蛋糕",
+          "segments": [
+            "c",
+            "a_long",
+            "k",
+            "silent_e"
+          ],
+          "pronunciation": [
+            "K",
+            "EY",
+            "K"
+          ]
+        },
+        {
+          "text": "bike",
+          "meaning": "自行车",
+          "segments": [
+            "b",
+            "i_long",
+            "k",
+            "silent_e"
+          ],
+          "pronunciation": [
+            "B",
+            "AY",
+            "K"
+          ]
+        },
+        {
+          "text": "home",
+          "meaning": "家",
+          "segments": [
+            "h",
+            "o_long",
+            "m",
+            "silent_e"
+          ],
+          "pronunciation": [
+            "HH",
+            "OW",
+            "M"
+          ]
+        },
+        {
+          "text": "cube",
+          "meaning": "立方体",
+          "segments": [
+            "c",
+            "u_yu",
+            "b",
+            "silent_e"
+          ],
+          "pronunciation": [
+            "K",
+            "Y",
+            "UW",
+            "B"
+          ]
+        }
+      ],
+      "soundPrompt": "cake 里，哪个字母或组合表示 /eɪ/？",
+      "soundOptions": [
+        "c",
+        "a",
+        "k",
+        "e"
+      ],
+      "soundAnswer": "a",
+      "soundExplanation": "cake（蛋糕）中，a 对应 /eɪ/。",
+      "reading": "The bike is at home.",
+      "readingMeaning": "自行车在家里。",
+      "supportWords": {
+        "at": "在",
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "什么在家里？",
+      "readingOptions": [
+        "自行车",
+        "长笛",
+        "锅"
+      ],
+      "readingAnswer": "自行车",
+      "readingExplanation": "bike 指自行车。"
+    },
+    {
+      "id": "u06-l01",
+      "unitId": "unit-06",
+      "unitTitle": "常见长元音组合",
+      "title": "ai 和 ay",
+      "goal": "认识两种表示长元音 a 的常见组合。",
+      "review": false,
+      "introduces": [
+        "ai",
+        "ay"
+      ],
+      "prerequisites": [
+        "u05-l05"
+      ],
+      "words": [
+        {
+          "text": "rain",
+          "meaning": "雨",
+          "segments": [
+            "r",
+            "ai",
+            "n"
+          ],
+          "pronunciation": [
+            "R",
+            "EY",
+            "N"
+          ]
+        },
+        {
+          "text": "train",
+          "meaning": "火车",
+          "segments": [
+            "t",
+            "r",
+            "ai",
+            "n"
+          ],
+          "pronunciation": [
+            "T",
+            "R",
+            "EY",
+            "N"
+          ]
+        },
+        {
+          "text": "day",
+          "meaning": "白天",
+          "segments": [
+            "d",
+            "ay"
+          ],
+          "pronunciation": [
+            "D",
+            "EY"
+          ]
+        },
+        {
+          "text": "play",
+          "meaning": "玩耍",
+          "segments": [
+            "p",
+            "l",
+            "ay"
+          ],
+          "pronunciation": [
+            "P",
+            "L",
+            "EY"
+          ]
+        }
+      ],
+      "soundPrompt": "rain 里，哪个字母或组合表示 /eɪ/？",
+      "soundOptions": [
+        "r",
+        "ai",
+        "n"
+      ],
+      "soundAnswer": "ai",
+      "soundExplanation": "rain（雨）中，ai 对应 /eɪ/。",
+      "reading": "The kid can play in the day.",
+      "readingMeaning": "孩子可以在白天玩耍。",
+      "supportWords": {
+        "can": "能／会",
+        "in": "在……里面",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "孩子什么时候可以玩？",
+      "readingOptions": [
+        "白天",
+        "半夜",
+        "下雨时"
+      ],
+      "readingAnswer": "白天",
+      "readingExplanation": "in the day 在这句中表示在白天。"
+    },
+    {
+      "id": "u06-l02",
+      "unitId": "unit-06",
+      "unitTitle": "常见长元音组合",
+      "title": "ee 和 ea",
+      "goal": "在本课例词里，ee 和 ea 表示相同的长元音。",
+      "review": false,
+      "introduces": [
+        "ee",
+        "ea"
+      ],
+      "prerequisites": [
+        "u06-l01"
+      ],
+      "words": [
+        {
+          "text": "seed",
+          "meaning": "种子",
+          "segments": [
+            "s",
+            "ee",
+            "d"
+          ],
+          "pronunciation": [
+            "S",
+            "IY",
+            "D"
+          ]
+        },
+        {
+          "text": "feet",
+          "meaning": "脚（复数）",
+          "segments": [
+            "f",
+            "ee",
+            "t"
+          ],
+          "pronunciation": [
+            "F",
+            "IY",
+            "T"
+          ]
+        },
+        {
+          "text": "leaf",
+          "meaning": "叶子",
+          "segments": [
+            "l",
+            "ea",
+            "f"
+          ],
+          "pronunciation": [
+            "L",
+            "IY",
+            "F"
+          ]
+        },
+        {
+          "text": "team",
+          "meaning": "队伍",
+          "segments": [
+            "t",
+            "ea",
+            "m"
+          ],
+          "pronunciation": [
+            "T",
+            "IY",
+            "M"
+          ]
+        }
+      ],
+      "soundPrompt": "seed 里，哪个字母或组合表示 /iː/？",
+      "soundOptions": [
+        "s",
+        "ee",
+        "d"
+      ],
+      "soundAnswer": "ee",
+      "soundExplanation": "seed（种子）中，ee 对应 /iː/。",
+      "reading": "The seed is in the pot.",
+      "readingMeaning": "种子在锅里。",
+      "supportWords": {
+        "in": "在……里面",
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "种子在哪里？",
+      "readingOptions": [
+        "锅里",
+        "脚下",
+        "床上"
+      ],
+      "readingAnswer": "锅里",
+      "readingExplanation": "seed 是种子，pot 在此指锅。"
+    },
+    {
+      "id": "u06-l03",
+      "unitId": "unit-06",
+      "unitTitle": "常见长元音组合",
+      "title": "oa 和 ow",
+      "goal": "在 boat、snow 里认识长元音 o 的组合。",
+      "review": false,
+      "introduces": [
+        "oa",
+        "ow_long"
+      ],
+      "prerequisites": [
+        "u06-l02"
+      ],
+      "words": [
+        {
+          "text": "boat",
+          "meaning": "小船",
+          "segments": [
+            "b",
+            "oa",
+            "t"
+          ],
+          "pronunciation": [
+            "B",
+            "OW",
+            "T"
+          ]
+        },
+        {
+          "text": "coat",
+          "meaning": "外套",
+          "segments": [
+            "c",
+            "oa",
+            "t"
+          ],
+          "pronunciation": [
+            "K",
+            "OW",
+            "T"
+          ]
+        },
+        {
+          "text": "snow",
+          "meaning": "雪",
+          "segments": [
+            "s",
+            "n",
+            "ow_long"
+          ],
+          "pronunciation": [
+            "S",
+            "N",
+            "OW"
+          ]
+        },
+        {
+          "text": "grow",
+          "meaning": "生长",
+          "segments": [
+            "g",
+            "r",
+            "ow_long"
+          ],
+          "pronunciation": [
+            "G",
+            "R",
+            "OW"
+          ]
+        }
+      ],
+      "soundPrompt": "boat 里，哪个字母或组合表示 /oʊ/？",
+      "soundOptions": [
+        "b",
+        "oa",
+        "t"
+      ],
+      "soundAnswer": "oa",
+      "soundExplanation": "boat（小船）中，oa 对应 /oʊ/。",
+      "reading": "The coat is on the boat.",
+      "readingMeaning": "外套在小船上。",
+      "supportWords": {
+        "is": "是／处于",
+        "on": "在……上面",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "小船上有什么？",
+      "readingOptions": [
+        "外套",
+        "种子",
+        "长笛"
+      ],
+      "readingAnswer": "外套",
+      "readingExplanation": "coat 是外套，boat 是小船。"
+    },
+    {
+      "id": "u06-l04",
+      "unitId": "unit-06",
+      "unitTitle": "常见长元音组合",
+      "title": "igh 和词尾 y",
+      "goal": "igh 与部分单音节词尾的 y 都可以表示长元音 i。",
+      "review": false,
+      "introduces": [
+        "igh",
+        "y_long"
+      ],
+      "prerequisites": [
+        "u06-l03"
+      ],
+      "words": [
+        {
+          "text": "light",
+          "meaning": "灯光",
+          "segments": [
+            "l",
+            "igh",
+            "t"
+          ],
+          "pronunciation": [
+            "L",
+            "AY",
+            "T"
+          ]
+        },
+        {
+          "text": "night",
+          "meaning": "夜晚",
+          "segments": [
+            "n",
+            "igh",
+            "t"
+          ],
+          "pronunciation": [
+            "N",
+            "AY",
+            "T"
+          ]
+        },
+        {
+          "text": "sky",
+          "meaning": "天空",
+          "segments": [
+            "s",
+            "k",
+            "y_long"
+          ],
+          "pronunciation": [
+            "S",
+            "K",
+            "AY"
+          ]
+        },
+        {
+          "text": "fly",
+          "meaning": "飞",
+          "segments": [
+            "f",
+            "l",
+            "y_long"
+          ],
+          "pronunciation": [
+            "F",
+            "L",
+            "AY"
+          ]
+        }
+      ],
+      "soundPrompt": "light 里，哪个字母或组合表示 /aɪ/？",
+      "soundOptions": [
+        "l",
+        "igh",
+        "t"
+      ],
+      "soundAnswer": "igh",
+      "soundExplanation": "light（灯光）中，igh 对应 /aɪ/。",
+      "reading": "The light is on at night.",
+      "readingMeaning": "夜晚灯亮着。",
+      "supportWords": {
+        "at": "在",
+        "is": "是／处于",
+        "on": "在……上面",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "灯什么时候亮着？",
+      "readingOptions": [
+        "夜晚",
+        "下雨时",
+        "吃饭时"
+      ],
+      "readingAnswer": "夜晚",
+      "readingExplanation": "at night 表示在夜晚；is on 表示亮着。"
+    },
+    {
+      "id": "u06-l05",
+      "unitId": "unit-06",
+      "unitTitle": "常见长元音组合",
+      "title": "长元音组合迁移",
+      "goal": "把已学组合用到新词，不凭单词长度猜读音。",
+      "review": false,
+      "introduces": [],
+      "prerequisites": [
+        "u06-l04"
+      ],
+      "words": [
+        {
+          "text": "snail",
+          "meaning": "蜗牛",
+          "segments": [
+            "s",
+            "n",
+            "ai",
+            "l"
+          ],
+          "pronunciation": [
+            "S",
+            "N",
+            "EY",
+            "L"
+          ]
+        },
+        {
+          "text": "green",
+          "meaning": "绿色的",
+          "segments": [
+            "g",
+            "r",
+            "ee",
+            "n"
+          ],
+          "pronunciation": [
+            "G",
+            "R",
+            "IY",
+            "N"
+          ]
+        },
+        {
+          "text": "toast",
+          "meaning": "烤面包",
+          "segments": [
+            "t",
+            "oa",
+            "s",
+            "t"
+          ],
+          "pronunciation": [
+            "T",
+            "OW",
+            "S",
+            "T"
+          ]
+        },
+        {
+          "text": "bright",
+          "meaning": "明亮的",
+          "segments": [
+            "b",
+            "r",
+            "igh",
+            "t"
+          ],
+          "pronunciation": [
+            "B",
+            "R",
+            "AY",
+            "T"
+          ]
+        }
+      ],
+      "soundPrompt": "snail 里，哪个字母或组合表示 /eɪ/？",
+      "soundOptions": [
+        "s",
+        "n",
+        "ai",
+        "l"
+      ],
+      "soundAnswer": "ai",
+      "soundExplanation": "snail（蜗牛）中，ai 对应 /eɪ/。",
+      "reading": "The snail is on the green leaf.",
+      "readingMeaning": "蜗牛在绿色的叶子上。",
+      "supportWords": {
+        "is": "是／处于",
+        "on": "在……上面",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "叶子是什么颜色？",
+      "readingOptions": [
+        "绿色",
+        "粉红色",
+        "白色"
+      ],
+      "readingAnswer": "绿色",
+      "readingExplanation": "green 修饰 leaf，表示绿色的叶子。"
+    },
+    {
+      "id": "u07-l01",
+      "unitId": "unit-07",
+      "unitTitle": "含 r 元音与 oo",
+      "title": "ar",
+      "goal": "在美式例词里，ar 包含后面的卷舌音。",
+      "review": false,
+      "introduces": [
+        "ar"
+      ],
+      "prerequisites": [
+        "u06-l05"
+      ],
+      "words": [
+        {
+          "text": "car",
+          "meaning": "小汽车",
+          "segments": [
+            "c",
+            "ar"
+          ],
+          "pronunciation": [
+            "K",
+            "AA",
+            "R"
+          ]
+        },
+        {
+          "text": "farm",
+          "meaning": "农场",
+          "segments": [
+            "f",
+            "ar",
+            "m"
+          ],
+          "pronunciation": [
+            "F",
+            "AA",
+            "R",
+            "M"
+          ]
+        },
+        {
+          "text": "park",
+          "meaning": "公园",
+          "segments": [
+            "p",
+            "ar",
+            "k"
+          ],
+          "pronunciation": [
+            "P",
+            "AA",
+            "R",
+            "K"
+          ]
+        },
+        {
+          "text": "star",
+          "meaning": "星星",
+          "segments": [
+            "s",
+            "t",
+            "ar"
+          ],
+          "pronunciation": [
+            "S",
+            "T",
+            "AA",
+            "R"
+          ]
+        }
+      ],
+      "soundPrompt": "car 里，哪个字母或组合表示 /ɑɹ/？",
+      "soundOptions": [
+        "c",
+        "ar"
+      ],
+      "soundAnswer": "ar",
+      "soundExplanation": "car（小汽车）中，ar 对应 /ɑɹ/。",
+      "reading": "The car is at the farm.",
+      "readingMeaning": "小汽车在农场。",
+      "supportWords": {
+        "at": "在",
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "小汽车在哪里？",
+      "readingOptions": [
+        "农场",
+        "公园",
+        "银行"
+      ],
+      "readingAnswer": "农场",
+      "readingExplanation": "at the farm 表示在农场。"
+    },
+    {
+      "id": "u07-l02",
+      "unitId": "unit-07",
+      "unitTitle": "含 r 元音与 oo",
+      "title": "or",
+      "goal": "在 fork、corn 里，把 or 和前后辅音连起来。",
+      "review": false,
+      "introduces": [
+        "or"
+      ],
+      "prerequisites": [
+        "u07-l01"
+      ],
+      "words": [
+        {
+          "text": "fork",
+          "meaning": "叉子",
+          "segments": [
+            "f",
+            "or",
+            "k"
+          ],
+          "pronunciation": [
+            "F",
+            "AO",
+            "R",
+            "K"
+          ]
+        },
+        {
+          "text": "corn",
+          "meaning": "玉米",
+          "segments": [
+            "c",
+            "or",
+            "n"
+          ],
+          "pronunciation": [
+            "K",
+            "AO",
+            "R",
+            "N"
+          ]
+        },
+        {
+          "text": "horn",
+          "meaning": "喇叭",
+          "segments": [
+            "h",
+            "or",
+            "n"
+          ],
+          "pronunciation": [
+            "HH",
+            "AO",
+            "R",
+            "N"
+          ]
+        },
+        {
+          "text": "storm",
+          "meaning": "暴风雨",
+          "segments": [
+            "s",
+            "t",
+            "or",
+            "m"
+          ],
+          "pronunciation": [
+            "S",
+            "T",
+            "AO",
+            "R",
+            "M"
+          ]
+        }
+      ],
+      "soundPrompt": "fork 里，哪个字母或组合表示 /ɔɹ/？",
+      "soundOptions": [
+        "f",
+        "or",
+        "k"
+      ],
+      "soundAnswer": "or",
+      "soundExplanation": "fork（叉子）中，or 对应 /ɔɹ/。",
+      "reading": "The corn is on the fork.",
+      "readingMeaning": "玉米在叉子上。",
+      "supportWords": {
+        "is": "是／处于",
+        "on": "在……上面",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "叉子上有什么？",
+      "readingOptions": [
+        "玉米",
+        "蛋糕",
+        "李子"
+      ],
+      "readingAnswer": "玉米",
+      "readingExplanation": "corn 是玉米。"
+    },
+    {
+      "id": "u07-l03",
+      "unitId": "unit-07",
+      "unitTitle": "含 r 元音与 oo",
+      "title": "er、ir 和 ur",
+      "goal": "不同拼写也可以表示同样的卷舌元音。",
+      "review": false,
+      "introduces": [
+        "er",
+        "ir",
+        "ur"
+      ],
+      "prerequisites": [
+        "u07-l02"
+      ],
+      "words": [
+        {
+          "text": "her",
+          "meaning": "她的",
+          "segments": [
+            "h",
+            "er"
+          ],
+          "pronunciation": [
+            "HH",
+            "ER"
+          ]
+        },
+        {
+          "text": "fern",
+          "meaning": "蕨类植物",
+          "segments": [
+            "f",
+            "er",
+            "n"
+          ],
+          "pronunciation": [
+            "F",
+            "ER",
+            "N"
+          ]
+        },
+        {
+          "text": "bird",
+          "meaning": "鸟",
+          "segments": [
+            "b",
+            "ir",
+            "d"
+          ],
+          "pronunciation": [
+            "B",
+            "ER",
+            "D"
+          ]
+        },
+        {
+          "text": "turn",
+          "meaning": "转弯",
+          "segments": [
+            "t",
+            "ur",
+            "n"
+          ],
+          "pronunciation": [
+            "T",
+            "ER",
+            "N"
+          ]
+        }
+      ],
+      "soundPrompt": "her 里，哪个字母或组合表示 /ɝ/？",
+      "soundOptions": [
+        "h",
+        "er"
+      ],
+      "soundAnswer": "er",
+      "soundExplanation": "her（她的）中，er 对应 /ɝ/。",
+      "reading": "The bird is in the fern.",
+      "readingMeaning": "鸟在蕨类植物里。",
+      "supportWords": {
+        "in": "在……里面",
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "什么在植物里？",
+      "readingOptions": [
+        "鸟",
+        "螃蟹",
+        "狐狸"
+      ],
+      "readingAnswer": "鸟",
+      "readingExplanation": "The bird 指鸟，fern 是一种植物。"
+    },
+    {
+      "id": "u07-l04",
+      "unitId": "unit-07",
+      "unitTitle": "含 r 元音与 oo",
+      "title": "oo 的长音",
+      "goal": "moon、food 中的 oo 读长音。",
+      "review": false,
+      "introduces": [
+        "oo_long"
+      ],
+      "prerequisites": [
+        "u07-l03"
+      ],
+      "words": [
+        {
+          "text": "moon",
+          "meaning": "月亮",
+          "segments": [
+            "m",
+            "oo_long",
+            "n"
+          ],
+          "pronunciation": [
+            "M",
+            "UW",
+            "N"
+          ]
+        },
+        {
+          "text": "food",
+          "meaning": "食物",
+          "segments": [
+            "f",
+            "oo_long",
+            "d"
+          ],
+          "pronunciation": [
+            "F",
+            "UW",
+            "D"
+          ]
+        },
+        {
+          "text": "boot",
+          "meaning": "靴子",
+          "segments": [
+            "b",
+            "oo_long",
+            "t"
+          ],
+          "pronunciation": [
+            "B",
+            "UW",
+            "T"
+          ]
+        },
+        {
+          "text": "room",
+          "meaning": "房间",
+          "segments": [
+            "r",
+            "oo_long",
+            "m"
+          ],
+          "pronunciation": [
+            "R",
+            "UW",
+            "M"
+          ]
+        }
+      ],
+      "soundPrompt": "moon 里，哪个字母或组合表示 /uː/？",
+      "soundOptions": [
+        "m",
+        "oo",
+        "n"
+      ],
+      "soundAnswer": "oo",
+      "soundExplanation": "moon（月亮）中，oo 对应 /uː/。",
+      "reading": "The food is in the room.",
+      "readingMeaning": "食物在房间里。",
+      "supportWords": {
+        "in": "在……里面",
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "食物在哪里？",
+      "readingOptions": [
+        "房间里",
+        "公园里",
+        "车里"
+      ],
+      "readingAnswer": "房间里",
+      "readingExplanation": "in the room 表示在房间里。"
+    },
+    {
+      "id": "u07-l05",
+      "unitId": "unit-07",
+      "unitTitle": "含 r 元音与 oo",
+      "title": "oo 的短音",
+      "goal": "book、foot 的 oo 与 moon 的 oo 区分。",
+      "review": false,
+      "introduces": [
+        "oo_short"
+      ],
+      "prerequisites": [
+        "u07-l04"
+      ],
+      "words": [
+        {
+          "text": "book",
+          "meaning": "书",
+          "segments": [
+            "b",
+            "oo_short",
+            "k"
+          ],
+          "pronunciation": [
+            "B",
+            "UH",
+            "K"
+          ]
+        },
+        {
+          "text": "look",
+          "meaning": "看",
+          "segments": [
+            "l",
+            "oo_short",
+            "k"
+          ],
+          "pronunciation": [
+            "L",
+            "UH",
+            "K"
+          ]
+        },
+        {
+          "text": "foot",
+          "meaning": "脚",
+          "segments": [
+            "f",
+            "oo_short",
+            "t"
+          ],
+          "pronunciation": [
+            "F",
+            "UH",
+            "T"
+          ]
+        },
+        {
+          "text": "wood",
+          "meaning": "木头",
+          "segments": [
+            "w",
+            "oo_short",
+            "d"
+          ],
+          "pronunciation": [
+            "W",
+            "UH",
+            "D"
+          ]
+        }
+      ],
+      "soundPrompt": "book 里，哪个字母或组合表示 /ʊ/？",
+      "soundOptions": [
+        "b",
+        "oo",
+        "k"
+      ],
+      "soundAnswer": "oo",
+      "soundExplanation": "book（书）中，oo 对应 /ʊ/。",
+      "reading": "Look at the book.",
+      "readingMeaning": "看这本书。",
+      "supportWords": {
+        "at": "在",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "短句让你看什么？",
+      "readingOptions": [
+        "书",
+        "月亮",
+        "靴子"
+      ],
+      "readingAnswer": "书",
+      "readingExplanation": "Look at 表示看，book 是书。"
+    },
+    {
+      "id": "u07-l06",
+      "unitId": "unit-07",
+      "unitTitle": "含 r 元音与 oo",
+      "title": "含 r 元音与 oo 复习",
+      "goal": "回到已学词，辨认不同的元音组合。",
+      "review": true,
+      "introduces": [],
+      "prerequisites": [
+        "u07-l05"
+      ],
+      "words": [
+        {
+          "text": "car",
+          "meaning": "小汽车",
+          "segments": [
+            "c",
+            "ar"
+          ],
+          "pronunciation": [
+            "K",
+            "AA",
+            "R"
+          ]
+        },
+        {
+          "text": "fork",
+          "meaning": "叉子",
+          "segments": [
+            "f",
+            "or",
+            "k"
+          ],
+          "pronunciation": [
+            "F",
+            "AO",
+            "R",
+            "K"
+          ]
+        },
+        {
+          "text": "bird",
+          "meaning": "鸟",
+          "segments": [
+            "b",
+            "ir",
+            "d"
+          ],
+          "pronunciation": [
+            "B",
+            "ER",
+            "D"
+          ]
+        },
+        {
+          "text": "moon",
+          "meaning": "月亮",
+          "segments": [
+            "m",
+            "oo_long",
+            "n"
+          ],
+          "pronunciation": [
+            "M",
+            "UW",
+            "N"
+          ]
+        },
+        {
+          "text": "book",
+          "meaning": "书",
+          "segments": [
+            "b",
+            "oo_short",
+            "k"
+          ],
+          "pronunciation": [
+            "B",
+            "UH",
+            "K"
+          ]
+        }
+      ],
+      "soundPrompt": "car 里，哪个字母或组合表示 /ɑɹ/？",
+      "soundOptions": [
+        "c",
+        "ar"
+      ],
+      "soundAnswer": "ar",
+      "soundExplanation": "car（小汽车）中，ar 对应 /ɑɹ/。",
+      "reading": "The book is in the car.",
+      "readingMeaning": "书在小汽车里。",
+      "supportWords": {
+        "in": "在……里面",
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "小汽车里有什么？",
+      "readingOptions": [
+        "书",
+        "月亮",
+        "玉米"
+      ],
+      "readingAnswer": "书",
+      "readingExplanation": "The book 是短句中的物品。"
+    },
+    {
+      "id": "u08-l01",
+      "unitId": "unit-08",
+      "unitTitle": "更多常见拼写",
+      "title": "ou 和 ow 的另一种音",
+      "goal": "在 out、cow 里，元音从一个位置滑向另一个位置。",
+      "review": false,
+      "introduces": [
+        "ou",
+        "ow"
+      ],
+      "prerequisites": [
+        "u07-l06"
+      ],
+      "words": [
+        {
+          "text": "out",
+          "meaning": "在外面",
+          "segments": [
+            "ou",
+            "t"
+          ],
+          "pronunciation": [
+            "AW",
+            "T"
+          ]
+        },
+        {
+          "text": "mouth",
+          "meaning": "嘴",
+          "segments": [
+            "m",
+            "ou",
+            "th"
+          ],
+          "pronunciation": [
+            "M",
+            "AW",
+            "TH"
+          ]
+        },
+        {
+          "text": "cow",
+          "meaning": "奶牛",
+          "segments": [
+            "c",
+            "ow"
+          ],
+          "pronunciation": [
+            "K",
+            "AW"
+          ]
+        },
+        {
+          "text": "town",
+          "meaning": "城镇",
+          "segments": [
+            "t",
+            "ow",
+            "n"
+          ],
+          "pronunciation": [
+            "T",
+            "AW",
+            "N"
+          ]
+        }
+      ],
+      "soundPrompt": "out 里，哪个字母或组合表示 /aʊ/？",
+      "soundOptions": [
+        "ou",
+        "t"
+      ],
+      "soundAnswer": "ou",
+      "soundExplanation": "out（在外面）中，ou 对应 /aʊ/。",
+      "reading": "The cow is out.",
+      "readingMeaning": "奶牛在外面。",
+      "supportWords": {
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "奶牛在哪里？",
+      "readingOptions": [
+        "外面",
+        "房间里",
+        "车里"
+      ],
+      "readingAnswer": "外面",
+      "readingExplanation": "out 在这里表示在外面。"
+    },
+    {
+      "id": "u08-l02",
+      "unitId": "unit-08",
+      "unitTitle": "更多常见拼写",
+      "title": "oi 和 oy",
+      "goal": "coin、boy 中的元音滑音相同，拼写位置不同。",
+      "review": false,
+      "introduces": [
+        "oi",
+        "oy"
+      ],
+      "prerequisites": [
+        "u08-l01"
+      ],
+      "words": [
+        {
+          "text": "coin",
+          "meaning": "硬币",
+          "segments": [
+            "c",
+            "oi",
+            "n"
+          ],
+          "pronunciation": [
+            "K",
+            "OY",
+            "N"
+          ]
+        },
+        {
+          "text": "soil",
+          "meaning": "土壤",
+          "segments": [
+            "s",
+            "oi",
+            "l"
+          ],
+          "pronunciation": [
+            "S",
+            "OY",
+            "L"
+          ]
+        },
+        {
+          "text": "boy",
+          "meaning": "男孩",
+          "segments": [
+            "b",
+            "oy"
+          ],
+          "pronunciation": [
+            "B",
+            "OY"
+          ]
+        },
+        {
+          "text": "toy",
+          "meaning": "玩具",
+          "segments": [
+            "t",
+            "oy"
+          ],
+          "pronunciation": [
+            "T",
+            "OY"
+          ]
+        }
+      ],
+      "soundPrompt": "coin 里，哪个字母或组合表示 /ɔɪ/？",
+      "soundOptions": [
+        "c",
+        "oi",
+        "n"
+      ],
+      "soundAnswer": "oi",
+      "soundExplanation": "coin（硬币）中，oi 对应 /ɔɪ/。",
+      "reading": "The boy has a toy.",
+      "readingMeaning": "男孩有一个玩具。",
+      "supportWords": {
+        "a": "一个（冠词）",
+        "has": "有",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "男孩有什么？",
+      "readingOptions": [
+        "玩具",
+        "硬币",
+        "书"
+      ],
+      "readingAnswer": "玩具",
+      "readingExplanation": "has a toy 表示有一个玩具。"
+    },
+    {
+      "id": "u08-l03",
+      "unitId": "unit-08",
+      "unitTitle": "更多常见拼写",
+      "title": "aw 和 au",
+      "goal": "在所选例词里练习 aw、au；其他词可能有不同读法。",
+      "review": false,
+      "introduces": [
+        "aw",
+        "au"
+      ],
+      "prerequisites": [
+        "u08-l02"
+      ],
+      "words": [
+        {
+          "text": "saw",
+          "meaning": "锯子",
+          "segments": [
+            "s",
+            "aw"
+          ],
+          "pronunciation": [
+            "S",
+            "AO"
+          ]
+        },
+        {
+          "text": "paw",
+          "meaning": "爪子",
+          "segments": [
+            "p",
+            "aw"
+          ],
+          "pronunciation": [
+            "P",
+            "AO"
+          ]
+        },
+        {
+          "text": "haul",
+          "meaning": "拖运",
+          "segments": [
+            "h",
+            "au",
+            "l"
+          ],
+          "pronunciation": [
+            "HH",
+            "AO",
+            "L"
+          ]
+        },
+        {
+          "text": "launch",
+          "meaning": "发射",
+          "segments": [
+            "l",
+            "au",
+            "n",
+            "ch"
+          ],
+          "pronunciation": [
+            "L",
+            "AO",
+            "N",
+            "CH"
+          ]
+        }
+      ],
+      "soundPrompt": "saw 里，哪个字母或组合表示 /ɔ/？",
+      "soundOptions": [
+        "s",
+        "aw"
+      ],
+      "soundAnswer": "aw",
+      "soundExplanation": "saw（锯子）中，aw 对应 /ɔ/。",
+      "reading": "The saw is in the box.",
+      "readingMeaning": "锯子在盒子里。",
+      "supportWords": {
+        "in": "在……里面",
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "盒子里是什么？",
+      "readingOptions": [
+        "锯子",
+        "玩具",
+        "玉米"
+      ],
+      "readingAnswer": "锯子",
+      "readingExplanation": "saw 在这里是锯子；工具应由大人操作。"
+    },
+    {
+      "id": "u08-l04",
+      "unitId": "unit-08",
+      "unitTitle": "更多常见拼写",
+      "title": "c 和 g 的另一种音",
+      "goal": "结合后面的字母比较 cent、gem，保留例外意识。",
+      "review": false,
+      "introduces": [
+        "c_soft",
+        "g_soft",
+        "y_short"
+      ],
+      "prerequisites": [
+        "u08-l03"
+      ],
+      "words": [
+        {
+          "text": "cent",
+          "meaning": "分（货币单位）",
+          "segments": [
+            "c_soft",
+            "e",
+            "n",
+            "t"
+          ],
+          "pronunciation": [
+            "S",
+            "EH",
+            "N",
+            "T"
+          ]
+        },
+        {
+          "text": "cell",
+          "meaning": "小隔间",
+          "segments": [
+            "c_soft",
+            "e",
+            "ll"
+          ],
+          "pronunciation": [
+            "S",
+            "EH",
+            "L"
+          ]
+        },
+        {
+          "text": "gem",
+          "meaning": "宝石",
+          "segments": [
+            "g_soft",
+            "e",
+            "m"
+          ],
+          "pronunciation": [
+            "JH",
+            "EH",
+            "M"
+          ]
+        },
+        {
+          "text": "gym",
+          "meaning": "体育馆",
+          "segments": [
+            "g_soft",
+            "y_short",
+            "m"
+          ],
+          "pronunciation": [
+            "JH",
+            "IH",
+            "M"
+          ]
+        }
+      ],
+      "soundPrompt": "cent 里，哪个字母或组合表示 /s/？",
+      "soundOptions": [
+        "c",
+        "e",
+        "n",
+        "t"
+      ],
+      "soundAnswer": "c",
+      "soundExplanation": "cent（分（货币单位））中，c 对应 /s/。",
+      "reading": "The gem is in the box.",
+      "readingMeaning": "宝石在盒子里。",
+      "supportWords": {
+        "in": "在……里面",
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "什么在盒子里？",
+      "readingOptions": [
+        "宝石",
+        "锯子",
+        "叶子"
+      ],
+      "readingAnswer": "宝石",
+      "readingExplanation": "gem 的 g 和 jam 的 j 在这些例词里读相同的音。"
+    },
+    {
+      "id": "u08-l05",
+      "unitId": "unit-08",
+      "unitTitle": "更多常见拼写",
+      "title": "ph 和 wh",
+      "goal": "phone 的 ph 读 /f/；本课美式 wh 读 /w/。",
+      "review": false,
+      "introduces": [
+        "ph",
+        "wh"
+      ],
+      "prerequisites": [
+        "u08-l04"
+      ],
+      "words": [
+        {
+          "text": "phone",
+          "meaning": "电话",
+          "segments": [
+            "ph",
+            "o_long",
+            "n",
+            "silent_e"
+          ],
+          "pronunciation": [
+            "F",
+            "OW",
+            "N"
+          ]
+        },
+        {
+          "text": "whip",
+          "meaning": "鞭子",
+          "segments": [
+            "wh",
+            "i",
+            "p"
+          ],
+          "pronunciation": [
+            "W",
+            "IH",
+            "P"
+          ]
+        },
+        {
+          "text": "when",
+          "meaning": "什么时候",
+          "segments": [
+            "wh",
+            "e",
+            "n"
+          ],
+          "pronunciation": [
+            "W",
+            "EH",
+            "N"
+          ]
+        },
+        {
+          "text": "whale",
+          "meaning": "鲸",
+          "segments": [
+            "wh",
+            "a_long",
+            "l",
+            "silent_e"
+          ],
+          "pronunciation": [
+            "W",
+            "EY",
+            "L"
+          ]
+        }
+      ],
+      "soundPrompt": "phone 里，哪个字母或组合表示 /f/？",
+      "soundOptions": [
+        "ph",
+        "o",
+        "n",
+        "e"
+      ],
+      "soundAnswer": "ph",
+      "soundExplanation": "phone（电话）中，ph 对应 /f/。",
+      "reading": "The whale is big.",
+      "readingMeaning": "鲸很大。",
+      "supportWords": {
+        "big": "大的",
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "短句怎样描述鲸？",
+      "readingOptions": [
+        "很大",
+        "很小",
+        "很瘦"
+      ],
+      "readingAnswer": "很大",
+      "readingExplanation": "big 表示大的。"
+    },
+    {
+      "id": "u08-l06",
+      "unitId": "unit-08",
+      "unitTitle": "更多常见拼写",
+      "title": "组合拼读迁移",
+      "goal": "把元音组合和辅音组合放在一起，尝试新词。",
+      "review": false,
+      "introduces": [],
+      "prerequisites": [
+        "u08-l05"
+      ],
+      "words": [
+        {
+          "text": "cloud",
+          "meaning": "云",
+          "segments": [
+            "c",
+            "l",
+            "ou",
+            "d"
+          ],
+          "pronunciation": [
+            "K",
+            "L",
+            "AW",
+            "D"
+          ]
+        },
+        {
+          "text": "scarf",
+          "meaning": "围巾",
+          "segments": [
+            "s",
+            "c",
+            "ar",
+            "f"
+          ],
+          "pronunciation": [
+            "S",
+            "K",
+            "AA",
+            "R",
+            "F"
+          ]
+        },
+        {
+          "text": "wheel",
+          "meaning": "轮子",
+          "segments": [
+            "wh",
+            "ee",
+            "l"
+          ],
+          "pronunciation": [
+            "W",
+            "IY",
+            "L"
+          ]
+        },
+        {
+          "text": "sharp",
+          "meaning": "锋利的",
+          "segments": [
+            "sh",
+            "ar",
+            "p"
+          ],
+          "pronunciation": [
+            "SH",
+            "AA",
+            "R",
+            "P"
+          ]
+        }
+      ],
+      "soundPrompt": "cloud 里，哪个字母或组合表示 /aʊ/？",
+      "soundOptions": [
+        "c",
+        "l",
+        "ou",
+        "d"
+      ],
+      "soundAnswer": "ou",
+      "soundExplanation": "cloud（云）中，ou 对应 /aʊ/。",
+      "reading": "The scarf is on the wheel.",
+      "readingMeaning": "围巾在轮子上。",
+      "supportWords": {
+        "is": "是／处于",
+        "on": "在……上面",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "围巾在哪里？",
+      "readingOptions": [
+        "轮子上",
+        "云里",
+        "体育馆里"
+      ],
+      "readingAnswer": "轮子上",
+      "readingExplanation": "on the wheel 表示在轮子上。"
+    },
+    {
+      "id": "u09-l01",
+      "unitId": "unit-09",
+      "unitTitle": "词尾变化与连续阅读",
+      "title": "复数词尾 s",
+      "goal": "比较 cats 的 /s/ 和 pigs 的 /z/，不额外加元音。",
+      "review": false,
+      "introduces": [],
+      "prerequisites": [
+        "u08-l06"
+      ],
+      "words": [
+        {
+          "text": "cats",
+          "meaning": "猫（复数）",
+          "segments": [
+            "c",
+            "a",
+            "t",
+            "s"
+          ],
+          "pronunciation": [
+            "K",
+            "AE",
+            "T",
+            "S"
+          ]
+        },
+        {
+          "text": "maps",
+          "meaning": "地图（复数）",
+          "segments": [
+            "m",
+            "a",
+            "p",
+            "s"
+          ],
+          "pronunciation": [
+            "M",
+            "AE",
+            "P",
+            "S"
+          ]
+        },
+        {
+          "text": "pigs",
+          "meaning": "猪（复数）",
+          "segments": [
+            "p",
+            "i",
+            "g",
+            "s_z"
+          ],
+          "pronunciation": [
+            "P",
+            "IH",
+            "G",
+            "Z"
+          ]
+        },
+        {
+          "text": "beds",
+          "meaning": "床（复数）",
+          "segments": [
+            "b",
+            "e",
+            "d",
+            "s_z"
+          ],
+          "pronunciation": [
+            "B",
+            "EH",
+            "D",
+            "Z"
+          ]
+        }
+      ],
+      "soundPrompt": "cats 里，哪个字母或组合表示 /s/？",
+      "soundOptions": [
+        "c",
+        "a",
+        "t",
+        "s"
+      ],
+      "soundAnswer": "s",
+      "soundExplanation": "cats（猫（复数））中，s 对应 /s/。",
+      "reading": "The cats sit on the beds.",
+      "readingMeaning": "猫们坐在床上。",
+      "supportWords": {
+        "on": "在……上面",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "猫们坐在哪里？",
+      "readingOptions": [
+        "床上",
+        "地图上",
+        "小船上"
+      ],
+      "readingAnswer": "床上",
+      "readingExplanation": "cats、beds 都用了复数形式，sit 在这里表示坐。"
+    },
+    {
+      "id": "u09-l02",
+      "unitId": "unit-09",
+      "unitTitle": "词尾变化与连续阅读",
+      "title": "复数词尾 es",
+      "goal": "在这些词尾，es 多读一个音节。",
+      "review": false,
+      "introduces": [
+        "es"
+      ],
+      "prerequisites": [
+        "u09-l01"
+      ],
+      "words": [
+        {
+          "text": "buses",
+          "meaning": "公共汽车（复数）",
+          "segments": [
+            "b",
+            "u",
+            "s",
+            "es"
+          ],
+          "pronunciation": [
+            "B",
+            "AH",
+            "S",
+            "IH",
+            "Z"
+          ]
+        },
+        {
+          "text": "boxes",
+          "meaning": "盒子（复数）",
+          "segments": [
+            "b",
+            "o",
+            "x",
+            "es"
+          ],
+          "pronunciation": [
+            "B",
+            "AA",
+            "K",
+            "S",
+            "IH",
+            "Z"
+          ]
+        },
+        {
+          "text": "dishes",
+          "meaning": "盘子（复数）",
+          "segments": [
+            "d",
+            "i",
+            "sh",
+            "es"
+          ],
+          "pronunciation": [
+            "D",
+            "IH",
+            "SH",
+            "IH",
+            "Z"
+          ]
+        },
+        {
+          "text": "wishes",
+          "meaning": "愿望（复数）",
+          "segments": [
+            "w",
+            "i",
+            "sh",
+            "es"
+          ],
+          "pronunciation": [
+            "W",
+            "IH",
+            "SH",
+            "IH",
+            "Z"
+          ]
+        }
+      ],
+      "soundPrompt": "buses 里，哪个字母或组合表示 /ɪz/？",
+      "soundOptions": [
+        "b",
+        "u",
+        "s",
+        "es"
+      ],
+      "soundAnswer": "es",
+      "soundExplanation": "buses（公共汽车（复数））中，es 对应 /ɪz/。",
+      "reading": "The dishes are in the boxes.",
+      "readingMeaning": "盘子在盒子里。",
+      "supportWords": {
+        "are": "是／处于（复数）",
+        "in": "在……里面",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "盒子里有什么？",
+      "readingOptions": [
+        "盘子",
+        "公共汽车",
+        "书"
+      ],
+      "readingAnswer": "盘子",
+      "readingExplanation": "dishes 指盘子，boxes 指盒子。"
+    },
+    {
+      "id": "u09-l03",
+      "unitId": "unit-09",
+      "unitTitle": "词尾变化与连续阅读",
+      "title": "过去式 ed 的两种音",
+      "goal": "听 packed 的 /t/ 和 played 的 /d/，不另加音节。",
+      "review": false,
+      "introduces": [
+        "ed_t",
+        "ed_d"
+      ],
+      "prerequisites": [
+        "u09-l02"
+      ],
+      "words": [
+        {
+          "text": "packed",
+          "meaning": "打包了",
+          "segments": [
+            "p",
+            "a",
+            "ck",
+            "ed_t"
+          ],
+          "pronunciation": [
+            "P",
+            "AE",
+            "K",
+            "T"
+          ]
+        },
+        {
+          "text": "jumped",
+          "meaning": "跳了",
+          "segments": [
+            "j",
+            "u",
+            "m",
+            "p",
+            "ed_t"
+          ],
+          "pronunciation": [
+            "JH",
+            "AH",
+            "M",
+            "P",
+            "T"
+          ]
+        },
+        {
+          "text": "played",
+          "meaning": "玩过了",
+          "segments": [
+            "p",
+            "l",
+            "ay",
+            "ed_d"
+          ],
+          "pronunciation": [
+            "P",
+            "L",
+            "EY",
+            "D"
+          ]
+        },
+        {
+          "text": "cleaned",
+          "meaning": "清洁过了",
+          "segments": [
+            "c",
+            "l",
+            "ea",
+            "n",
+            "ed_d"
+          ],
+          "pronunciation": [
+            "K",
+            "L",
+            "IY",
+            "N",
+            "D"
+          ]
+        }
+      ],
+      "soundPrompt": "packed 里，哪个字母或组合表示 /t/？",
+      "soundOptions": [
+        "p",
+        "a",
+        "ck",
+        "ed"
+      ],
+      "soundAnswer": "ed",
+      "soundExplanation": "packed（打包了）中，ed 对应 /t/。",
+      "reading": "The kid played in the park.",
+      "readingMeaning": "孩子在公园里玩过了。",
+      "supportWords": {
+        "in": "在……里面",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "孩子在哪里玩过？",
+      "readingOptions": [
+        "公园",
+        "体育馆",
+        "车里"
+      ],
+      "readingAnswer": "公园",
+      "readingExplanation": "played 表示过去玩过了。"
+    },
+    {
+      "id": "u09-l04",
+      "unitId": "unit-09",
+      "unitTitle": "词尾变化与连续阅读",
+      "title": "过去式 ed 增加一个音节",
+      "goal": "词根以 /t/、/d/ 结尾时，本课 ed 读 /ɪd/。",
+      "review": false,
+      "introduces": [
+        "ed_id"
+      ],
+      "prerequisites": [
+        "u09-l03"
+      ],
+      "words": [
+        {
+          "text": "painted",
+          "meaning": "涂过颜色了",
+          "segments": [
+            "p",
+            "ai",
+            "n",
+            "t",
+            "ed_id"
+          ],
+          "pronunciation": [
+            "P",
+            "EY",
+            "N",
+            "T",
+            "IH",
+            "D"
+          ]
+        },
+        {
+          "text": "landed",
+          "meaning": "着陆了",
+          "segments": [
+            "l",
+            "a",
+            "n",
+            "d",
+            "ed_id"
+          ],
+          "pronunciation": [
+            "L",
+            "AE",
+            "N",
+            "D",
+            "IH",
+            "D"
+          ]
+        },
+        {
+          "text": "rested",
+          "meaning": "休息过了",
+          "segments": [
+            "r",
+            "e",
+            "s",
+            "t",
+            "ed_id"
+          ],
+          "pronunciation": [
+            "R",
+            "EH",
+            "S",
+            "T",
+            "IH",
+            "D"
+          ]
+        },
+        {
+          "text": "lifted",
+          "meaning": "举起过了",
+          "segments": [
+            "l",
+            "i",
+            "f",
+            "t",
+            "ed_id"
+          ],
+          "pronunciation": [
+            "L",
+            "IH",
+            "F",
+            "T",
+            "IH",
+            "D"
+          ]
+        }
+      ],
+      "soundPrompt": "painted 里，哪个字母或组合表示 /ɪd/？",
+      "soundOptions": [
+        "p",
+        "ai",
+        "n",
+        "t",
+        "ed"
+      ],
+      "soundAnswer": "ed",
+      "soundExplanation": "painted（涂过颜色了）中，ed 对应 /ɪd/。",
+      "reading": "The kid painted the box.",
+      "readingMeaning": "孩子给盒子涂过颜色了。",
+      "supportWords": {
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "孩子给什么涂了颜色？",
+      "readingOptions": [
+        "盒子",
+        "奶牛",
+        "云"
+      ],
+      "readingAnswer": "盒子",
+      "readingExplanation": "painted the box 表示给盒子涂过颜色。"
+    },
+    {
+      "id": "u09-l05",
+      "unitId": "unit-09",
+      "unitTitle": "词尾变化与连续阅读",
+      "title": "ing 与双写字母",
+      "goal": "读词尾 ing，双写辅音仍保留一个声音。",
+      "review": false,
+      "introduces": [
+        "tt",
+        "ing",
+        "nn",
+        "pp",
+        "mm"
+      ],
+      "prerequisites": [
+        "u09-l04"
+      ],
+      "words": [
+        {
+          "text": "sitting",
+          "meaning": "正在坐",
+          "segments": [
+            "s",
+            "i",
+            "tt",
+            "ing"
+          ],
+          "pronunciation": [
+            "S",
+            "IH",
+            "T",
+            "IH",
+            "NG"
+          ]
+        },
+        {
+          "text": "running",
+          "meaning": "正在跑",
+          "segments": [
+            "r",
+            "u",
+            "nn",
+            "ing"
+          ],
+          "pronunciation": [
+            "R",
+            "AH",
+            "N",
+            "IH",
+            "NG"
+          ]
+        },
+        {
+          "text": "hopping",
+          "meaning": "正在单脚跳",
+          "segments": [
+            "h",
+            "o",
+            "pp",
+            "ing"
+          ],
+          "pronunciation": [
+            "HH",
+            "AA",
+            "P",
+            "IH",
+            "NG"
+          ]
+        },
+        {
+          "text": "swimming",
+          "meaning": "正在游泳",
+          "segments": [
+            "s",
+            "w",
+            "i",
+            "mm",
+            "ing"
+          ],
+          "pronunciation": [
+            "S",
+            "W",
+            "IH",
+            "M",
+            "IH",
+            "NG"
+          ]
+        }
+      ],
+      "soundPrompt": "sitting 里，哪个字母或组合表示 /ɪŋ/？",
+      "soundOptions": [
+        "s",
+        "i",
+        "tt",
+        "ing"
+      ],
+      "soundAnswer": "ing",
+      "soundExplanation": "sitting（正在坐）中，ing 对应 /ɪŋ/。",
+      "reading": "The kid is swimming.",
+      "readingMeaning": "孩子正在游泳。",
+      "supportWords": {
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "孩子正在做什么？",
+      "readingOptions": [
+        "游泳",
+        "坐着",
+        "跑步"
+      ],
+      "readingAnswer": "游泳",
+      "readingExplanation": "is swimming 表示正在游泳。"
+    },
+    {
+      "id": "u09-l06",
+      "unitId": "unit-09",
+      "unitTitle": "词尾变化与连续阅读",
+      "title": "把规则用到连续阅读",
+      "goal": "组合已经认识的声音块，把词放回有意义的短句。",
+      "review": false,
+      "introduces": [],
+      "prerequisites": [
+        "u09-l05"
+      ],
+      "words": [
+        {
+          "text": "floating",
+          "meaning": "正在漂浮",
+          "segments": [
+            "f",
+            "l",
+            "oa",
+            "t",
+            "ing"
+          ],
+          "pronunciation": [
+            "F",
+            "L",
+            "OW",
+            "T",
+            "IH",
+            "NG"
+          ]
+        },
+        {
+          "text": "brushes",
+          "meaning": "刷子（复数）",
+          "segments": [
+            "b",
+            "r",
+            "u",
+            "sh",
+            "es"
+          ],
+          "pronunciation": [
+            "B",
+            "R",
+            "AH",
+            "SH",
+            "IH",
+            "Z"
+          ]
+        },
+        {
+          "text": "farming",
+          "meaning": "务农",
+          "segments": [
+            "f",
+            "ar",
+            "m",
+            "ing"
+          ],
+          "pronunciation": [
+            "F",
+            "AA",
+            "R",
+            "M",
+            "IH",
+            "NG"
+          ]
+        },
+        {
+          "text": "shining",
+          "meaning": "正在发光",
+          "segments": [
+            "sh",
+            "i_long",
+            "n",
+            "ing"
+          ],
+          "pronunciation": [
+            "SH",
+            "AY",
+            "N",
+            "IH",
+            "NG"
+          ]
+        }
+      ],
+      "soundPrompt": "floating 里，哪个字母或组合表示 /ɪŋ/？",
+      "soundOptions": [
+        "f",
+        "l",
+        "oa",
+        "t",
+        "ing"
+      ],
+      "soundAnswer": "ing",
+      "soundExplanation": "floating（正在漂浮）中，ing 对应 /ɪŋ/。",
+      "reading": "The boat is floating. The moon is shining.",
+      "readingMeaning": "小船正在漂浮。月亮正在发光。",
+      "supportWords": {
+        "is": "是／处于",
+        "the": "这个／那个（冠词）"
+      },
+      "readingPrompt": "什么正在发光？",
+      "readingOptions": [
+        "月亮",
+        "小船",
+        "刷子"
+      ],
+      "readingAnswer": "月亮",
+      "readingExplanation": "第二句的 The moon is shining 说月亮正在发光。"
+    }
+  ]
+}
