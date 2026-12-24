@@ -54,6 +54,123 @@ void main() {
       expect(m!.correctAnswer, '2');
     });
 
+    test('同步练习卷已确认答案时保留错题复习进度', () async {
+      final mistake = makeMistake(id: 'worksheet-mistake', isResolved: true)
+        ..correctAnswer = ''
+        ..answerConfirmed = false
+        ..retryCount = 3
+        ..worksheetSourcesJson =
+            '[{"worksheetId":"worksheet-id","pageId":"page-id","questionId":"question-id"}]';
+      await repo.add(mistake);
+
+      await repo.syncConfirmedWorksheetAnswer(
+        const MathWorksheetMistakeSource(
+          worksheetId: 'worksheet-id',
+          pageId: 'page-id',
+          questionId: 'question-id',
+        ),
+        ' 42 ',
+      );
+
+      final updated = repo.getById('worksheet-mistake')!;
+      expect(updated.correctAnswer, '42');
+      expect(updated.answerConfirmed, isTrue);
+      expect(updated.isResolved, isTrue);
+      expect(updated.retryCount, 3);
+    });
+
+    test('题目 ID 和页 ID 均过期时按整份试卷内唯一题面同步', () async {
+      const problemText = r'$$ 7\times9\bigcirc40\div5 $$';
+      final mistake =
+          MathMistake(
+            id: 'worksheet-mistake',
+            profileId: ProfileScope.currentId,
+            problemText: problemText,
+            correctAnswer: '',
+            userAnswer: '41',
+            problemType: 'worksheet',
+            grade: 3,
+            answerConfirmed: false,
+          )..addWorksheetSource(
+            const MathWorksheetMistakeSource(
+              worksheetId: 'worksheet-id',
+              pageId: 'old-page-id',
+              questionId: 'old-question-id',
+            ),
+          );
+      await repo.add(mistake);
+      final unrelated =
+          MathMistake(
+            id: 'unrelated-mistake',
+            profileId: ProfileScope.currentId,
+            problemText: '5 + 6 = ?',
+            correctAnswer: '11',
+            userAnswer: '12',
+            problemType: 'worksheet',
+            grade: 3,
+            answerConfirmed: true,
+          )..addWorksheetSource(
+            const MathWorksheetMistakeSource(
+              worksheetId: 'worksheet-id',
+              pageId: 'other-page-id',
+              questionId: 'current-question-id',
+              problemText: '5 + 6 = ?',
+            ),
+          );
+      await repo.add(unrelated);
+
+      await repo.syncConfirmedWorksheetAnswer(
+        const MathWorksheetMistakeSource(
+          worksheetId: 'worksheet-id',
+          pageId: 'current-page-id',
+          questionId: 'current-question-id',
+          problemText: '7 × 9 ○ 40 ÷ 5',
+        ),
+        '42',
+      );
+
+      final updated = repo.getById('worksheet-mistake')!;
+      expect(updated.correctAnswer, '42');
+      expect(updated.answerConfirmed, isTrue);
+      expect(repo.getById('unrelated-mistake')!.correctAnswer, '11');
+    });
+
+    test('同份试卷存在多条同题面错题时不猜测同步对象', () async {
+      for (final id in ['first', 'second']) {
+        final mistake =
+            MathMistake(
+              id: id,
+              profileId: ProfileScope.currentId,
+              problemText: '7 × 9 ○ 40 ÷ 5',
+              correctAnswer: '',
+              userAnswer: '41',
+              problemType: 'worksheet',
+              grade: 3,
+              answerConfirmed: false,
+            )..addWorksheetSource(
+              MathWorksheetMistakeSource(
+                worksheetId: 'worksheet-id',
+                pageId: '$id-page',
+                questionId: '$id-question',
+              ),
+            );
+        await repo.add(mistake);
+      }
+
+      await repo.syncConfirmedWorksheetAnswer(
+        const MathWorksheetMistakeSource(
+          worksheetId: 'worksheet-id',
+          pageId: 'current-page-id',
+          questionId: 'current-question-id',
+          problemText: '7 × 9 ○ 40 ÷ 5',
+        ),
+        '42',
+      );
+
+      expect(repo.getById('first')!.answerConfirmed, isFalse);
+      expect(repo.getById('second')!.answerConfirmed, isFalse);
+    });
+
     test('getAll 只返回当前 profile 的错题', () async {
       await repo.add(makeMistake(id: 'm1'));
 

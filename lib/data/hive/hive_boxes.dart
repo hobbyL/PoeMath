@@ -27,6 +27,7 @@ import 'package:poemath/data/models/llm_problem.dart';
 import 'package:poemath/data/models/assistant_conversation.dart';
 import 'package:poemath/data/models/assistant_message.dart';
 import 'package:poemath/data/models/picture_story_practice_record.dart';
+import 'package:poemath/data/models/math_worksheet.dart';
 
 class HiveBoxes {
   const HiveBoxes._();
@@ -53,6 +54,9 @@ class HiveBoxes {
   static late Box<Conversation> conversations;
   static late Box<Message> messages;
   static late Box<PictureStoryPracticeRecord> pictureStoryPractice;
+  static late Box<MathWorksheet> mathWorksheets;
+  static late Box<MathWorksheetPage> mathWorksheetPages;
+  static late Box<MathWorksheetQuestion> mathWorksheetQuestions;
 
   // ============ KV Box ============
   static late Box<dynamic> settings;
@@ -164,6 +168,21 @@ class HiveBoxes {
     );
     pictureStoryPractice = await Hive.openBox<PictureStoryPracticeRecord>(
       HiveKeys.pictureStoryPracticeBox,
+      crashRecovery: false,
+      encryptionCipher: cipher,
+    );
+    mathWorksheets = await Hive.openBox<MathWorksheet>(
+      HiveKeys.mathWorksheetBox,
+      crashRecovery: false,
+      encryptionCipher: cipher,
+    );
+    mathWorksheetPages = await Hive.openBox<MathWorksheetPage>(
+      HiveKeys.mathWorksheetPageBox,
+      crashRecovery: false,
+      encryptionCipher: cipher,
+    );
+    mathWorksheetQuestions = await Hive.openBox<MathWorksheetQuestion>(
+      HiveKeys.mathWorksheetQuestionBox,
       crashRecovery: false,
       encryptionCipher: cipher,
     );

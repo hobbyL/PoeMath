@@ -5,10 +5,14 @@
 // 均可通过 NumberKeypad 输入并判对；取消返回 null；答错返回 false。
 
 import 'package:flutter/material.dart';
+import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:poemath/data/models/math_mistake.dart';
 import 'package:poemath/features/math/widgets/mistake_repractice_dialog.dart';
 import 'package:poemath/features/math/widgets/number_keypad.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
+
+import '../../../helpers/app_feedback_test_host.dart';
 
 /// 定位键盘上的按键（避免与答案显示区同文本冲突）。
 Finder key(String text) =>
@@ -19,6 +23,7 @@ Future<void> pumpDialog(
   required String problemText,
   required String correctAnswer,
   MathProblem? problem,
+  bool worksheetQuestion = false,
   required void Function(bool? result) onResult,
 }) async {
   // 默认 800x600 逻辑视口下 AlertDialog content 高度上限约 384，
@@ -41,6 +46,7 @@ Future<void> pumpDialog(
                     problemText: problemText,
                     correctAnswer: correctAnswer,
                     problem: problem,
+                    worksheetQuestion: worksheetQuestion,
                   ),
                 );
                 onResult(result);
@@ -64,6 +70,171 @@ Future<void> tapKeys(WidgetTester tester, List<String> keys) async {
 }
 
 void main() {
+  testWidgets('回练弹窗渲染 OCR 的 LaTeX 题面并识别 LaTeX 比较答案', (tester) async {
+    bool? result;
+    await pumpDialog(
+      tester,
+      problemText: r'$$ 7\times9\bigcirc40\div5 $$',
+      correctAnswer: r'$$ \gt $$',
+      onResult: (value) => result = value,
+    );
+
+    expect(find.byType(Math), findsOneWidget);
+    expect(find.textContaining(r'$$'), findsNothing);
+    expect(find.widgetWithText(FilledButton, '>'), findsOneWidget);
+    expect(find.byType(NumberKeypad), findsNothing);
+
+    await tester.tap(find.widgetWithText(FilledButton, '>'));
+    await tester.pump();
+    expect(find.text('回答正确！'), findsOneWidget);
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+    expect(result, isTrue);
+  });
+
+  testWidgets('LaTeX 包裹的小数答案仍显示小数点键并可判对', (tester) async {
+    bool? result;
+    await pumpDialog(
+      tester,
+      problemText: r'$$ 1 - 0.5 = ? $$',
+      correctAnswer: r'$$ 0.5 $$',
+      onResult: (value) => result = value,
+    );
+
+    expect(key('.'), findsOneWidget);
+    await tapKeys(tester, ['0', '.', '5']);
+    await tester.tap(find.byIcon(Icons.check_rounded));
+    await tester.pump();
+    expect(find.text('回答正确！'), findsOneWidget);
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+    expect(result, isTrue);
+  });
+
+  testWidgets('LaTeX 分数答案显示分数线键并可判对', (tester) async {
+    await pumpDialog(
+      tester,
+      problemText: r'$$ \frac{1}{4} + \frac{1}{4} = ? $$',
+      correctAnswer: r'\frac{1}{2}',
+      onResult: (_) {},
+    );
+
+    expect(key('/'), findsOneWidget);
+    await tapKeys(tester, ['1', '/', '2']);
+    await tester.tap(find.byIcon(Icons.check_rounded));
+    await tester.pump();
+    expect(find.text('回答正确！'), findsOneWidget);
+  });
+
+  testWidgets('试卷比较题同时提供比较符和数字键盘小数点', (tester) async {
+    bool? result;
+    await pumpDialog(
+      tester,
+      problemText: r'$$ 7\times9\bigcirc40\div5 $$',
+      correctAnswer: r'$$ \gt $$',
+      worksheetQuestion: true,
+      onResult: (value) => result = value,
+    );
+
+    expect(find.widgetWithText(FilledButton, '>'), findsOneWidget);
+    expect(key('.'), findsOneWidget);
+    expect(find.byType(NumberKeypad), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, '>'));
+    await tester.pump();
+    expect(find.text('回答正确！'), findsOneWidget);
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+    expect(result, isTrue);
+  });
+
+  testWidgets('试卷普通数值答案即使是整数也提供小数点输入', (tester) async {
+    bool? result;
+    await pumpDialog(
+      tester,
+      problemText: '求 20 除以 4 的结果',
+      correctAnswer: '5',
+      worksheetQuestion: true,
+      onResult: (value) => result = value,
+    );
+
+    expect(key('.'), findsOneWidget);
+    await tapKeys(tester, ['5']);
+    await tester.tap(find.byIcon(Icons.check_rounded));
+    await tester.pump();
+    expect(find.text('回答正确！'), findsOneWidget);
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+    expect(result, isTrue);
+  });
+
+  testWidgets('标准答案未确认时阻止从已存在的今日清单打开重练', (tester) async {
+    final mistake = MathMistake(
+      id: 'unconfirmed-worksheet-mistake',
+      profileId: 'default',
+      problemText: r'$$ 7\times9\bigcirc40\div5 $$',
+      correctAnswer: '',
+      userAnswer: '',
+      problemType: 'worksheet',
+      grade: 2,
+      answerConfirmed: false,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: appFeedbackTestBuilder,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => FilledButton(
+              onPressed: () => showMistakeRepractice(context, mistake),
+              child: const Text('继续'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('继续'));
+    await tester.pump();
+
+    expect(find.byType(MistakeRepracticeDialog), findsNothing);
+    expect(find.text('这道题的标准答案还未由家长确认，暂时不能回练'), findsOneWidget);
+  });
+
+  testWidgets('试卷错题从今日回练入口打开后带有关系符和小数点输入', (tester) async {
+    final mistake = MathMistake(
+      id: 'confirmed-worksheet-mistake',
+      profileId: 'default',
+      problemText: r'$$ 7\times9\bigcirc40\div5 $$',
+      correctAnswer: r'$$ \gt $$',
+      userAnswer: '<',
+      problemType: 'worksheet',
+      grade: 2,
+      worksheetSourcesJson:
+          '[{"worksheetId":"w","pageId":"p","questionId":"q"}]',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: appFeedbackTestBuilder,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => FilledButton(
+              onPressed: () => showMistakeRepractice(context, mistake),
+              child: const Text('继续'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('继续'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MistakeRepracticeDialog), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, '>'), findsOneWidget);
+    expect(key('.'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('整除极值错题重练，40正确而44错误', (tester) async {
     final problem = MathProblem(
       operands: [NumberValue.fromInt(40), NumberValue.fromInt(5)],

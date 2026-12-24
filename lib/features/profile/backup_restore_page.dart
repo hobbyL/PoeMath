@@ -1,4 +1,3 @@
-import 'package:poemath/core/services/backup_payload_cipher.dart';
 // lib/features/profile/backup_restore_page.dart
 //
 // 层级：features/profile
@@ -158,7 +157,7 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
                   Expanded(
                     child: Text(
                       '备份包含学习记录、打卡、设置、助手聊天、教材阅读与学习进度、数学课本作答和家长核对、看图表达文字历史，以及看图题库版本、题图和各孩子的启用选择。'
-                      '录音文件、教材 PDF、书目登记、课程审核文件与未完成练习草稿保留在本机。诗词、公式等静态数据由应用内置。',
+                      '数学练习卷归档还会携带整份试卷原图、结构化题目和绘图作答。录音文件、教材 PDF、书目登记、课程审核文件与未完成练习草稿保留在本机。诗词、公式等静态数据由应用内置。',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -183,8 +182,16 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       if (!await ensureParentAccess(context) || !context.mounted) return;
       final passphrase = await store.readBackupPassphrase();
       if (!context.mounted) return;
-      final json = await _exportAcceptingCredentialFailure(backup, passphrase);
-      if (json == null || !context.mounted) return;
+      if (passphrase?.trim().isNotEmpty != true &&
+          !await _confirmUnencryptedArchive(context)) {
+        return;
+      }
+      if (!context.mounted) return;
+      final archive = await _exportAcceptingCredentialFailure(
+        backup,
+        passphrase,
+      );
+      if (archive == null || !context.mounted) return;
       ParentAccessService.instance.assertAllowed();
       final timestamp = DateTime.now()
           .toIso8601String()
@@ -193,10 +200,10 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
           .first;
       final path = await FilePicker.saveFile(
         dialogTitle: '保存备份文件',
-        fileName: 'poemath_backup_$timestamp.json',
+        fileName: 'poemath_backup_$timestamp.zip',
         type: FileType.custom,
-        allowedExtensions: ['json'],
-        bytes: Uint8List.fromList(utf8.encode(json)),
+        allowedExtensions: ['zip'],
+        bytes: archive,
       );
       if (path == null) return;
       await history.markExternalBackup();
@@ -212,16 +219,39 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
     }
   }
 
+  Future<bool> _confirmUnencryptedArchive(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('备份文件未加密'),
+        content: const Text(
+          '这份备份包含学习数据、试卷原图、题目和绘图作答。当前没有设置备份口令，获得文件的人可以直接读取其中内容。仍要导出吗？',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('继续导出'),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
+  }
+
   /// 导出 JSON；凭据读取失败时让用户选「仍然导出（不含密钥）」或取消。
   ///
   /// 返回 `null` 表示用户选择取消。重试时跳过凭据读取，
   /// 保留原口令加密整份学习备份。
-  Future<String?> _exportAcceptingCredentialFailure(
+  Future<Uint8List?> _exportAcceptingCredentialFailure(
     BackupService backup,
     String? passphrase,
   ) async {
     try {
-      return await backup.exportToJson(
+      return await backup.exportToArchive(
         passphrase: passphrase,
         encryptPayload: passphrase?.trim().isNotEmpty ?? false,
       );
@@ -229,7 +259,7 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       if (!mounted) return null;
       final proceed = await showCredentialExportFailedDialog(context);
       if (proceed != true) return null;
-      return backup.exportToJson(
+      return backup.exportToArchive(
         passphrase: passphrase,
         encryptPayload: passphrase?.trim().isNotEmpty ?? false,
         includeCredentials: false,
@@ -253,20 +283,65 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       if (!await ensureParentAccess(context) || !context.mounted) return;
       final result = await FilePicker.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['json'],
+        allowedExtensions: ['zip', 'json'],
       );
       if (result == null || result.files.isEmpty || !context.mounted) return;
       final path = result.files.single.path;
       if (path == null) return;
-      final json = await readBackupFile(File(path));
+      final file = File(path);
       if (!context.mounted) return;
-      await _restoreJson(json, source: '备份文件');
+      if (path.toLowerCase().endsWith('.zip') || await _looksLikeZip(file)) {
+        await _restoreArchiveFile(path, source: '练习卷归档');
+      } else {
+        final json = await file.openRead().transform(utf8.decoder).join();
+        await _restoreJson(json, source: '备份文件');
+      }
     } on Object catch (error) {
       if (context.mounted) {
         AppFeedback.show(context, '恢复失败：$error', kind: AppFeedbackKind.error);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<bool> _looksLikeZip(File file) async {
+    final handle = await file.open();
+    try {
+      final header = await handle.read(4);
+      return header.length == 4 &&
+          header[0] == 0x50 &&
+          header[1] == 0x4b &&
+          header[2] == 0x03 &&
+          header[3] == 0x04;
+    } finally {
+      await handle.close();
+    }
+  }
+
+  Future<void> _restoreArchiveFile(
+    String filePath, {
+    required String source,
+  }) async {
+    final backup = ref.read(backupServiceProvider);
+    final json = await backup.readArchiveBackupJsonFile(filePath);
+    if (!mounted) return;
+    final result = await previewAndRestoreBackup(
+      context,
+      ref,
+      json,
+      archivePath: filePath,
+      notifications: widget.notificationService,
+      source: source,
+    );
+    if (!mounted) return;
+    setState(() => _history = ref.read(backupHistoryProvider).overview());
+    if (result != null) {
+      AppFeedback.show(
+        context,
+        '归档恢复成功，共 ${result.count} 条记录',
+        kind: AppFeedbackKind.success,
+      );
     }
   }
 
@@ -297,6 +372,32 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
     final history = ref.read(backupHistoryProvider);
     try {
       if (!await ensureParentAccess(context) || !mounted) return;
+      if (snapshot.isArchive) {
+        final protected = await history.readArchive(snapshot.id);
+        final json = await ref
+            .read(backupServiceProvider)
+            .readArchiveBackupJson(protected.bytes);
+        if (!mounted) return;
+        final result = await previewAndRestoreBackup(
+          context,
+          ref,
+          json,
+          archiveBytes: protected.bytes,
+          archivePassphrase: protected.passphrase,
+          notifications: widget.notificationService,
+          source: snapshot.label,
+        );
+        if (!mounted) return;
+        setState(() => _history = ref.read(backupHistoryProvider).overview());
+        if (result != null) {
+          AppFeedback.show(
+            context,
+            '回退成功，共 ${result.count} 条记录',
+            kind: AppFeedbackKind.success,
+          );
+        }
+        return;
+      }
       final json = await history.read(snapshot.id);
       if (mounted) await _restoreJson(json, source: snapshot.label);
     } on Object catch (error) {

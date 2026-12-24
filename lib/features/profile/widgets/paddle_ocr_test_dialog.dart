@@ -2,8 +2,6 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_math_fork/flutter_math.dart';
-import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:poemath/core/services/paddle_ocr_client.dart';
 import 'package:poemath/core/services/paddle_ocr_model.dart';
@@ -128,7 +126,7 @@ class _PaddleOcrTestDialogState extends State<PaddleOcrTestDialog> {
             ),
             if (_result case final text?)
               if (hasMarkdown && !_showSource)
-                _OcrMarkdown(text)
+                OcrMarkdownContent(text, selectable: true)
               else
                 SelectableText(text)
             else if (busy) ...[
@@ -166,49 +164,6 @@ class _PaddleOcrTestDialogState extends State<PaddleOcrTestDialog> {
               child: Text(_error == null ? '上传并识别' : '重试'),
             ),
         ],
-      ),
-    );
-  }
-}
-
-/// 版面解析模型返回 Markdown。原图已单独预览，结果中的图片地址不再加载。
-class _OcrMarkdown extends StatelessWidget {
-  const _OcrMarkdown(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget formula(String tex, TextStyle style) => Math.tex(
-      tex,
-      textStyle: style,
-      onErrorFallback: (_) => Text(tex, style: style),
-    );
-
-    return SizedBox(
-      width: MediaQuery.sizeOf(context).width,
-      child: SelectionArea(
-        child: GptMarkdown(
-          text,
-          isStreaming: false,
-          style: Theme.of(context).textTheme.bodyLarge,
-          useDollarSignsForLatex: true,
-          autolink: false,
-          imageBuilder: (_, _, _, _) => const SizedBox.shrink(),
-          styleSheet: const GptMarkdownStyleSheet(
-            latex: LatexStyle(scrollBlockHorizontally: true),
-          ),
-          inlineLatexBuilder: (d) => WidgetSpan(
-            alignment: PlaceholderAlignment.middle,
-            child: MediaQuery.withNoTextScaling(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: formula(d.tex, d.style),
-              ),
-            ),
-          ),
-          blockLatexBuilder: (d) => formula(d.tex, d.style),
-        ),
       ),
     );
   }

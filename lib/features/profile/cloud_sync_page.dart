@@ -3,6 +3,9 @@
 // 层级：features/profile
 // 职责：云端同步子页面 — 管理 WebDAV 配置，上传/下载备份数据。
 
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:poemath/core/widgets/parent_access_boundary.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -116,6 +119,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
     final webdav = ref.read(webDavServiceProvider);
     final history = ref.read(backupHistoryProvider);
     final credentialStore = ref.read(secureCredentialStoreProvider);
+    File? temporaryArchiveFile;
 
     try {
       if (!await ensureParentAccess(context) || !mounted) return;
@@ -123,10 +127,38 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
         config,
       );
       final passphrase = await credentialStore.readBackupPassphrase();
+      if (!mounted) return;
+      final hasPassphrase = passphrase?.trim().isNotEmpty == true;
+      if (!hasPassphrase) {
+        final proceed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('上传未加密备份？'),
+            content: const Text(
+              '备份包含学习记录，以及可能存在的试卷原图、题目和作答。未设置备份口令时，云端文件可直接读取这些内容。',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('继续上传未加密备份'),
+              ),
+            ],
+          ),
+        );
+        if (proceed != true || !mounted) {
+          feedback.show('已取消上传（云端备份未变更）', kind: AppFeedbackKind.info);
+          return;
+        }
+      }
       var degraded = false;
-      String json;
+      File archiveFile;
+      String backupJson;
       try {
-        json = await backup.exportToJson(
+        archiveFile = await backup.exportToArchiveFile(
           passphrase: passphrase,
           encryptPayload: passphrase?.trim().isNotEmpty ?? false,
         );
@@ -137,13 +169,15 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
           feedback.show('已取消上传（未修改云端备份）', kind: AppFeedbackKind.info);
           return;
         }
-        json = await backup.exportToJson(
+        archiveFile = await backup.exportToArchiveFile(
           passphrase: passphrase,
           encryptPayload: passphrase?.trim().isNotEmpty ?? false,
           includeCredentials: false,
         );
         degraded = true;
       }
+      temporaryArchiveFile = archiveFile;
+      backupJson = await backup.readArchiveBackupJsonFile(archiveFile.path);
 
       // 冲突检测（上传方向）：本机导出时刻晚于本机上次同步 → 云端也在本机
       // 上次同步之后被其他设备写过。先拉一份云端读它的 exportedAt，两种
@@ -157,9 +191,11 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
       }
 
       if (!mounted || !await ensureParentAccess(context)) return;
-      await webdav.upload(fullConfig, json);
+      await webdav.uploadArchiveFile(fullConfig, archiveFile);
       // 上传成功才推进时间线：失败时留旧值，下次仍会正确判定冲突。
-      await settingsRepo.setLastSyncedAt(_exportedAtOf(json) ?? DateTime.now());
+      await settingsRepo.setLastSyncedAt(
+        _exportedAtOf(backupJson) ?? DateTime.now(),
+      );
       try {
         await history.markExternalBackup();
       } on Object catch (error) {
@@ -169,10 +205,10 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
       feedback.show(
         degraded
             ? '上传成功 ✓（不含密钥）'
-            : passphrase == null
+            : !hasPassphrase
             ? '上传成功 ✓（未设置备份加密口令，本次备份不含凭据）'
             : '上传成功 ✓',
-        kind: degraded || passphrase == null
+        kind: degraded || !hasPassphrase
             ? AppFeedbackKind.warning
             : AppFeedbackKind.success,
       );
@@ -187,6 +223,19 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
       // 既无成功也无失败反馈（异常直抛框架）。
       feedback.show('上传失败: $e', kind: AppFeedbackKind.error);
     } finally {
+      final temporaryFile = temporaryArchiveFile;
+      if (temporaryFile != null) {
+        try {
+          await temporaryFile.parent.delete(recursive: true);
+        } on Object catch (error, stackTrace) {
+          AppLogger.e(
+            'WebDAV 备份临时文件清理失败',
+            tag: 'Backup',
+            error: error,
+            stackTrace: stackTrace,
+          );
+        }
+      }
       if (mounted) setState(() => _uploading = false);
     }
   }
@@ -203,9 +252,12 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
     try {
       if (!await ensureParentAccess(context) || !mounted) return;
       final full = await settings.loadWebDavConfigWithCredentials(config);
-      final json = versionId == null
-          ? await webdav.download(full)
-          : await webdav.downloadVersion(full, versionId);
+      final payload = await webdav.downloadPayload(full, versionId: versionId);
+      final json = payload.isArchive
+          ? await ref
+                .read(backupServiceProvider)
+                .readArchiveBackupJson(payload.bytes)
+          : utf8.decode(payload.bytes);
       if (!mounted) return;
       final remote = BackupService.exportedAt(json);
       final local = settings.lastSyncedAt;
@@ -225,6 +277,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
         context,
         ref,
         json,
+        archiveBytes: payload.isArchive ? payload.bytes : null,
         notifications: widget.notificationService,
         source: versionId == null ? 'WebDAV 最新备份' : 'WebDAV 历史版本',
       );
@@ -355,7 +408,12 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
 
     final String remoteJson;
     try {
-      remoteJson = await webdav.download(fullConfig);
+      final payload = await webdav.downloadPayload(fullConfig);
+      remoteJson = payload.isArchive
+          ? await ref
+                .read(backupServiceProvider)
+                .readArchiveBackupJson(payload.bytes)
+          : utf8.decode(payload.bytes);
     } on Object catch (error) {
       AppLogger.w('上传前冲突检测跳过：云端备份不可读（$error）', tag: 'CloudSync');
       return SyncConflictDecision.proceed;

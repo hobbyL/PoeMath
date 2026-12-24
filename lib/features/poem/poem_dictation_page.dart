@@ -480,6 +480,7 @@ class _PoemDictationPageState extends ConsumerState<PoemDictationPage> {
       throw HandwritingRecognitionFailure(switch (error.failure) {
         PaddleOcrFailure.noText => '没有识别出文字，可以重试或重写。',
         PaddleOcrFailure.credentials => '识别服务授权失败，请家长检查 OCR 设置。',
+        PaddleOcrFailure.quotaExceeded => '此模型今日可识别页数已用完，请明日重试。',
         PaddleOcrFailure.rateLimited => '识别请求受限，请稍后重试。',
         PaddleOcrFailure.timeout => '识别超时，笔迹已保留，请重试。',
         PaddleOcrFailure.network => '无法连接识别服务，请检查网络后重试。',

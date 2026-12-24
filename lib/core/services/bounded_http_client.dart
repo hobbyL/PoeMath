@@ -13,6 +13,7 @@ class BoundedHttpClient extends http.BaseClient {
 
   final http.Client inner;
   final Duration timeout;
+
   /// null 用于完整备份等不限制总大小的响应；超时和取消仍然生效。
   final int? maxResponseBytes;
   final Set<void Function()> _cancel = {};
@@ -45,24 +46,36 @@ class BoundedHttpClient extends http.BaseClient {
       _cancel.remove(closeRequest);
     }
 
-    final request = http.AbortableRequest(
-      source.method,
-      source.url,
-      abortTrigger: aborted.future,
-    )
-      ..headers.addAll(source.headers)
-      ..followRedirects = source.followRedirects
-      ..maxRedirects = source.maxRedirects
-      ..persistentConnection = source.persistentConnection;
-    // Application requests are buffered Request objects, never multipart uploads.
+    final http.BaseRequest request;
     if (source is http.Request) {
-      request.bodyBytes = source.bodyBytes;
+      request = http.AbortableRequest(
+        source.method,
+        source.url,
+        abortTrigger: aborted.future,
+      )..bodyBytes = source.bodyBytes;
+    } else if (source is http.StreamedRequest) {
+      final streamed = http.AbortableStreamedRequest(
+        source.method,
+        source.url,
+        abortTrigger: aborted.future,
+      )..contentLength = source.contentLength;
+      request = streamed;
+      unawaited(
+        source.finalize().pipe(streamed.sink).catchError((Object error) {
+          cancel(error);
+        }),
+      );
     } else {
       release();
       throw ArgumentError('不支持的网络请求类型');
     }
+    request
+      ..headers.addAll(source.headers)
+      ..followRedirects = source.followRedirects
+      ..maxRedirects = source.maxRedirects
+      ..persistentConnection = source.persistentConnection;
     if (source is http.Abortable) {
-      (source as http.Abortable).abortTrigger?.then((_) => cancel());
+      source.abortTrigger?.then((_) => cancel());
     }
     try {
       final response = await Future.any<http.StreamedResponse>([

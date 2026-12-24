@@ -37,17 +37,20 @@ class MathMistakeAdapter extends TypeAdapter<MathMistake> {
       semester: fields[17] as String?,
       problemJson: fields[18] as String?,
       attemptJson: fields[19] as String?,
-      appliedActivityIds:
-          fields[20] == null ? [] : (fields[20] as List).cast<String>(),
+      appliedActivityIds: fields[20] == null
+          ? []
+          : (fields[20] as List).cast<String>(),
       repracticeHistoryJson: fields[21] == null ? '[]' : fields[21] as String,
       textbookSourcesJson: fields[22] == null ? '[]' : fields[22] as String,
+      worksheetSourcesJson: fields[23] == null ? '[]' : fields[23] as String,
+      answerConfirmed: fields[24] == null ? true : fields[24] as bool,
     );
   }
 
   @override
   void write(BinaryWriter writer, MathMistake obj) {
     writer
-      ..writeByte(23)
+      ..writeByte(25)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -93,7 +96,11 @@ class MathMistakeAdapter extends TypeAdapter<MathMistake> {
       ..writeByte(21)
       ..write(obj.repracticeHistoryJson)
       ..writeByte(22)
-      ..write(obj.textbookSourcesJson);
+      ..write(obj.textbookSourcesJson)
+      ..writeByte(23)
+      ..write(obj.worksheetSourcesJson)
+      ..writeByte(24)
+      ..write(obj.answerConfirmed);
   }
 
   @override

@@ -20,6 +20,7 @@ import 'package:poemath/core/services/speech/speech_recognition_models.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/profile_avatar.dart';
 import 'package:poemath/data/models/profile_nickname.dart';
+import 'package:poemath/data/models/math_mistake.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/math_engine/math_engine_api.dart';
 
@@ -124,7 +125,7 @@ Map<String, dynamic> _fullWhitelistSettings() => <String, dynamic>{
   // 家长保护开关（经确认：随备份迁移，不加恢复前确认框）。
   'parent_protection_enabled': true,
   'parent_protection_reset_notice': false,
-  // 云每日额度上限（家长设定；与 meta 里的 cloud_usage 计数分开搬运）。
+  // 旧版云每日上限字段（备份兼容性数据；当前版本忽略）。
   'cloud_daily_limit_llm': 25,
   'cloud_daily_limit_asr': 40,
   'cloud_daily_limit_tts': 80,
@@ -164,6 +165,51 @@ void main() {
     await backupService.restoreFromJson(exported);
     expect(settings.dailyMathGroupGoal, 2);
     expect(settings.mathBatchSize, 10);
+  });
+
+  test('导入缺少试卷数据段的 JSON 时保留本机试卷来源和待核答案', () async {
+    final local = MathMistake(
+      id: 'worksheet-mistake',
+      profileId: 'child-profile',
+      problemText: '小明有 3 个苹果',
+      correctAnswer: '',
+      userAnswer: '4',
+      problemType: 'word_problem',
+      grade: 3,
+      answerConfirmed: false,
+      worksheetSourcesJson: jsonEncode([
+        const MathWorksheetMistakeSource(
+          worksheetId: 'worksheet-1',
+          pageId: 'page-1',
+          questionId: 'question-1',
+          worksheetTitle: '周末练习',
+          pageNumber: 0,
+          problemText: '小明有 3 个苹果',
+        ).toJson(),
+      ]),
+    );
+    await HiveBoxes.mathMistakes.put('${local.profileId}_${local.id}', local);
+
+    final data =
+        jsonDecode(await backupService.exportToJson()) as Map<String, dynamic>;
+    final importedMistake =
+        Map<String, dynamic>.from((data['mathMistakes'] as List).single as Map)
+          ..['worksheetSourcesJson'] = '[]'
+          ..remove('answerConfirmed')
+          ..['correctAnswer'] = '3';
+    data['mathMistakes'] = [importedMistake];
+    data.remove('worksheets');
+
+    await backupService.restoreFromJson(jsonEncode(data));
+
+    final restored = HiveBoxes.mathMistakes.get(
+      '${local.profileId}_${local.id}',
+    );
+    expect(restored, isNotNull);
+    expect(restored!.worksheetSources, hasLength(1));
+    expect(restored.worksheetSources.single.worksheetTitle, '周末练习');
+    expect(restored.answerConfirmed, isFalse);
+    expect(restored.correctAnswer, isEmpty);
   });
 
   test('旧备份每日15题、每组10题向上折算为2组，新组数优先', () async {

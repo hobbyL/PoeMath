@@ -131,12 +131,39 @@ class _PaddleOcrSettingsPageState extends ConsumerState<PaddleOcrSettingsPage> {
 
   Future<void> _setEnabled(bool enabled) async {
     if (_busy || _loading || !_settings.hasToken) return;
+    if (enabled && !_settings.expandedConsentConfirmed) {
+      final approved = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('确认启用 PaddleOCR？'),
+          content: const Text(
+            '启用后，诗词默写会上传当前字的笔迹图片。数学练习卷识别会在你每次主动点击“开始识别”时，把选中的整页图片发送至百度 AI Studio。\n\n'
+            '图片可能包含姓名、学校或其他个人信息。应用不会后台扫描或自动上传，Token 仅保存在本机安全存储中。',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('暂不启用'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('确认启用'),
+            ),
+          ],
+        ),
+      );
+      if (approved != true || !mounted) return;
+    }
     setState(() {
       _busy = true;
       _message = null;
     });
     try {
-      await ref.read(settingsRepositoryProvider).setPaddleOcrEnabled(enabled);
+      final settings = ref.read(settingsRepositoryProvider);
+      if (enabled && !_settings.expandedConsentConfirmed) {
+        await settings.confirmPaddleOcrExpandedConsent();
+      }
+      await settings.setPaddleOcrEnabled(enabled);
       await _loadSettings();
     } on Object {
       if (mounted) {
@@ -222,7 +249,7 @@ class _PaddleOcrSettingsPageState extends ConsumerState<PaddleOcrSettingsPage> {
       await _loadSettings();
       if (mounted) {
         setState(() {
-          _message = 'Token 已删除，云端识别已关闭';
+          _message = 'Token 已删除，诗词和练习卷 OCR 已关闭';
           _messageIsError = false;
         });
       }
@@ -249,7 +276,7 @@ class _PaddleOcrSettingsPageState extends ConsumerState<PaddleOcrSettingsPage> {
             title: '还没有 OCR 配置',
             description: _messageIsError
                 ? _message
-                : '添加 AI Studio Token 后，可在诗词默写中启用逐字 OCR 识别。',
+                : '添加 AI Studio Token 后，可在诗词默写和数学练习卷中主动使用 OCR。',
             actions: [
               FilledButton.icon(
                 onPressed: _busy ? null : () => _setEditing(true),
@@ -268,9 +295,7 @@ class _PaddleOcrSettingsPageState extends ConsumerState<PaddleOcrSettingsPage> {
                   children: [
                     if (_editing) ...[
                       Text(
-                        _settings.hasToken
-                            ? '输入新的 Token 以更换本机保存的凭据。'
-                            : '从 PaddleOCR 官网的 API 调用示例中获取 Token。',
+                        _settings.hasToken ? '输入新的 Token 以更换本机保存的凭据。' : '从 PaddleOCR 官网的 API 调用示例中获取 Token。只粘贴 Token 值即可，粘贴 Bearer 前缀也会自动去除。',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -336,10 +361,10 @@ class _PaddleOcrSettingsPageState extends ConsumerState<PaddleOcrSettingsPage> {
                         flat: true,
                         icon: Icons.document_scanner_outlined,
                         iconColor: theme.colorScheme.primary,
-                        title: '启用逐字 OCR 识别',
+                        title: '启用 PaddleOCR 识别',
                         subtitle: _settings.model.id,
                         subtitleContent: Text(
-                          '默写时，每次核对都会将当前字的笔迹联网发送至百度 AI Studio，识别结果可能有误。',
+                          '默写会上传当前字笔迹；练习卷只在你主动开始时上传整页图片，识别结果可能有误。',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),

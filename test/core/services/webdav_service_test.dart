@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -26,6 +27,99 @@ WebDavConfig _config({
 }
 
 void main() {
+  test('ZIP 归档通过 WebDAV 上传 latest 与历史版本并可下载', () async {
+    final archive = Uint8List.fromList(List.generate(4096, (i) => i % 256));
+    final uploaded = <String, Uint8List>{};
+    final client = MockClient.streaming((request, body) async {
+      if (request.method == 'PUT') {
+        uploaded[request.url.pathSegments.last] = Uint8List.fromList(
+          await body.expand((chunk) => chunk).toList(),
+        );
+        return http.StreamedResponse(const Stream.empty(), 201);
+      }
+      await body.drain<void>();
+      if (request.method == 'PROPFIND') {
+        return http.StreamedResponse(const Stream.empty(), 207);
+      }
+      final name = request.url.pathSegments.last;
+      return http.StreamedResponse(Stream.value(uploaded[name]!), 200);
+    });
+    final service = WebDavService(client: client);
+    addTearDown(client.close);
+    addTearDown(service.dispose);
+
+    await service.uploadArchive(_config(), archive);
+    expect(uploaded.keys, hasLength(2));
+    expect(uploaded.keys, contains('poemath_backup.zip'));
+    final version = uploaded.keys.singleWhere(
+      (name) => name.endsWith('.zip') && name != 'poemath_backup.zip',
+    );
+    expect(uploaded[version], archive);
+
+    final latest = await service.downloadPayload(_config());
+    expect(latest.isArchive, isTrue);
+    expect(latest.bytes, archive);
+    final historical = await service.downloadPayload(
+      _config(),
+      versionId: version,
+    );
+    expect(historical.isArchive, isTrue);
+    expect(historical.bytes, archive);
+  });
+
+  test('本机归档文件以流方式完整上传到 latest 与历史版本', () async {
+    final root = await Directory.systemTemp.createTemp('webdav-stream-test-');
+    addTearDown(() => root.delete(recursive: true));
+    final archive = Uint8List.fromList(
+      List.generate(256 * 1024, (i) => i % 251),
+    );
+    final file = File('${root.path}/backup.zip');
+    await file.writeAsBytes(archive);
+    final uploaded = <String, Uint8List>{};
+    final client = MockClient.streaming((request, body) async {
+      if (request.method == 'PUT') {
+        uploaded[request.url.pathSegments.last] = Uint8List.fromList(
+          await body.expand((chunk) => chunk).toList(),
+        );
+        return http.StreamedResponse(const Stream.empty(), 201);
+      }
+      await body.drain<void>();
+      return http.StreamedResponse(const Stream.empty(), 207);
+    });
+    final service = WebDavService(client: client);
+    addTearDown(client.close);
+    addTearDown(service.dispose);
+
+    await service.uploadArchiveFile(_config(), file);
+
+    expect(uploaded, hasLength(2));
+    expect(uploaded['poemath_backup.zip'], archive);
+    final version = uploaded.keys.singleWhere(
+      (name) => name.endsWith('.zip') && name != 'poemath_backup.zip',
+    );
+    expect(uploaded[version], archive);
+  });
+
+  test('新接口在云端只有旧 JSON 时保持读取兼容', () async {
+    const legacy = '{"version":1,"checkIns":[]}';
+    final client = MockClient((request) async {
+      if (request.method == 'GET' && request.url.path.endsWith('.zip')) {
+        return http.Response('', 404);
+      }
+      if (request.method == 'GET' && request.url.path.endsWith('.json')) {
+        return http.Response(legacy, 200);
+      }
+      return http.Response('', 207);
+    });
+    final service = WebDavService(client: client);
+    addTearDown(client.close);
+    addTearDown(service.dispose);
+
+    final payload = await service.downloadPayload(_config());
+    expect(payload.isArchive, isFalse);
+    expect(utf8.decode(payload.bytes), legacy);
+  });
+
   test('超过 32 MiB 的备份可上传并通过 latest 与历史版本完整下载', () async {
     final content = jsonEncode({
       '备注': '题图备份',
@@ -80,44 +174,49 @@ void main() {
 
   test('历史版本写失败时不会发布latest，历史列表拒绝外部目录与来源', () async {
     final puts = <Uri>[];
-    final failed = WebDavService(client: MockClient((request) async {
-      if (request.method == 'PROPFIND') return http.Response('', 207);
-      puts.add(request.url);
-      return http.Response('', 500);
-    }),);
+    final failed = WebDavService(
+      client: MockClient((request) async {
+        if (request.method == 'PROPFIND') return http.Response('', 207);
+        puts.add(request.url);
+        return http.Response('', 500);
+      }),
+    );
     addTearDown(failed.dispose);
     await expectLater(
-        failed.upload(_config(), '{}'), throwsA(isA<WebDavException>()),);
+      failed.upload(_config(), '{}'),
+      throwsA(isA<WebDavException>()),
+    );
     expect(puts, hasLength(1));
     expect(puts.single.path, isNot(endsWith('/poemath_backup.json')));
     const name = 'poemath_backup_1792108800000000_aabbccdd.json';
-    final service =
-        WebDavService(client: MockClient((request) async => http.Response('''
+    final service = WebDavService(
+      client: MockClient(
+        (request) async => http.Response('''
       <d:multistatus xmlns:d="DAV:">
       <d:response><d:href>/poemath/$name</d:href></d:response>
       <d:response><d:href>https://evil.example/poemath/$name</d:href></d:response>
       <d:response><d:href>/other/$name</d:href></d:response>
       <d:response><d:href>/poemath/nested/$name</d:href></d:response>
       <d:response><d:href>/poemath/poemath_backup.json</d:href></d:response>
-      </d:multistatus>''', 207,),),);
+      </d:multistatus>''', 207),
+      ),
+    );
     addTearDown(service.dispose);
     expect((await service.listVersions(_config())).map((e) => e.id), [name]);
-    expect(() => service.downloadVersion(_config(), '../escape.json'),
-        throwsA(isA<WebDavException>()),);
+    expect(
+      () => service.downloadVersion(_config(), '../escape.json'),
+      throwsA(isA<WebDavException>()),
+    );
   });
 
   test('下载失败立即报告状态并取消未结束的响应正文', () async {
     for (final status in [404, 500]) {
       final canceled = Completer<void>();
-      final body = StreamController<List<int>>(
-        onCancel: canceled.complete,
-      );
-      final client = MockClient.streaming(
-        (_, requestBody) async {
-          await requestBody.drain<void>();
-          return http.StreamedResponse(body.stream, status);
-        },
-      );
+      final body = StreamController<List<int>>(onCancel: canceled.complete);
+      final client = MockClient.streaming((_, requestBody) async {
+        await requestBody.drain<void>();
+        return http.StreamedResponse(body.stream, status);
+      });
       final service = WebDavService(client: client);
       addTearDown(client.close);
       addTearDown(service.dispose);
@@ -158,10 +257,7 @@ void main() {
       WebDavConfig.validateUrl('https://dav.example.com#'),
       contains('query'),
     );
-    expect(
-      WebDavConfig.validateUrl('https://'),
-      isNotNull,
-    );
+    expect(WebDavConfig.validateUrl('https://'), isNotNull);
   });
 
   test('远程目录穿越：编码变体与非法字符全部拒绝', () {
@@ -294,16 +390,15 @@ void main() {
 
     final expectedAuth = 'Basic ${base64Encode(utf8.encode('alice:secret'))}';
     expect(methods, <String>['PROPFIND', 'PROPFIND', 'PUT', 'PUT', 'PROPFIND']);
-    expect(urls[2].path,
-        matches(RegExp(r'/poemath/poemath_backup_\d+_[a-f0-9]{8}\.json$')),);
+    expect(
+      urls[2].path,
+      matches(RegExp(r'/poemath/poemath_backup_\d+_[a-f0-9]{8}\.json$')),
+    );
     expect(urls[0], Uri.parse('https://dav.example.com/poemath/'));
     expect(
       urls[3],
       Uri.parse('https://dav.example.com/poemath/poemath_backup.json'),
     );
-    expect(
-      authorizationHeaders,
-      everyElement(expectedAuth),
-    );
+    expect(authorizationHeaders, everyElement(expectedAuth));
   });
 }

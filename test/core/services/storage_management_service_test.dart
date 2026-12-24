@@ -155,6 +155,8 @@ void main() {
       StorageCacheKind.cloudAudio: 0,
       StorageCacheKind.images: 0,
       StorageCacheKind.pictureStoryImages: 9,
+      StorageCacheKind.mathWorksheetImages: 0,
+      StorageCacheKind.mathWorksheetData: 0,
       StorageCacheKind.updates: 1024,
       StorageCacheKind.pickers: 60,
       StorageCacheKind.sharing: 9,

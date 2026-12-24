@@ -273,6 +273,11 @@ class MathTabPage extends ConsumerWidget {
                     ),
               actions: [
                 IconButton(
+                  onPressed: () => context.push(AppRoutes.mathWorksheets),
+                  icon: const Icon(Icons.document_scanner_outlined),
+                  tooltip: '练习卷识别',
+                ),
+                IconButton(
                   onPressed: () => context.push(AppRoutes.mathHistory),
                   icon: const Icon(Icons.history_outlined),
                   tooltip: '练习记录',

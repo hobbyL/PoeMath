@@ -53,6 +53,7 @@ import 'package:poemath/features/math/math_practice_page.dart';
 import 'package:poemath/features/math/math_mistake_detail_page.dart';
 import 'package:poemath/features/math/math_session_detail_page.dart';
 import 'package:poemath/features/math/math_home_page.dart';
+import 'package:poemath/features/math/math_worksheet_page.dart';
 import 'package:poemath/domain/math_adventure_catalog.dart';
 import 'package:poemath/features/math/adventure/math_adventure_page.dart';
 import 'package:poemath/features/math/adventure/math_adventure_album_page.dart';
@@ -912,6 +913,40 @@ GoRouter createAppRouter({
             child: MathMistakeDetailPage(mistakeId: mistakeId),
           );
         },
+      ),
+      GoRoute(
+        path: AppRoutes.mathWorksheets,
+        pageBuilder: (context, state) => fadeSlideTransitionPage(
+          state: state,
+          child: const MathWorksheetListPage(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.mathWorksheetDetail,
+        pageBuilder: (context, state) {
+          final extra = state.extra;
+          return fadeSlideTransitionPage(
+            state: state,
+            child: MathWorksheetDetailPage(
+              worksheetId: state.pathParameters['id']!,
+              initialRecognitionPageIds: extra is List<String>
+                  ? extra
+                  : const <String>[],
+            ),
+          );
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.mathWorksheetQuestionReview,
+        pageBuilder: (context, state) => fadeSlideTransitionPage(
+          state: state,
+          child: ParentAccessBoundary(
+            child: MathWorksheetQuestionReviewPage(
+              worksheetId: state.pathParameters['id']!,
+              questionId: state.pathParameters['questionId']!,
+            ),
+          ),
+        ),
       ),
       // ============ 应用题 AI 出题（非 Shell 子路由，全屏） ============
       GoRoute(

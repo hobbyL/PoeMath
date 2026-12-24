@@ -105,17 +105,52 @@ class _TodayPlanSectionState extends ConsumerState<TodayPlanSection> {
                         crossAxisAlignment: theme.appearance.ink
                             ? CrossAxisAlignment.center
                             : CrossAxisAlignment.start,
-                        title: '${task.kind.label} · ${task.title}',
+                        title: task.kind == TodayTaskKind.mistake
+                            ? ''
+                            : '${task.kind.label} · ${task.title}',
+                        titleContent: task.kind == TodayTaskKind.mistake
+                            ? Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                runSpacing: SpacingTokens.xs,
+                                children: [
+                                  Text(
+                                    '${task.kind.label} · ',
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontFamily:
+                                          theme.appearance.ink ||
+                                              theme.appearance.storybook
+                                          ? null
+                                          : theme
+                                                .textTheme
+                                                .titleLarge
+                                                ?.fontFamily,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  OcrMarkdownContent(
+                                    task.title,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontFamily:
+                                          theme.appearance.ink ||
+                                              theme.appearance.storybook
+                                          ? null
+                                          : theme
+                                                .textTheme
+                                                .titleLarge
+                                                ?.fontFamily,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    allowHorizontalLatexScroll: false,
+                                  ),
+                                ],
+                              )
+                            : null,
                         titleMaxLines: 1,
-                        subtitle: task.completed
-                            ? '今日已完成'
-                            : _available(task)
-                            ? '开始这一项'
-                            : '内容已移除，今天不补发',
-                        onTap: task.completed || _opening || !_available(task)
+                        subtitle: _subtitle(task),
+                        onTap: task.completed || _opening || !_taskExists(task)
                             ? null
                             : () => _open(task),
-                        trailing: task.completed || !_available(task)
+                        trailing: task.completed || !_taskExists(task)
                             ? const SizedBox.shrink()
                             : null,
                       ),
@@ -135,7 +170,22 @@ class _TodayPlanSectionState extends ConsumerState<TodayPlanSection> {
     TodayTaskKind.newPoem => Icons.menu_book_outlined,
   };
 
-  bool _available(TodayPlanTask task) => switch (task.kind) {
+  String _subtitle(TodayPlanTask task) {
+    if (task.completed) return '今日已完成';
+    if (task.kind == TodayTaskKind.mistake) {
+      final mistake = ref
+          .read(mathMistakeRepositoryProvider)
+          .getById(task.targetId);
+      if (mistake == null) return '内容已移除，今天不补发';
+      if (!mistake.answerConfirmed || mistake.correctAnswer.trim().isEmpty) {
+        return '标准答案待家长确认，点此去核对';
+      }
+      return '开始这一项';
+    }
+    return _available(task) ? '开始这一项' : '内容已移除，今天不补发';
+  }
+
+  bool _taskExists(TodayPlanTask task) => switch (task.kind) {
     TodayTaskKind.mistake =>
       ref.read(mathMistakeRepositoryProvider).getById(task.targetId) != null,
     TodayTaskKind.newPoem =>
@@ -144,6 +194,18 @@ class _TodayPlanSectionState extends ConsumerState<TodayPlanSection> {
       ref.read(poemRepositoryProvider).getById(task.targetId) != null &&
           ref.read(reviewRepositoryProvider).get(task.targetId) != null,
   };
+
+  bool _available(TodayPlanTask task) =>
+      _taskExists(task) &&
+      (task.kind != TodayTaskKind.mistake ||
+          _mistakeAnswerConfirmed(task.targetId));
+
+  bool _mistakeAnswerConfirmed(String id) {
+    final mistake = ref.read(mathMistakeRepositoryProvider).getById(id);
+    return mistake != null &&
+        mistake.answerConfirmed &&
+        mistake.correctAnswer.trim().isNotEmpty;
+  }
 
   Future<void> _open(TodayPlanTask task) async {
     if (_opening) return;
@@ -220,8 +282,82 @@ class _TodayPlanSectionState extends ConsumerState<TodayPlanSection> {
           }
         case TodayTaskKind.mistake:
           final mistakes = ref.read(mathMistakeRepositoryProvider);
-          final mistake = mistakes.getById(task.targetId);
+          var mistake = mistakes.getById(task.targetId);
           if (mistake == null) return;
+          if (!_mistakeAnswerConfirmed(task.targetId)) {
+            final sources = mistake.worksheetSources;
+            final source = sources.isEmpty ? null : sources.first;
+            final worksheets = ref.read(mathWorksheetRepositoryProvider);
+            final question = source == null
+                ? null
+                : worksheets.questionForMistakeSource(
+                    source,
+                    fallbackProblemText: mistake.problemText,
+                  );
+            final confirmedAnswer =
+                question != null &&
+                    question.worksheetId == source?.worksheetId &&
+                    question.answerConfirmed &&
+                    question.answerText.trim().isNotEmpty
+                ? question.answerText
+                : null;
+            if (source != null && confirmedAnswer != null) {
+              await mistakes.syncConfirmedWorksheetAnswer(
+                source,
+                confirmedAnswer,
+                fallbackProblemText: question!.displayText,
+              );
+              mistake = mistakes.getById(task.targetId) ?? mistake;
+            } else {
+              final shouldOpenWorksheet = await showDialog<bool>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: const Text('标准答案待家长确认'),
+                  content: Text(
+                    source == null
+                        ? '请先由家长确认这道题的标准答案，再进行回练。'
+                        : '请先由家长在练习卷中确认这道题的标准答案，再进行回练。',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(false),
+                      child: Text(source == null ? '知道了' : '取消'),
+                    ),
+                    if (source != null)
+                      FilledButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(true),
+                        child: const Text('去核对练习卷'),
+                      ),
+                  ],
+                ),
+              );
+              if (shouldOpenWorksheet == true && mounted && source != null) {
+                await context.push(
+                  AppRoutes.mathWorksheetOf(source.worksheetId),
+                );
+                if (!mounted) return;
+                final updatedQuestion = worksheets.questionForMistakeSource(
+                  source,
+                  fallbackProblemText: mistake.problemText,
+                );
+                if (updatedQuestion == null ||
+                    updatedQuestion.worksheetId != source.worksheetId ||
+                    !updatedQuestion.answerConfirmed ||
+                    updatedQuestion.answerText.trim().isEmpty) {
+                  return;
+                }
+                await mistakes.syncConfirmedWorksheetAnswer(
+                  source,
+                  updatedQuestion.answerText,
+                  fallbackProblemText: updatedQuestion.displayText,
+                );
+                mistake = mistakes.getById(task.targetId) ?? mistake;
+              } else {
+                return;
+              }
+            }
+          }
+          if (!mounted) return;
           final result = await showMistakeRepractice(context, mistake);
           if (result != null) {
             await mistakes.recordRepracticeResult(

@@ -117,6 +117,17 @@ class MathMistakeDetailPage extends ConsumerWidget {
                   ),
                 ),
               ),
+            for (final source in mistake.worksheetSources)
+              Padding(
+                padding: const EdgeInsets.only(bottom: SpacingTokens.sm),
+                child: AppTile(
+                  icon: Icons.document_scanner_outlined,
+                  iconColor: theme.colorScheme.primary,
+                  title: '练习卷来源',
+                  subtitle:
+                      '${source.worksheetTitle ?? '练习卷'} · 第 ${(source.pageNumber ?? 0) + 1} 页${source.problemText == null ? '' : ' · ${source.problemText}'}',
+                ),
+              ),
             // 题目卡片
             ColoredCard(
                   color: theme.colorScheme.primary,
@@ -450,12 +461,20 @@ class _ActionButtonsState extends ConsumerState<_ActionButtons> {
 
     return Row(
       children: [
-        _buildActionButton(
-          icon: Icons.replay,
-          label: '再练一次',
-          onTap: () => _repractice(context, ref),
-          color: theme.colorScheme.primary,
-        ),
+        if (!mistake.isPendingAnswer)
+          _buildActionButton(
+            icon: Icons.replay,
+            label: '再练一次',
+            onTap: () => _repractice(context, ref),
+            color: theme.colorScheme.primary,
+          )
+        else
+          Expanded(
+            child: Text(
+              '标准答案待家长确认，确认后才可自动判题。',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
         // 「同类新题」按错因映射口算出题；应用题错题无对应映射，隐藏。
         if (mistake.problemType != 'llm_word_problem')
           _buildActionButton(

@@ -140,10 +140,8 @@ class BackupSettingsPolicy {
     // 用户操作，家长对自己的设备有完全控制权。
     'parent_protection_enabled': 'bool',
     'parent_protection_reset_notice': 'bool',
-    // 云服务每日额度上限（家长设定，随备份迁移换机不丢）。
-    //
-    // 注意与 `meta` 里的 `cloud_usage:*`（已用计数）区分：上限是**设定**，
-    // 跨机有意义；计数是**本机消耗**，按日期分桶存于 meta，不随备份迁移。
+    // 旧版本云服务每日上限字段。为兼容旧备份保留迁移，当前版本不读取或执行。
+    // `meta` 中的 `cloud_usage:*` 仍是本机按日期保存的用量计数，不随备份迁移。
     'cloud_daily_limit_llm': 'int',
     'cloud_daily_limit_tts': 'int',
     'cloud_daily_limit_asr': 'int',

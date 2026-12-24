@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -10,6 +11,8 @@ import 'package:poemath/core/theme/app_theme.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
+import 'package:poemath/data/models/math_mistake.dart';
+import 'package:poemath/data/models/math_worksheet.dart';
 import 'package:poemath/data/models/poem.dart';
 import 'package:poemath/data/models/poem_progress.dart';
 import 'package:poemath/data/models/review_schedule.dart';
@@ -50,6 +53,212 @@ void main() {
   tearDown(() async {
     lockParentForTesting();
     await tearDownHiveForTesting();
+  });
+
+  testWidgets('今日错题回练将 OCR 数学公式渲染为公式', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 720);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    const problemText = r'$$ 7\times9\bigcirc40\div5 $$';
+    const plan = TodayPlan(
+      dateKey: '2026-10-16',
+      profileId: 'default',
+      grade: 3,
+      semester: '上',
+      tasks: [
+        TodayPlanTask(
+          kind: TodayTaskKind.mistake,
+          targetId: 'worksheet-mistake',
+          title: problemText,
+          baseline: 0,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [todayPlanProvider.overrideWith((ref) async => plan)],
+        child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: Scaffold(body: TodayPlanSection()),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(OcrMarkdownContent), findsOneWidget);
+    expect(find.byType(Math), findsOneWidget);
+    expect(find.text('错题回练 · $problemText'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await drainHiveWritesForTesting(tester);
+  });
+
+  testWidgets('标准答案待家长确认时仍可点击并前往练习卷核对', (tester) async {
+    const problemText = r'$$ 7\times9\bigcirc40\div5 $$';
+    await tester.runAsync(() async {
+      await HiveBoxes.mathMistakes.put(
+        'default_worksheet-mistake',
+        MathMistake(
+          id: 'worksheet-mistake',
+          profileId: 'default',
+          problemText: problemText,
+          correctAnswer: '',
+          userAnswer: '',
+          problemType: 'worksheet',
+          grade: 3,
+          answerConfirmed: false,
+          worksheetSourcesJson: '[{"worksheetId":"worksheet-id","pageId":"old-page-id","questionId":"old-question-id"}]',
+        ),
+      );
+      await HiveBoxes.mathWorksheetQuestions.put(
+        'default_question-id',
+        MathWorksheetQuestion(
+          id: 'question-id',
+          profileId: 'default',
+          worksheetId: 'worksheet-id',
+          pageId: 'page-id',
+          position: 0,
+          originalText: problemText,
+          answerConfirmed: false,
+          isInMistakeBook: true,
+        ),
+      );
+    });
+    const plan = TodayPlan(
+      dateKey: '2026-10-16',
+      profileId: 'default',
+      grade: 3,
+      semester: '上',
+      tasks: [
+        TodayPlanTask(
+          kind: TodayTaskKind.mistake,
+          targetId: 'worksheet-mistake',
+          title: problemText,
+          baseline: 0,
+        ),
+      ],
+    );
+
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (context, state) => const Scaffold(body: TodayPlanSection()),
+        ),
+        GoRoute(
+          path: AppRoutes.mathWorksheetOf('worksheet-id'),
+          builder: (context, state) => const Scaffold(body: Text('练习卷详情页')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [todayPlanProvider.overrideWith((ref) async => plan)],
+        child: MaterialApp.router(
+          routerConfig: router,
+          builder: (context, child) => appFeedbackTestHost(child!),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('标准答案待家长确认，点此去核对'), findsOneWidget);
+    expect(find.text('开始这一项'), findsNothing);
+    await tester.tap(find.text('标准答案待家长确认，点此去核对'));
+    await tester.pumpAndSettle();
+    expect(find.text('标准答案待家长确认'), findsOneWidget);
+    expect(find.text('请先由家长在练习卷中确认这道题的标准答案，再进行回练。'), findsOneWidget);
+    await tester.tap(find.text('去核对练习卷'));
+    await tester.pumpAndSettle();
+    expect(find.text('练习卷详情页'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await drainHiveWritesForTesting(tester);
+  });
+
+  testWidgets('练习卷答案已确认但错题快照过期时直接同步并回练', (tester) async {
+    const problemText = r'$$ 7\times9\bigcirc40\div5 $$';
+    await tester.runAsync(() async {
+      await HiveBoxes.mathMistakes.put(
+        'default_worksheet-mistake',
+        MathMistake(
+          id: 'worksheet-mistake',
+          profileId: 'default',
+          problemText: problemText,
+          correctAnswer: '',
+          userAnswer: '',
+          problemType: 'worksheet',
+          grade: 3,
+          answerConfirmed: false,
+          worksheetSourcesJson: '[{"worksheetId":"worksheet-id","pageId":"old-page-id","questionId":"old-question-id"}]',
+        ),
+      );
+      await HiveBoxes.mathWorksheetQuestions.put(
+        'default_question-id',
+        MathWorksheetQuestion(
+          id: 'question-id',
+          profileId: 'default',
+          worksheetId: 'worksheet-id',
+          pageId: 'page-id',
+          position: 0,
+          originalText: problemText,
+          answerText: '42',
+          answerConfirmed: true,
+          isInMistakeBook: true,
+        ),
+      );
+    });
+    const plan = TodayPlan(
+      dateKey: '2026-10-16',
+      profileId: 'default',
+      grade: 3,
+      semester: '上',
+      tasks: [
+        TodayPlanTask(
+          kind: TodayTaskKind.mistake,
+          targetId: 'worksheet-mistake',
+          title: problemText,
+          baseline: 0,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [todayPlanProvider.overrideWith((ref) async => plan)],
+        child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: Scaffold(body: TodayPlanSection()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('标准答案待家长确认，点此去核对'));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      HiveBoxes.mathMistakes.get('default_worksheet-mistake')!.correctAnswer,
+      '42',
+    );
+    expect(
+      HiveBoxes.mathMistakes.get('default_worksheet-mistake')!.answerConfirmed,
+      isTrue,
+    );
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('再练一次'), findsOneWidget);
+    expect(find.text('请先由家长在练习卷中确认这道题的标准答案，再进行回练。'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await drainHiveWritesForTesting(tester);
   });
 
   testWidgets('保存失败保留编辑，重试成功只写一次；放弃不重复写入', (tester) async {

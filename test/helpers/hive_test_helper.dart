@@ -81,6 +81,9 @@ Future<void> drainHiveWritesForTesting(WidgetTester tester) async {
     HiveBoxes.conversations,
     HiveBoxes.messages,
     HiveBoxes.pictureStoryPractice,
+    HiveBoxes.mathWorksheets,
+    HiveBoxes.mathWorksheetPages,
+    HiveBoxes.mathWorksheetQuestions,
     HiveBoxes.settings,
     HiveBoxes.meta,
   ].where((box) => box.isOpen);

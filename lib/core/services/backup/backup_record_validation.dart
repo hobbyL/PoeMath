@@ -98,12 +98,21 @@ void validateMathMistake(Map<String, dynamic> item, String path) {
   }
   fields.optionalNullableString(item, 'repracticeHistoryJson', path);
   fields.optionalNullableString(item, 'textbookSourcesJson', path);
+  fields.optionalNullableString(item, 'worksheetSourcesJson', path);
+  fields.optionalBool(item, 'answerConfirmed', path);
   try {
     MathMistake.decodeTextbookSources(
       item['textbookSourcesJson'] as String? ?? '[]',
     );
   } on Object {
     fields.invalidField('$path.textbookSourcesJson', '教材错题来源快照无效');
+  }
+  try {
+    MathMistake.decodeWorksheetSources(
+      item['worksheetSourcesJson'] as String? ?? '[]',
+    );
+  } on Object {
+    fields.invalidField('$path.worksheetSourcesJson', '练习卷错题来源快照无效');
   }
   try {
     final rawHistory = jsonDecode(

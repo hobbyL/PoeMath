@@ -15,6 +15,7 @@ import 'package:poemath/data/repositories/poem_progress_repository.dart';
 import 'package:poemath/data/repositories/poem_favorite_repository.dart';
 import 'package:poemath/data/repositories/review_repository.dart';
 import 'package:poemath/data/repositories/math_mistake_repository.dart';
+import 'package:poemath/data/repositories/math_worksheet_repository.dart';
 import 'package:poemath/data/repositories/math_session_repository.dart';
 import 'package:poemath/data/repositories/formula_favorite_repository.dart';
 import 'package:poemath/data/repositories/achievement_repository.dart';
@@ -32,6 +33,7 @@ import 'package:poemath/core/services/speech/speech_audio_recorder.dart';
 import 'package:poemath/core/services/speech/speech_recognition_models.dart';
 import 'package:poemath/core/services/speech/tencent_asr_client.dart';
 import 'package:poemath/core/services/paddle_ocr_client.dart';
+import 'package:poemath/core/services/math_worksheet_ocr_queue.dart';
 import 'package:poemath/core/services/speech/tencent_realtime_asr_client.dart';
 import 'package:poemath/core/services/speech/preferred_speech_recognition_service.dart';
 import 'package:poemath/core/services/speech/mode_aware_speech_recognition_service.dart';
@@ -83,6 +85,12 @@ final reviewRepositoryProvider = Provider<ReviewRepository>((ref) {
 
 final mathMistakeRepositoryProvider = Provider<MathMistakeRepository>((ref) {
   return MathMistakeRepository();
+});
+
+final mathWorksheetRepositoryProvider = Provider<MathWorksheetRepository>((
+  ref,
+) {
+  return MathWorksheetRepository();
 });
 
 final mathSessionRepositoryProvider = Provider<MathSessionRepository>((ref) {
@@ -218,6 +226,21 @@ final paddleOcrSentenceRecognizerProvider =
     Provider<PaddleOcrSentenceRecognizer>(
       (ref) => ref.watch(paddleOcrClientProvider).recognizeSentence,
     );
+
+final paddleOcrDocumentRecognizerProvider =
+    Provider<PaddleOcrDocumentRecognizer>(
+      (ref) => ref.watch(paddleOcrClientProvider).recognizeDocument,
+    );
+
+final mathWorksheetOcrQueueProvider = Provider<MathWorksheetOcrQueue>((ref) {
+  final queue = MathWorksheetOcrQueue(
+    ref.watch(mathWorksheetRepositoryProvider),
+    ref.watch(paddleOcrDocumentRecognizerProvider),
+    ref.watch(settingsRepositoryProvider).loadPaddleOcrSettings,
+  );
+  ref.onDispose(queue.dispose);
+  return queue;
+});
 
 final paddleOcrCharacterRecognizerProvider =
     Provider<PaddleOcrSentenceRecognizer>((ref) {

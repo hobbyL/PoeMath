@@ -1,11 +1,141 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 
 const String _format = 'poemath-encrypted-backup';
 const int _iterations = 120000;
+const List<int> _archiveEntryMagic = [0x50, 0x4d, 0x41, 0x45]; // PMAE
+
+bool isEncryptedArchiveEntry(List<int> bytes) {
+  if (bytes.length < _archiveEntryMagic.length) return false;
+  for (var index = 0; index < _archiveEntryMagic.length; index++) {
+    if (bytes[index] != _archiveEntryMagic[index]) return false;
+  }
+  return true;
+}
+
+Future<Uint8List> encryptArchiveEntry(
+  List<int> bytes, {
+  required String passphrase,
+}) async {
+  final normalized = passphrase.trim();
+  if (normalized.isEmpty) throw ArgumentError('加密备份口令不能为空');
+  final salt = SecretKeyData.random(length: 16).bytes;
+  final key = await _derive(normalized, salt);
+  final box = await AesGcm.with256bits().encrypt(
+    bytes,
+    secretKey: key,
+    aad: _archiveEntryMagic,
+  );
+  return Uint8List.fromList([
+    ..._archiveEntryMagic,
+    ...salt,
+    ...box.concatenation(),
+  ]);
+}
+
+Future<Uint8List> decryptArchiveEntry(
+  List<int> bytes, {
+  required String passphrase,
+}) async {
+  if (!isEncryptedArchiveEntry(bytes) || bytes.length < 4 + 16 + 28) {
+    throw const FormatException('加密归档条目无效');
+  }
+  final normalized = passphrase.trim();
+  if (normalized.isEmpty) throw const FormatException('请输入备份加密口令');
+  final salt = bytes.sublist(4, 20);
+  final key = await _derive(normalized, salt);
+  try {
+    final clear = await AesGcm.with256bits().decrypt(
+      SecretBox.fromConcatenation(
+        bytes.sublist(20),
+        nonceLength: 12,
+        macLength: 16,
+      ),
+      secretKey: key,
+      aad: _archiveEntryMagic,
+    );
+    return Uint8List.fromList(clear);
+  } on SecretBoxAuthenticationError {
+    throw const FormatException('备份加密口令错误或归档已损坏');
+  }
+}
+
+/// 一个归档共享一份 KDF 密钥，每个条目仍使用独立随机 nonce。
+final class BackupArchiveEntryCipher {
+  BackupArchiveEntryCipher._(this._key, this._salt);
+
+  final SecretKey _key;
+  final List<int> _salt;
+
+  static Future<BackupArchiveEntryCipher> create(String passphrase) async {
+    final normalized = passphrase.trim();
+    if (normalized.isEmpty) throw ArgumentError('加密备份口令不能为空');
+    final salt = SecretKeyData.random(length: 16).bytes;
+    return BackupArchiveEntryCipher._(await _derive(normalized, salt), salt);
+  }
+
+  static Future<BackupArchiveEntryCipher> fromEncryptedEntry(
+    List<int> bytes, {
+    required String passphrase,
+  }) async {
+    if (!isEncryptedArchiveEntry(bytes) || bytes.length < 4 + 16 + 28) {
+      throw const FormatException('加密归档条目无效');
+    }
+    final normalized = passphrase.trim();
+    if (normalized.isEmpty) throw const FormatException('请输入备份加密口令');
+    final salt = bytes.sublist(4, 20);
+    return BackupArchiveEntryCipher._(await _derive(normalized, salt), salt);
+  }
+
+  Future<Uint8List> encrypt(List<int> bytes) async {
+    final box = await AesGcm.with256bits().encrypt(
+      bytes,
+      secretKey: _key,
+      aad: _archiveEntryMagic,
+    );
+    return Uint8List.fromList([
+      ..._archiveEntryMagic,
+      ..._salt,
+      ...box.concatenation(),
+    ]);
+  }
+
+  Future<Uint8List> decrypt(List<int> bytes) async {
+    if (!isEncryptedArchiveEntry(bytes) || bytes.length < 4 + 16 + 28) {
+      throw const FormatException('加密归档条目无效');
+    }
+    final salt = bytes.sublist(4, 20);
+    if (!_sameBytes(salt, _salt)) {
+      throw const FormatException('归档条目密钥参数不一致');
+    }
+    try {
+      final clear = await AesGcm.with256bits().decrypt(
+        SecretBox.fromConcatenation(
+          bytes.sublist(20),
+          nonceLength: 12,
+          macLength: 16,
+        ),
+        secretKey: _key,
+        aad: _archiveEntryMagic,
+      );
+      return Uint8List.fromList(clear);
+    } on SecretBoxAuthenticationError {
+      throw const FormatException('备份加密口令错误或归档已损坏');
+    }
+  }
+}
+
+bool _sameBytes(List<int> left, List<int> right) {
+  if (left.length != right.length) return false;
+  for (var index = 0; index < left.length; index++) {
+    if (left[index] != right[index]) return false;
+  }
+  return true;
+}
 
 /// 逐块解码完整备份，避免先累积整份字节再复制为字符串。
 Future<String> readBackupFile(File file) =>
