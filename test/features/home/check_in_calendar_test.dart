@@ -223,21 +223,21 @@ void defineCheckInCalendarTests({
       );
       await _wait(
         tester,
-        () => find.text('本月已打卡 2 天 · 可补卡 1 天').evaluate().isNotEmpty,
+        () => find.text('本月已打卡 2 天 · 可免费补签 1 天').evaluate().isNotEmpty,
       );
-      expect(find.text('本月已打卡 2 天 · 可补卡 1 天'), findsOneWidget);
+      expect(find.text('本月已打卡 2 天 · 可免费补签 1 天'), findsOneWidget);
       await capture?.call(tester, 'calendar');
       await _tap(tester, _date(7));
-      await _tap(tester, find.widgetWithText(FilledButton, '补卡'));
-      await _wait(tester, () => find.text('12月7日补卡成功').evaluate().isNotEmpty);
+      await _tap(tester, find.widgetWithText(FilledButton, '免费补签'));
+      await _wait(tester, () => find.text('12月7日免费补签成功').evaluate().isNotEmpty);
       expect(repo.getByDate(DateTime(2026, 12, 7))!.isCheckedIn, isTrue);
       expect(app.container.read(streakProvider), 3);
       expect(stats.get().currentStreak, 3);
       expect(stats.get().longestStreak, 3);
       expect(stats.get().totalStars, 0);
       expect(HiveBoxes.mathSessions.length, 1);
-      expect(find.text('12月7日 · 已打卡'), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, '补卡'), findsNothing);
+      expect(find.text('12月7日 · 已补签'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, '免费补签'), findsNothing);
       await capture?.call(tester, 'made-up');
       app.router.pop();
       await tester.pump(const Duration(seconds: 1));
@@ -292,7 +292,7 @@ void defineCheckInCalendarTests({
       expect(monthLabel.right, lessThanOrEqualTo(nextMonth.left));
       expect(monthLabel.left - previousMonth.right, lessThan(SpacingTokens.xl));
       expect(nextMonth.left - monthLabel.right, lessThan(SpacingTokens.xl));
-      final monthlyCount = find.text('本月已打卡 2 天 · 可补卡 1 天');
+      final monthlyCount = find.text('本月已打卡 2 天 · 可免费补签 1 天');
       expect(monthlyCount, findsOneWidget);
       final countRect = tester.getRect(monthlyCount);
       expect(
@@ -322,15 +322,15 @@ void defineCheckInCalendarTests({
       expect(future.onPressed, isNull);
       expect(
         tester.widget<Semantics>(_date(7)).properties.label,
-        contains('可补卡'),
+        contains('可补签'),
       );
       await _tap(tester, _date(5));
       expect(find.text('12月5日 · 未完成'), findsNothing);
       expect(find.text('这一天的记录尚未满足当前打卡目标。'), findsNothing);
-      expect(find.widgetWithText(FilledButton, '补卡'), findsNothing);
+      expect(find.widgetWithText(FilledButton, '免费补签'), findsNothing);
       await _tap(tester, _date(6));
       expect(find.text('12月6日 · 已打卡'), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, '补卡'), findsNothing);
+      expect(find.widgetWithText(FilledButton, '免费补签'), findsNothing);
       expect(tester.takeException(), isNull);
     } finally {
       await _dispose(tester);
@@ -373,16 +373,19 @@ void defineCheckInCalendarTests({
     try {
       await _tap(tester, find.byTooltip('上个月'));
       expect(find.text('2026年11月'), findsOneWidget);
-      expect(find.text('本月已打卡 0 天 · 可补卡 1 天'), findsOneWidget);
+      expect(find.text('本月已打卡 0 天 · 可免费补签 1 天'), findsOneWidget);
       expect(_date(31, month: 11), findsNothing);
       await _tap(tester, _date(30, month: 11));
-      await _tap(tester, find.widgetWithText(FilledButton, '补卡'));
-      await _wait(tester, () => find.text('11月30日补卡成功').evaluate().isNotEmpty);
+      await _tap(tester, find.widgetWithText(FilledButton, '免费补签'));
+      await _wait(
+        tester,
+        () => find.text('11月30日免费补签成功').evaluate().isNotEmpty,
+      );
       expect(repo.getByDate(DateTime(2026, 11, 30))!.isCheckedIn, isTrue);
       expect(repo.calculateStreak(), 1);
       await _tap(tester, find.byTooltip('下个月'));
       expect(find.text('2026年12月'), findsOneWidget);
-      expect(find.text('本月已打卡 2 天 · 可补卡 1 天'), findsOneWidget);
+      expect(find.text('本月已打卡 2 天 · 可免费补签 1 天'), findsOneWidget);
       expect(tester.widget<Semantics>(_date(8)).properties.selected, isTrue);
       expect(
         tester
@@ -398,11 +401,55 @@ void defineCheckInCalendarTests({
     }
   });
 
+  testWidgets('未完成目标时可以用卡补签，扣除库存并计入首页连续天数', (tester) async {
+    await tester.runAsync(() async {
+      for (var offset = 0; offset < 30; offset++) {
+        final date = DateTime(2026, 11, 1 + offset);
+        final dateKey =
+            '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+        await HiveBoxes.checkIns.put(
+          ProfileScope.key(dateKey),
+          CheckIn(
+            profileId: 'default',
+            date: dateKey,
+            streakCardRewardGranted: offset == 29,
+          ),
+        );
+      }
+      await SettingsRepository().setDailyMathGroupGoal(2);
+    });
+    final repo = _CheckIns();
+    await _mount(tester, repo: repo, stats: _Stats());
+    try {
+      expect(repo.availableMakeUpCardCount, 1);
+      await _tap(tester, _date(7));
+      expect(find.text('12月7日 · 需补签卡'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, '使用补签卡'), findsOneWidget);
+
+      await _tap(tester, find.widgetWithText(FilledButton, '使用补签卡'));
+      await _wait(
+        tester,
+        () => find.text('12月7日已补签，使用 1 张补签卡').evaluate().isNotEmpty,
+      );
+
+      final saved = repo.getByDate(DateTime(2026, 12, 7))!;
+      expect(saved.isCheckedIn, isTrue);
+      expect(saved.isMakeUp, isTrue);
+      expect(saved.usedMakeUpCard, isTrue);
+      expect(saved.streakCardRewardGranted, isFalse);
+      expect(repo.availableMakeUpCardCount, 0);
+      expect(repo.calculateStreak(), 3);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
   testWidgets('当前目标调整及档案切换立即刷新补卡资格', (tester) async {
     await _mount(tester, repo: _CheckIns(), stats: _Stats());
     try {
       await _tap(tester, _date(7));
-      expect(find.widgetWithText(FilledButton, '补卡'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, '免费补签'), findsOneWidget);
       await tester.runAsync(
         () => SettingsRepository().setDailyMathGroupGoal(2),
       );
@@ -410,17 +457,17 @@ void defineCheckInCalendarTests({
       expect(find.text('12月7日 · 未完成'), findsNothing);
       expect(find.text('这一天的记录尚未满足当前打卡目标。'), findsNothing);
       expect(find.text('口算 1/2 组'), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, '补卡'), findsNothing);
+      expect(find.widgetWithText(FilledButton, '免费补签'), findsNothing);
       await tester.runAsync(
         () => SettingsRepository().setDailyMathGroupGoal(1),
       );
       await _wait(
         tester,
-        () => find.widgetWithText(FilledButton, '补卡').evaluate().isNotEmpty,
+        () => find.widgetWithText(FilledButton, '免费补签').evaluate().isNotEmpty,
       );
       ProfileScope.switchTo('other');
       await _wait(tester, () => find.text('口算 0/1 组').evaluate().isNotEmpty);
-      expect(find.widgetWithText(FilledButton, '补卡'), findsNothing);
+      expect(find.widgetWithText(FilledButton, '免费补签'), findsNothing);
       await tester.scrollUntilVisible(
         find.text('连续打卡'),
         -250,
@@ -445,14 +492,14 @@ void defineCheckInCalendarTests({
     final app = await _mount(tester, repo: repo, stats: stats);
     try {
       await _tap(tester, _date(7));
-      await _tap(tester, find.widgetWithText(FilledButton, '补卡'));
-      await _wait(tester, () => find.text('12月7日补卡成功').evaluate().isNotEmpty);
+      await _tap(tester, find.widgetWithText(FilledButton, '免费补签'));
+      await _wait(tester, () => find.text('12月7日免费补签成功').evaluate().isNotEmpty);
       expect(repo.getByDate(DateTime(2026, 12, 7))!.isCheckedIn, isTrue);
       expect(app.container.read(streakProvider), 3);
       expect(HiveBoxes.userStats.values, isEmpty);
       expect(HiveBoxes.achievements.values, isEmpty);
       expect(find.textContaining('补卡失败'), findsNothing);
-      expect(find.text('12月7日 · 已打卡'), findsOneWidget);
+      expect(find.text('12月7日 · 已补签'), findsOneWidget);
       expect(tester.takeException(), isNull);
     } finally {
       await _dispose(tester);
@@ -464,13 +511,13 @@ void defineCheckInCalendarTests({
     await _mount(tester, repo: repo, stats: _Stats());
     try {
       await _tap(tester, _date(7));
-      await _tap(tester, find.widgetWithText(FilledButton, '补卡'));
+      await _tap(tester, find.widgetWithText(FilledButton, '免费补签'));
       await _wait(tester, () => find.text('补卡失败，请稍后重试').evaluate().isNotEmpty);
       expect(repo.getByDate(DateTime(2026, 12, 7)), isNull);
-      expect(find.widgetWithText(FilledButton, '补卡'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, '免费补签'), findsOneWidget);
       repo.fail = false;
-      await _tap(tester, find.widgetWithText(FilledButton, '补卡'));
-      await _wait(tester, () => find.text('12月7日补卡成功').evaluate().isNotEmpty);
+      await _tap(tester, find.widgetWithText(FilledButton, '免费补签'));
+      await _wait(tester, () => find.text('12月7日免费补签成功').evaluate().isNotEmpty);
       expect(HiveBoxes.checkIns.length, 3);
       expect(repo.calls, 2);
       expect(tester.takeException(), isNull);
@@ -486,7 +533,7 @@ void defineCheckInCalendarTests({
     await _mount(tester, repo: repo, stats: stats);
     try {
       await _tap(tester, _date(7));
-      final button = find.widgetWithText(FilledButton, '补卡');
+      final button = find.widgetWithText(FilledButton, '免费补签');
       await tester.ensureVisible(button);
       await tester.runAsync(() async {
         await tester.tap(button);
@@ -545,7 +592,7 @@ void defineCheckInCalendarTests({
             expect(cell.contains(bounds.bottomRight), isTrue);
             expect(cell.width, greaterThanOrEqualTo(44));
             expect(cell.height, greaterThanOrEqualTo(44));
-            final button = find.widgetWithText(FilledButton, '补卡');
+            final button = find.widgetWithText(FilledButton, '免费补签');
             if (button.evaluate().isEmpty) {
               await tester.scrollUntilVisible(
                 button,

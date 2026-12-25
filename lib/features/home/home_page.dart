@@ -129,10 +129,12 @@ class _HomePageState extends ConsumerState<HomePage> {
     final mutation = PracticeDraftRepository();
     final sound = ref.read(soundServiceProvider);
     final haptic = ref.read(hapticServiceProvider);
+    var streakCardGranted = false;
     setState(() => _checkingIn = true);
     try {
       try {
-        await checkInRepo.checkInToday(expectedDate: dateKey);
+        final record = await checkInRepo.checkInToday(expectedDate: dateKey);
+        streakCardGranted = record.streakCardRewardGranted;
       } on CheckInDateChangedException {
         if (!mounted) return;
         _refreshCheckInState(checkInRepo.today);
@@ -200,7 +202,9 @@ class _HomePageState extends ConsumerState<HomePage> {
       final checkInDone = showCelebration(
         context,
         type: CelebrationType.checkIn,
-        subtitle: '连续打卡 $newStreak 天！继续保持！',
+        subtitle: streakCardGranted
+            ? '连续打卡 $newStreak 天，获赠 1 张补签卡！'
+            : '连续打卡 $newStreak 天！继续保持！',
       );
       if (newlyUnlocked.isNotEmpty) {
         unawaited(

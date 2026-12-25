@@ -8,25 +8,37 @@ class CheckInCalendarDay {
     required this.date,
     required this.today,
     required this.checkedIn,
+    this.isMakeUp = false,
+    this.availableMakeUpCards = 0,
     required this.goals,
   });
 
   final DateTime date;
   final DateTime today;
   final bool checkedIn;
+  final bool isMakeUp;
+  final int availableMakeUpCards;
   final List<DailyGoalProgress> goals;
 
   bool get isFuture => date.isAfter(today);
   bool get isToday => date == today;
   bool get complete =>
       goals.isNotEmpty && goals.every((goal) => goal.isComplete);
-  bool get canMakeUp => date.isBefore(today) && !checkedIn && complete;
+  bool get canMakeUpForFree => date.isBefore(today) && !checkedIn && complete;
+  bool get canMakeUp =>
+      canMakeUpForFree ||
+      (date.isBefore(today) && !checkedIn && availableMakeUpCards > 0);
+  bool get requiresMakeUpCard => canMakeUp && !complete;
   String get status => isFuture
       ? '未来日期'
       : checkedIn
-      ? '已打卡'
+      ? isMakeUp
+            ? '已补签'
+            : '已打卡'
       : canMakeUp
-      ? '可补卡'
+      ? requiresMakeUpCard
+            ? '需补签卡'
+            : '可补签'
       : isToday && complete
       ? '待打卡'
       : '未完成';
@@ -95,56 +107,74 @@ class CheckInCalendarGrid extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isSelected = day.date == selected;
+    final dayKey = day.date.toIso8601String().substring(0, 10);
     final foreground = day.checkedIn
         ? scheme.onPrimaryContainer
         : day.canMakeUp
         ? scheme.primary
         : scheme.onSurfaceVariant;
     return Semantics(
-      key: ValueKey(
-        'check-in-day-${day.date.toIso8601String().substring(0, 10)}',
-      ),
+      key: ValueKey('check-in-day-$dayKey'),
       label:
           '${day.date.year}年${day.date.month}月${day.date.day}日，'
           '${day.isToday ? '今天，' : ''}${day.status}',
       selected: isSelected,
-      child: TextButton(
-        onPressed: day.isFuture || onSelected == null
-            ? null
-            : () => onSelected!(day.date),
-        style: TextButton.styleFrom(
-          minimumSize: const Size(
-            SpacingTokens.minTapTarget,
-            SpacingTokens.minTapTarget,
-          ),
-          padding: const EdgeInsets.symmetric(vertical: SpacingTokens.sm),
-          foregroundColor: foreground,
-          disabledForegroundColor: scheme.onSurfaceVariant,
-          backgroundColor: day.checkedIn ? scheme.primaryContainer : null,
-          side: isSelected
-              ? BorderSide(color: scheme.primary)
-              : BorderSide.none,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(SpacingTokens.radiusSmall),
-          ),
-        ),
-        child: ExcludeSemantics(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '${day.date.day}',
-                maxLines: 1,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: foreground,
-                  fontWeight: day.isToday ? FontWeight.bold : FontWeight.w500,
-                ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned.fill(
+            left: SpacingTokens.xs / 2,
+            top: SpacingTokens.xs / 2,
+            right: SpacingTokens.xs / 2,
+            bottom: SpacingTokens.xs / 2,
+            child: DecoratedBox(
+              key: ValueKey('check-in-day-background-$dayKey'),
+              decoration: BoxDecoration(
+                color: day.checkedIn ? scheme.primaryContainer : null,
+                border: isSelected ? Border.all(color: scheme.primary) : null,
+                borderRadius: BorderRadius.circular(SpacingTokens.radiusSmall),
               ),
-              const SizedBox(height: SpacingTokens.xs),
-              Icon(day.icon, size: SpacingTokens.md),
-            ],
+            ),
           ),
-        ),
+          TextButton(
+            onPressed: day.isFuture || onSelected == null
+                ? null
+                : () => onSelected!(day.date),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(
+                SpacingTokens.minTapTarget,
+                SpacingTokens.minTapTarget,
+              ),
+              padding: const EdgeInsets.symmetric(vertical: SpacingTokens.sm),
+              foregroundColor: foreground,
+              disabledForegroundColor: scheme.onSurfaceVariant,
+              backgroundColor: Colors.transparent,
+              side: BorderSide.none,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(SpacingTokens.radiusSmall),
+              ),
+            ),
+            child: ExcludeSemantics(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${day.date.day}',
+                    maxLines: 1,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: foreground,
+                      fontWeight: day.isToday
+                          ? FontWeight.bold
+                          : FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: SpacingTokens.xs),
+                  Icon(day.icon, size: SpacingTokens.md),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

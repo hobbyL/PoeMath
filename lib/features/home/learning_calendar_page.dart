@@ -59,6 +59,7 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
       now: DateTime(_currentMonth.year, _currentMonth.month + 1, 0),
     );
     final today = repo.today;
+    final availableMakeUpCards = repo.availableMakeUpCardCount;
     final days = [
       for (
         var day = 1;
@@ -70,6 +71,8 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
           date: DateTime(_currentMonth.year, _currentMonth.month, day),
           today: today,
           checkedIn: checkIns[day]?.isCheckedIn ?? false,
+          isMakeUp: checkIns[day]?.isMakeUp ?? false,
+          availableMakeUpCards: availableMakeUpCards,
           goals: goalsRepo.forDay(
             DateTime(_currentMonth.year, _currentMonth.month, day),
             history: history,
@@ -80,7 +83,7 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
     final checkedCount = days
         .where((day) => day.checkedIn && !day.isFuture)
         .length;
-    final availableCount = days.where((day) => day.canMakeUp).length;
+    final availableCount = days.where((day) => day.canMakeUpForFree).length;
     final statsHeight =
         _textHeight(context, '0', theme.textTheme.titleLarge) +
         _textHeight(context, '连续打卡', theme.textTheme.labelSmall) +
@@ -182,16 +185,25 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
                     runSpacing: SpacingTokens.xs,
                     children: [
                       _legend(theme, Icons.check_circle_outline, '已打卡'),
-                      _legend(theme, Icons.add_circle_outline, '可补卡'),
+                      _legend(theme, Icons.add_circle_outline, '可补签'),
                       _legend(theme, Icons.radio_button_unchecked, '未完成'),
                     ],
                   ),
                   Padding(
                     padding: const EdgeInsets.only(top: SpacingTokens.sm),
-                    child: Text(
-                      '本月已打卡 $checkedCount 天 · 可补卡 $availableCount 天',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.labelSmall,
+                    child: Column(
+                      children: [
+                        Text(
+                          '本月已打卡 $checkedCount 天 · 可免费补签 $availableCount 天',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.labelSmall,
+                        ),
+                        Text(
+                          '补签卡 $availableMakeUpCards 张',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.labelSmall,
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -309,9 +321,13 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
                 const SizedBox(height: SpacingTokens.sm),
                 Text(
                   day.checkedIn
-                      ? '这一天的打卡已记录。'
+                      ? day.isMakeUp
+                            ? '这一天已补签，计入首页连续打卡，但不计入补签卡奖励天数。'
+                            : '这一天的打卡已记录。'
                       : day.canMakeUp
-                      ? '这一天已完成打卡目标，可以补卡。'
+                      ? day.requiresMakeUpCard
+                            ? '这一天未完成打卡目标，可以使用一张补签卡。补签会计入首页连续打卡，但不计入补签卡奖励天数。'
+                            : '这一天已完成打卡目标，可以免费补签。补签会计入首页连续打卡，但不计入补签卡奖励天数。'
                       : '今天的目标已完成，去首页打卡吧。',
                 ),
                 if (day.canMakeUp) ...[
@@ -319,7 +335,13 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
                   FilledButton.icon(
                     onPressed: _saving ? null : () => _makeUp(day.date),
                     icon: const Icon(Icons.event_available_outlined),
-                    label: Text(_saving ? '正在补卡…' : '补卡'),
+                    label: Text(
+                      _saving
+                          ? '正在补签…'
+                          : day.requiresMakeUpCard
+                          ? '使用补签卡'
+                          : '免费补签',
+                    ),
                   ),
                 ] else if (day.isToday && !day.checkedIn) ...[
                   const SizedBox(height: SpacingTokens.md),
@@ -396,11 +418,12 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
     }
 
     var saved = false;
+    CheckIn? savedRecord;
     setState(() => _saving = true);
     try {
       await _mutation.guard(() async {
         ensureCurrent();
-        await repo.makeUpForDate(
+        savedRecord = await repo.makeUpForDate(
           date,
           isEligible: () => goals.canCheckIn(date),
         );
@@ -443,13 +466,15 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
       });
       if (mounted) {
         _message(
-          '${date.month}月${date.day}日补卡成功',
+          savedRecord?.usedMakeUpCard == true
+              ? '${date.month}月${date.day}日已补签，使用 1 张补签卡'
+              : '${date.month}月${date.day}日免费补签成功',
           kind: AppFeedbackKind.success,
         );
       }
     } on CheckInNotEligibleException {
       if (mounted) {
-        _message('这一天尚未完成当前打卡目标，请查看下方进度', kind: AppFeedbackKind.warning);
+        _message('这一天尚未完成目标，且没有可用补签卡', kind: AppFeedbackKind.warning);
       }
     } on ArgumentError {
       if (mounted) {
