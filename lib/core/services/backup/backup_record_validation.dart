@@ -271,6 +271,9 @@ void validateCheckIn(Map<String, dynamic> item, String path) {
     fields.optionalNonNegativeInt(item, key, path);
   }
   fields.optionalBool(item, 'isCheckedIn', path);
+  fields.optionalBool(item, 'isMakeUp', path);
+  fields.optionalBool(item, 'usedMakeUpCard', path);
+  fields.optionalBool(item, 'streakCardRewardGranted', path);
   final sources = item['activitySources'];
   if (sources != null &&
       (sources is! int || sources < 0 || (sources & ~3) != 0)) {

@@ -314,6 +314,9 @@ class BackupRecordTransfer {
         'durationSeconds': c.durationSeconds,
         'isCheckedIn': c.isCheckedIn,
         'activitySources': c.activitySources,
+        'isMakeUp': c.isMakeUp,
+        'usedMakeUpCard': c.usedMakeUpCard,
+        'streakCardRewardGranted': c.streakCardRewardGranted,
       };
     }).toList();
   }
@@ -335,6 +338,9 @@ class BackupRecordTransfer {
         activitySources: m['activitySources'] as int? ?? 0,
         appliedActivityIds: (m['appliedActivityIds'] as List<dynamic>? ?? [])
             .cast<String>(),
+        isMakeUp: m['isMakeUp'] as bool? ?? false,
+        usedMakeUpCard: m['usedMakeUpCard'] as bool? ?? false,
+        streakCardRewardGranted: m['streakCardRewardGranted'] as bool? ?? false,
       );
       await box.put('${obj.profileId}_${obj.date}', obj);
     }

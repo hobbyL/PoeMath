@@ -273,11 +273,123 @@ void main() {
     expect(saved.mathCorrectCount, 20);
     expect(saved.durationSeconds, 90);
     expect(saved.appliedActivityIds, ['earned']);
+    expect(saved.isMakeUp, isTrue);
+    expect(saved.usedMakeUpCard, isFalse);
+    expect(checkIns.availableMakeUpCardCount, 0);
     expect(HiveBoxes.mathSessions.length, 1);
     expect(HiveBoxes.learningActivities.values, isEmpty);
     expect(HiveBoxes.userStats.values, isEmpty);
     expect(checkIns.isCheckedInToday(), isFalse);
     expect(checkIns.getMonthlyCount(2026, 12), 1);
+  });
+
+  test('每连续 30 个非补签日发一张卡，60 日发第二张', () async {
+    var now = DateTime(2026, 1, 1);
+    checkIns = CheckInRepository(clock: () => now);
+
+    for (var dayIndex = 1; dayIndex <= 60; dayIndex++) {
+      final record = await checkIns.checkInToday();
+      expect(record.streakCardRewardGranted, dayIndex == 30 || dayIndex == 60);
+      now = DateTime(now.year, now.month, now.day + 1);
+    }
+
+    expect(checkIns.availableMakeUpCardCount, 2);
+    expect(checkIns.calculateStreak(), 60);
+  });
+
+  test('追溯历史的连续 30/60 日并按旧版打卡记录计入奖励库存', () async {
+    checkIns = CheckInRepository(clock: () => DateTime(2026, 5, 1));
+    for (var offset = 0; offset < 60; offset++) {
+      final date = DateTime(2026, 1, 1 + offset);
+      final dateKey =
+          '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+      await HiveBoxes.checkIns.put(
+        ProfileScope.key(dateKey),
+        CheckIn(profileId: 'default', date: dateKey),
+      );
+    }
+
+    expect(checkIns.availableMakeUpCardCount, 2);
+    final day61 = await checkIns.checkInToday();
+    expect(day61.streakCardRewardGranted, isFalse);
+    expect(checkIns.availableMakeUpCardCount, 2);
+  });
+
+  test('目标已完成时免费补签优先，现有补签卡库存不变', () async {
+    var now = DateTime(2026, 1, 1);
+    checkIns = CheckInRepository(clock: () => now);
+    for (var dayIndex = 1; dayIndex <= 30; dayIndex++) {
+      await checkIns.checkInToday();
+      now = DateTime(now.year, now.month, now.day + 1);
+    }
+    expect(checkIns.availableMakeUpCardCount, 1);
+
+    now = DateTime(2026, 2, 1);
+    final record = await checkIns.makeUpForDate(
+      DateTime(2026, 1, 31),
+      isEligible: () => true,
+    );
+
+    expect(record.isMakeUp, isTrue);
+    expect(record.usedMakeUpCard, isFalse);
+    expect(checkIns.availableMakeUpCardCount, 1);
+    expect(checkIns.calculateStreak(), 31);
+  });
+
+  test('补签计入首页连续天数，但不会推进补签卡奖励进度', () async {
+    var now = DateTime(2026, 1, 1);
+    checkIns = CheckInRepository(clock: () => now);
+    for (var dayIndex = 1; dayIndex <= 30; dayIndex++) {
+      await checkIns.checkInToday();
+      now = DateTime(now.year, now.month, now.day + 1);
+    }
+    expect(checkIns.availableMakeUpCardCount, 1);
+
+    now = DateTime(2026, 2, 1);
+    final makeupDate = DateTime(2026, 1, 31);
+    final makeup = await checkIns.makeUpForDate(
+      makeupDate,
+      isEligible: () => false,
+    );
+    expect(makeup.isMakeUp, isTrue);
+    expect(makeup.usedMakeUpCard, isTrue);
+    expect(makeup.streakCardRewardGranted, isFalse);
+    expect(checkIns.availableMakeUpCardCount, 0);
+    expect(checkIns.calculateStreak(), 31);
+
+    final nextManualDay = await checkIns.checkInToday();
+    expect(nextManualDay.streakCardRewardGranted, isFalse);
+    expect(checkIns.calculateStreak(), 32);
+    expect(checkIns.availableMakeUpCardCount, 0);
+  });
+
+  test('并发补签卡写入最多消费现有库存，重复补同一天不重复扣卡', () async {
+    var now = DateTime(2026, 1, 1);
+    checkIns = CheckInRepository(clock: () => now);
+    for (var dayIndex = 1; dayIndex <= 30; dayIndex++) {
+      await checkIns.checkInToday();
+      now = DateTime(now.year, now.month, now.day + 1);
+    }
+    final dates = [DateTime(2025, 12, 30), DateTime(2025, 12, 31)];
+
+    Future<CheckIn?> attempt(DateTime date) async {
+      try {
+        return await checkIns.makeUpForDate(date, isEligible: () => false);
+      } on CheckInNotEligibleException {
+        return null;
+      }
+    }
+
+    final results = await Future.wait(dates.map(attempt));
+    expect(results.whereType<CheckIn>(), hasLength(1));
+    expect(checkIns.availableMakeUpCardCount, 0);
+    final used = results.whereType<CheckIn>().single;
+    final repeated = await checkIns.makeUpForDate(
+      DateTime.parse(used.date),
+      isEligible: () => false,
+    );
+    expect(repeated.usedMakeUpCard, isTrue);
+    expect(checkIns.availableMakeUpCardCount, 0);
   });
 
   test('有活动汇总但没有可核对的完成证据时不能补卡', () async {
@@ -342,7 +454,7 @@ void main() {
     expect(HiveBoxes.checkIns.values, isEmpty);
   });
 
-  test('补上中间漏卡能接续当前连续天数，不把其他档案或活动记录算进去', () async {
+  test('补上中间漏卡能接续首页当前与历史最长连续天数', () async {
     for (final date in ['2026-12-06', '2026-12-08']) {
       await HiveBoxes.checkIns.put(
         ProfileScope.key(date),
@@ -359,9 +471,10 @@ void main() {
     await makeUp(day);
     expect(checkIns.calculateStreak(), 3);
     expect(checkIns.calculateLongestStreak(), 3);
+    expect(checkIns.availableMakeUpCardCount, 0);
   });
 
-  test('补历史跨年缺口只增加历史最长连续天数，不虚增当前连续天数或星星', () async {
+  test('补历史跨年缺口连起历史最长连续天数，不改变当前连续天数或星星', () async {
     for (final date in ['2025-12-30', '2026-01-01']) {
       await HiveBoxes.checkIns.put(
         ProfileScope.key(date),

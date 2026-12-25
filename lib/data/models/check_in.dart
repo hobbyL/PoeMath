@@ -51,6 +51,18 @@ class CheckIn extends HiveObject {
   @HiveField(9, defaultValue: <String>[])
   List<String> appliedActivityIds;
 
+  /// 补签日期计入首页连续打卡，但不推进补签卡奖励进度。
+  @HiveField(10, defaultValue: false)
+  bool isMakeUp;
+
+  /// 补签时是否消耗了一张补签卡。
+  @HiveField(11, defaultValue: false)
+  bool usedMakeUpCard;
+
+  /// 该日是否发放了 30 天连续打卡奖励卡。记录与打卡状态同次落盘，避免漏发或重复发。
+  @HiveField(12, defaultValue: false)
+  bool streakCardRewardGranted;
+
   CheckIn({
     required this.profileId,
     required this.date,
@@ -62,20 +74,26 @@ class CheckIn extends HiveObject {
     this.mathTotalCount = 0,
     this.activitySources = 0,
     List<String> appliedActivityIds = const [],
+    this.isMakeUp = false,
+    this.usedMakeUpCard = false,
+    this.streakCardRewardGranted = false,
   }) : appliedActivityIds = List.of(appliedActivityIds);
 
   CheckIn copy() => CheckIn(
-        profileId: profileId,
-        date: date,
-        poemCount: poemCount,
-        mathCorrectCount: mathCorrectCount,
-        starsEarned: starsEarned,
-        durationSeconds: durationSeconds,
-        isCheckedIn: isCheckedIn,
-        mathTotalCount: mathTotalCount,
-        activitySources: activitySources,
-        appliedActivityIds: List.of(appliedActivityIds),
-      );
+    profileId: profileId,
+    date: date,
+    poemCount: poemCount,
+    mathCorrectCount: mathCorrectCount,
+    starsEarned: starsEarned,
+    durationSeconds: durationSeconds,
+    isCheckedIn: isCheckedIn,
+    mathTotalCount: mathTotalCount,
+    activitySources: activitySources,
+    appliedActivityIds: List.of(appliedActivityIds),
+    isMakeUp: isMakeUp,
+    usedMakeUpCard: usedMakeUpCard,
+    streakCardRewardGranted: streakCardRewardGranted,
+  );
 
   bool get hasPoemActivitySummary => activitySources & poemActivitySource != 0;
 

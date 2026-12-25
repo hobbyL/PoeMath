@@ -194,9 +194,12 @@ Future<void> _seedRecords({String poemId = 'poem_core_004'}) async {
         mathCorrectCount: detailed ? 11 : 0,
         starsEarned: detailed ? 5 : 0,
         durationSeconds: detailed ? 180 : 0,
-        isCheckedIn: detailed,
+        isCheckedIn: true,
         activitySources: detailed ? 3 : 0,
         appliedActivityIds: facts,
+        isMakeUp: !detailed,
+        usedMakeUpCard: !detailed,
+        streakCardRewardGranted: detailed,
       ),
     );
     await HiveBoxes.userStats.put(
@@ -380,6 +383,7 @@ void main() {
       ],
       'mathSessions': ['isComplete'],
       'challengeRecords': ['calculationMode', 'starsEarned'],
+      'checkIns': ['isMakeUp', 'usedMakeUpCard', 'streakCardRewardGranted'],
       'learningActivities': ['detailsJson', 'petRewardIntentJson'],
       'llmProblems': ['appliedActivityIds', 'generationMetadataJson'],
     };
@@ -413,6 +417,10 @@ void main() {
       final challenge = HiveBoxes.challengeRecords.get('${profile}_challenge')!;
       expect(challenge.calculationMode, 'normal');
       expect(challenge.starsEarned, 0);
+      final checkIn = HiveBoxes.checkIns.get('${profile}_2026-12-08')!;
+      expect(checkIn.isMakeUp, isFalse);
+      expect(checkIn.usedMakeUpCard, isFalse);
+      expect(checkIn.streakCardRewardGranted, isFalse);
       final activity = HiveBoxes.learningActivities.get(
         '${profile}_activity-$profile',
       )!;

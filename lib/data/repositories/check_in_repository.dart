@@ -21,10 +21,12 @@ class CheckInNotEligibleException implements Exception {
   const CheckInNotEligibleException();
 
   @override
-  String toString() => '这一天尚未完成当前打卡目标';
+  String toString() => '当日目标未完成且没有可用补签卡';
 }
 
 class CheckInRepository {
+  static const int streakCardRewardInterval = 30;
+
   CheckInRepository({DateTime Function()? clock})
     : _clock = clock ?? DateTime.now;
 
@@ -75,14 +77,23 @@ class CheckInRepository {
     validateDate();
     return _checkIn(
       _dateKey(day),
+      isMakeUp: true,
       validate: () {
         validateDate();
-        if (!isEligible()) throw const CheckInNotEligibleException();
+        if (isEligible()) return false;
+        if (availableMakeUpCardCount == 0) {
+          throw const CheckInNotEligibleException();
+        }
+        return true;
       },
     );
   }
 
-  Future<CheckIn> _checkIn(String dateStr, {void Function()? validate}) {
+  Future<CheckIn> _checkIn(
+    String dateStr, {
+    bool isMakeUp = false,
+    bool Function()? validate,
+  }) {
     final profileId = ProfileScope.currentId;
     final profileRevision = ProfileScope.revision;
     final key = ProfileScope.key(dateStr);
@@ -96,10 +107,19 @@ class CheckInRepository {
           }
           final record = HiveBoxes.checkIns.get(key);
           if (record?.isCheckedIn == true) return record!;
-          validate?.call();
+          final usedMakeUpCard = validate?.call() ?? false;
           final next =
               record?.copy() ?? CheckIn(profileId: profileId, date: dateStr);
           next.isCheckedIn = true;
+          next.isMakeUp = isMakeUp;
+          next.usedMakeUpCard = usedMakeUpCard;
+          if (!isMakeUp) {
+            final day = DateTime.parse(dateStr);
+            next.streakCardRewardGranted =
+                (_manualCheckInsInCurrentStreakBefore(day) + 1) %
+                    streakCardRewardInterval ==
+                0;
+          }
           await HiveBoxes.checkIns.put(key, next);
           return next;
         },
@@ -198,24 +218,71 @@ class CheckInRepository {
   /// 判断今日是否已打卡
   bool isCheckedInToday() => getToday()?.isCheckedIn ?? false;
 
+  /// 当前档案剩余补签卡。历史连续里程碑从打卡日期推导，补签消费保存在对应记录中。
+  int get availableMakeUpCardCount {
+    final checkedInDates = <DateTime, CheckIn>{};
+    for (final record in HiveBoxes.checkIns.values) {
+      if (record.profileId != ProfileScope.currentId) continue;
+      if (!record.isCheckedIn) continue;
+      final parsed = DateTime.tryParse(record.date);
+      if (parsed == null) continue;
+      final date = DateTime(parsed.year, parsed.month, parsed.day);
+      if (!date.isAfter(today)) checkedInDates[date] = record;
+    }
+
+    final consumed = checkedInDates.values
+        .where((record) => record.isMakeUp && record.usedMakeUpCard)
+        .length;
+    final orderedDates = checkedInDates.keys.toList()..sort();
+    var earned = 0;
+    var manualDaysInStreak = 0;
+    DateTime? previous;
+    for (final date in orderedDates) {
+      if (previous == null || calendarDaysBetween(previous, date) != 1) {
+        manualDaysInStreak = 0;
+      }
+      if (checkedInDates[date]?.isMakeUp != true) {
+        manualDaysInStreak++;
+        if (manualDaysInStreak % streakCardRewardInterval == 0) earned++;
+      }
+      previous = date;
+    }
+
+    return earned > consumed ? earned - consumed : 0;
+  }
+
+  int _manualCheckInsInCurrentStreakBefore(DateTime day) {
+    var count = 0;
+    var cursor = DateTime(day.year, day.month, day.day - 1);
+    while (_isCheckedIn(cursor)) {
+      if (!_isMakeUp(cursor)) count++;
+      cursor = DateTime(cursor.year, cursor.month, cursor.day - 1);
+    }
+    return count;
+  }
+
+  bool _isCheckedIn(DateTime date) => getByDate(date)?.isCheckedIn == true;
+
+  bool _isMakeUp(DateTime date) => getByDate(date)?.isMakeUp == true;
+
   /// 计算连续打卡天数（往回数）
   int calculateStreak() {
     int streak = 0;
     var date = today;
 
     // 今天没打卡的话，从昨天开始数
-    if (getByDate(date)?.isCheckedIn != true) {
+    if (!_isCheckedIn(date)) {
       date = DateTime(date.year, date.month, date.day - 1);
     }
 
-    while (getByDate(date)?.isCheckedIn == true) {
+    while (_isCheckedIn(date)) {
       streak++;
       date = DateTime(date.year, date.month, date.day - 1);
     }
     return streak;
   }
 
-  /// 补卡可能连起已经结束的一段历史，最长连续天数须遍历真实打卡日。
+  /// 最长连续天数按已打卡日期计算，补签可以填补历史缺口。
   int calculateLongestStreak() {
     final dates = <DateTime>{};
     final latest = today;
