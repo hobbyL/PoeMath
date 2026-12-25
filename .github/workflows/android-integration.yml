@@ -17,6 +17,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.8'
@@ -33,12 +34,31 @@ jobs:
         timeout-minutes: 12
         # Install this exact APK using ADB push mode, then attach flutter drive.
         # A later flutter test would rebuild and use streamed installation again.
-        run: >-
-          flutter build apk --debug --no-pub
-          --target integration_test/app_journeys_test.dart
-          --target-platform android-x64
-          --dart-define=POEMATH_INTEGRATION_TEST=true
-          --dart-define=INTEGRATION_TEST_SHOULD_REPORT_RESULTS_TO_NATIVE=false
+        run: |
+          set -euo pipefail
+          build_log="${RUNNER_TEMP}/android-integration-build.log"
+          for attempt in 1 2 3; do
+            if flutter build apk --debug --no-pub \
+              --target integration_test/app_journeys_test.dart \
+              --target-platform android-x64 \
+              --dart-define=POEMATH_INTEGRATION_TEST=true \
+              --dart-define=INTEGRATION_TEST_SHOULD_REPORT_RESULTS_TO_NATIVE=false \
+              2>&1 | tee "${build_log}"; then
+              exit 0
+            fi
+
+            if ! grep -Eq 'status code 429|HTTP 429|Too Many Requests' "${build_log}"; then
+              exit 1
+            fi
+            if [ "${attempt}" -eq 3 ]; then
+              echo '::error::Maven Central still returned HTTP 429 after three Android build attempts.'
+              exit 1
+            fi
+
+            delay_seconds=$((attempt * 30))
+            echo "Maven Central rate-limited this build. Retrying in ${delay_seconds}s (attempt $((attempt + 1))/3)."
+            sleep "${delay_seconds}"
+          done
       - name: Stop build daemon before starting emulator
         timeout-minutes: 1
         working-directory: android
