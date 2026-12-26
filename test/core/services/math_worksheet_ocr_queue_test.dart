@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -123,6 +124,53 @@ void main() {
     );
   });
 
+  test('保留完整 OCR 原文并跳过标题和章节说明候选', () async {
+    final worksheet = await repository.createWorksheet();
+    final page = await repository.addPageFromBytes(
+      worksheet.id,
+      Uint8List.fromList([1]),
+    );
+    final blocks = [
+      _ocrBlock('二上计算综合练习', 100, 40, 400, 70),
+      _ocrBlock('秋季数学', 350, 75, 550, 100),
+      _ocrBlock('一、直接写出得数', 70, 120, 320, 150),
+      _ocrBlock('18÷2+28=37', 70, 180, 300, 210),
+      _ocrBlock('小红有3个苹果，又买了2个，一共有几个？', 70, 500, 750, 535),
+      _ocrBlock('9×9−41=40', 70, 900, 300, 930),
+    ];
+    final recognizedText = blocks
+        .map((block) => block['text'] as String)
+        .join('\n');
+    final queue = MathWorksheetOcrQueue(
+      repository,
+      ({
+        required Uint8List imageBytes,
+        required String token,
+        required PaddleOcrModel model,
+        required PaddleOcrCancelToken cancelToken,
+      }) async => PaddleOcrDocumentResult(text: recognizedText, blocks: blocks),
+      () async =>
+          const PaddleOcrSettingsSnapshot(token: 'test-token', enabled: true),
+    );
+    addTearDown(queue.dispose);
+
+    await queue.start(worksheet.id);
+
+    expect(repository.pageById(page.id)?.ocrText, recognizedText);
+    final questions = repository.questionsFor(worksheet.id);
+    expect(questions.map((question) => question.originalText).toList(), [
+      '18÷2+28=37',
+      '小红有3个苹果，又买了2个，一共有几个？',
+      '9×9−41=40',
+    ]);
+    expect(jsonDecode(questions.first.sourceRectJson!), [
+      [70, 180],
+      [300, 180],
+      [300, 210],
+      [70, 210],
+    ]);
+  });
+
   test('用户停止队列后当前页中断，后续页保持待处理', () async {
     final worksheet = await repository.createWorksheet();
     final first = await repository.addPageFromBytes(
@@ -233,3 +281,19 @@ void main() {
     expect(repository.pageById(page.id)?.errorMessage, contains('服务错误码 403'));
   });
 }
+
+Map<String, Object?> _ocrBlock(
+  String text,
+  num left,
+  num top,
+  num right,
+  num bottom,
+) => {
+  'text': text,
+  'polygon': [
+    [left, top],
+    [right, top],
+    [right, bottom],
+    [left, bottom],
+  ],
+};
