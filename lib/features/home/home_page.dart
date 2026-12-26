@@ -741,7 +741,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         : goal.type == DailyGoalActivity.math &&
               goal.count >= goal.goal &&
               !goal.additionalRequirementMet
-        ? '普通口算或挑战需达到 '
+        ? '口算或竖式需达到 '
               '$checkInAccuracyPercent% · ${goal.action}'
         : '还差 ${goal.goal - goal.count} ${goal.unit} · ${goal.action}';
     final currentPoemProgress = goal.type == DailyGoalActivity.poem

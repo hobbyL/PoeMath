@@ -89,7 +89,7 @@ final todayPoemModeProgressProvider = Provider<List<PoemDailyModeProgress>>(
   (ref) => ref.watch(poemDailyPracticeSummaryProvider).today,
 );
 
-/// 今日口算做题数
+/// 今日数学题量，包含练习会话与限时挑战。
 final todayMathCountProvider = Provider<int>((ref) {
   ref.watch(dayKeyProvider); // 跨天失效：dayKey 变化时重建
   final sessionRepo = ref.watch(mathSessionRepositoryProvider);
@@ -97,12 +97,11 @@ final todayMathCountProvider = Provider<int>((ref) {
   return sessionRepo.todayProblems + challengeRepo.todayProblems;
 });
 
-/// 今日已完成的口算组数；一次有作答的挑战也计 1 组。
+/// 今日已完成的口算或竖式组数。
 /// 按结算记录计数，不用当前每组题数反推历史组数。
 final todayMathPracticeGroupsProvider = Provider<int>((ref) {
   return mathPracticeProgress(
     sessions: ref.watch(mathSessionRepositoryProvider).getAll(),
-    challenges: ref.watch(challengeRecordRepositoryProvider).getAll(),
     day: DateTime.parse(ref.watch(dayKeyProvider)),
     minimumAccuracyPercent: 0,
   ).groups;
@@ -112,12 +111,11 @@ final mathCheckInAccuracyPercentProvider = Provider<int>((ref) {
   return ref.watch(settingsRepositoryProvider).mathCheckInAccuracyPercent;
 });
 
-/// 今日是否完成过一组可满足口算打卡正确率要求的练习。
-/// 普通练习与挑战可达标；应用题和数学教材练习只计入原题量。
+/// 今日是否完成过一组可满足口算打卡正确率要求的口算或竖式练习。
+/// 挑战、数学地图、应用题和数学教材练习不提供每日目标资格。
 final todayMathCheckInAccuracyMetProvider = Provider<bool>((ref) {
   return mathPracticeProgress(
     sessions: ref.watch(mathSessionRepositoryProvider).getAll(),
-    challenges: ref.watch(challengeRecordRepositoryProvider).getAll(),
     day: DateTime.parse(ref.watch(dayKeyProvider)),
     minimumAccuracyPercent: ref.watch(mathCheckInAccuracyPercentProvider),
   ).accuracyMet;

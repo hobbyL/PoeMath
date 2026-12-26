@@ -517,7 +517,7 @@ void main() {
     await drainHiveWritesForTesting(tester);
   });
 
-  testWidgets('组数达标但普通练习和挑战都未达标时，打卡仍引导重练', (tester) async {
+  testWidgets('组数达标但口算和竖式都未达标时，打卡仍引导重练', (tester) async {
     tester.view.physicalSize = const Size(411, 914);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -548,7 +548,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.text('口算 2/2 组'), findsOneWidget);
-    expect(find.textContaining('普通口算或挑战需达到 87%'), findsOneWidget);
+    expect(find.textContaining('口算或竖式需达到 87%'), findsOneWidget);
     await tester.ensureVisible(find.widgetWithText(FilledButton, '去练口算'));
     await tester.tap(find.widgetWithText(FilledButton, '去练口算'));
     await tester.pumpAndSettle();

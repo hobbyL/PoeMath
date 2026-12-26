@@ -16,6 +16,7 @@ import 'package:poemath/data/repositories/math_adventure_repository.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/domain/math_adventure_catalog.dart';
+import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/math/adventure/math_adventure_practice_page.dart';
 import 'package:poemath/features/math/adventure/math_adventure_providers.dart';
 import 'package:poemath/features/math/math_practice_request.dart';
@@ -676,6 +677,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
       expect(find.byType(SessionResultDialog), findsOneWidget);
+      expect(find.textContaining('未达到口算打卡要求'), findsNothing);
       await tester.runAsync(() => tester.tap(find.text('回到探险地图')));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
@@ -703,6 +705,14 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('1 / 1'), findsOneWidget);
     expect(HiveBoxes.mathSessions.length, 2);
+    expect(
+      HiveBoxes.mathSessions.values.every(
+        (session) =>
+            session.problemType == MathSession.mathAdventureProblemType,
+      ),
+      isTrue,
+    );
+    expect(container.read(todayMathPracticeGroupsProvider), 0);
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 1));
     await tester.runAsync(() => tester.tap(find.byType(BackButton)));

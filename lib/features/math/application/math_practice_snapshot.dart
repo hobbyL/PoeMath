@@ -46,7 +46,9 @@ class MathPracticeSnapshot {
       id: sessionId,
       profileId: profileId,
       grade: request.grade,
-      problemType: 'mixed',
+      problemType: request.adventureNode == null
+          ? 'mixed'
+          : MathSession.mathAdventureProblemType,
       totalProblems: isComplete ? problems.length : records.length,
       correctCount: correctCount,
       durationSeconds: durationSeconds,

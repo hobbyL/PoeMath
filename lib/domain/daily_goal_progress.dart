@@ -1,5 +1,4 @@
 import 'package:poemath/core/utils/calendar_dates.dart';
-import 'package:poemath/data/models/challenge_record.dart';
 import 'package:poemath/data/models/learning_activity.dart';
 import 'package:poemath/data/models/math_session.dart';
 import 'package:poemath/data/models/picture_story_practice_record.dart';
@@ -73,7 +72,6 @@ DailyPracticeSpacing pictureStoryPracticeSpacing({
 
 ({int groups, bool accuracyMet}) mathPracticeProgress({
   required Iterable<MathSession> sessions,
-  required Iterable<ChallengeRecord> challenges,
   required DateTime day,
   required int minimumAccuracyPercent,
 }) {
@@ -84,9 +82,6 @@ DailyPracticeSpacing pictureStoryPracticeSpacing({
     for (final session in sessions)
       if (session.countsAsOralPracticeGroup && includes(session.finishedAt!))
         (correct: session.correctCount, total: session.totalProblems),
-    for (final challenge in challenges)
-      if (challenge.totalAnswered > 0 && includes(challenge.createdAt))
-        (correct: challenge.correctCount, total: challenge.totalAnswered),
   ];
   return (
     groups: results.length,

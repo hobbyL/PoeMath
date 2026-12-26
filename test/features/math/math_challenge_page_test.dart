@@ -237,8 +237,8 @@ void main() {
       expect(record.difficulty, 'medium');
       expect(record.totalAnswered, 1);
       expect(record.correctCount, 0);
-      expect(container.read(todayMathPracticeGroupsProvider), 1);
-      expect(find.textContaining('未达到口算打卡要求（至少 95%）'), findsOneWidget);
+      expect(container.read(todayMathPracticeGroupsProvider), 0);
+      expect(find.textContaining('未达到口算打卡要求'), findsNothing);
       expect(tester.takeException(), isNull);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpWidget(const SizedBox.shrink());

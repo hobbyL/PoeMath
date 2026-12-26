@@ -43,7 +43,6 @@ class DailyGoalRepository {
     final evidence = history ?? readHistory();
     final math = mathPracticeProgress(
       sessions: evidence.sessions,
-      challenges: evidence.challenges,
       day: day,
       minimumAccuracyPercent: settings.mathCheckInAccuracyPercent,
     );

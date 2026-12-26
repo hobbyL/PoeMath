@@ -268,7 +268,7 @@ class _MathPracticeSettingsPageState
                     ),
                     const SizedBox(height: SpacingTokens.xs),
                     Text(
-                      '普通口算或挑战达到此正确率后，才计入口算打卡。',
+                      '口算或竖式达到此正确率后，才计入口算打卡。',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),

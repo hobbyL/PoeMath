@@ -53,7 +53,7 @@ void main() {
     expect(container.read(overallAccuracyProvider), 0.8);
   });
 
-  test('今日口算题量合并普通练习与限时挑战', () async {
+  test('今日数学题量包含挑战，但每日口算组数只计口算会话', () async {
     // 记录时间戳取「今天零点 + 1 小时」，仍属今日但不贴近午夜，
     // 避免恰跨午夜时被今日过滤条件排除。
     final now = DateTime.now();
@@ -92,7 +92,7 @@ void main() {
     addTearDown(container.dispose);
 
     expect(container.read(todayMathCountProvider), 14);
-    expect(container.read(todayMathPracticeGroupsProvider), 2);
+    expect(container.read(todayMathPracticeGroupsProvider), 1);
   });
 
   test('普通口算达到 95% 后满足今日资格，之后失败不撤销', () async {
@@ -156,7 +156,7 @@ void main() {
     expect(container.read(todayMathCheckInAccuracyMetProvider), isTrue);
   });
 
-  test('达到 95% 的挑战可满足今日资格', () async {
+  test('挑战题量保留统计，但不能满足每日口算资格', () async {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     await HiveBoxes.challengeRecords.put(
@@ -182,7 +182,34 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    expect(container.read(todayMathCheckInAccuracyMetProvider), isTrue);
+    expect(container.read(todayMathCheckInAccuracyMetProvider), isFalse);
+    expect(container.read(todayMathPracticeGroupsProvider), 0);
+  });
+
+  test('数学地图题量保留统计，但完整地图会话不满足每日口算目标', () async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    await HiveBoxes.mathSessions.put(
+      'default_adventure',
+      MathSession(
+        id: 'adventure',
+        profileId: 'default',
+        grade: 1,
+        problemType: MathSession.mathAdventureProblemType,
+        totalProblems: 10,
+        correctCount: 10,
+        finishedAt: today.add(const Duration(hours: 8)),
+      ),
+    );
+
+    final container = ProviderContainer(
+      overrides: [staticDayKeyOverride(_dayKey(today))],
+    );
+    addTearDown(container.dispose);
+
+    expect(container.read(todayMathCountProvider), 10);
+    expect(container.read(todayMathPracticeGroupsProvider), 0);
+    expect(container.read(todayMathCheckInAccuracyMetProvider), isFalse);
   });
 
   test('应用题、教材会话和未完成会话只计原题量，不满足门槛', () async {

@@ -12,6 +12,9 @@ part 'math_session.g.dart';
 
 @HiveType(typeId: 9)
 class MathSession extends HiveObject {
+  /// 数学地图练习使用独立类型，避免进入每日口算目标。
+  static const String mathAdventureProblemType = 'math_adventure';
+
   @HiveField(0)
   final String id;
 
@@ -86,13 +89,15 @@ class MathSession extends HiveObject {
 
   double get accuracy => totalProblems > 0 ? correctCount / totalProblems : 0.0;
 
-  /// 已结算的一组口算；逐题检查点、应用题及教材练习不计入每日口算组数。
+  /// 已结算的一组口算/竖式；挑战、地图、逐题检查点、应用题及教材练习
+  /// 不计入每日口算组数。
   bool get countsAsOralPracticeGroup =>
       isComplete &&
       finishedAt != null &&
       totalProblems > 0 &&
       problemType != 'llm_word_problem' &&
-      problemType != 'textbook';
+      problemType != 'textbook' &&
+      problemType != mathAdventureProblemType;
 
   /// 解析每道题的详细记录。
   List<ProblemRecord> get problemRecords {

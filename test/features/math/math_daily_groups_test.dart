@@ -101,12 +101,19 @@ void main() {
     expect(groups(), 3);
   });
 
-  test('完成挑战计一组，零作答不计，重复写入不增加组数', () async {
+  test('挑战不计入口算组数，零作答也不计', () async {
     await challenges.save(challenge('answered'));
     await challenges.save(challenge('empty', answered: 0));
-    expect(groups(), 1);
+    expect(groups(), 0);
     await challenges.save(challenge('answered', answered: 20));
-    expect(groups(), 1);
+    expect(groups(), 0);
+  });
+
+  test('数学地图完整会话不计入口算组数', () async {
+    await sessions.save(
+      session('adventure', type: MathSession.mathAdventureProblemType),
+    );
+    expect(groups(), 0);
   });
 
   test('按完成的本地自然日和当前档案计数，跨天边界不串组', () async {
@@ -123,13 +130,13 @@ void main() {
     ProfileScope.switchTo('second');
     await sessions.save(session('other'));
     await challenges.save(challenge('other'));
-    expect(groups(), 2);
+    expect(groups(), 1);
     ProfileScope.reset();
-    expect(groups(), 2);
+    expect(groups(), 1);
     final tomorrow = ProviderContainer(
       overrides: [staticDayKeyOverride('2026-12-07')],
     );
     addTearDown(tomorrow.dispose);
-    expect(tomorrow.read(todayMathPracticeGroupsProvider), 2);
+    expect(tomorrow.read(todayMathPracticeGroupsProvider), 1);
   });
 }

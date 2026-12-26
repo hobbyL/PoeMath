@@ -431,6 +431,7 @@ class _MathPracticePageState extends ConsumerState<MathPracticePage> {
         durationSeconds: duration,
         starsEarned: stars,
         checkInAccuracyRequired:
+            widget.adventureNode == null &&
             ref.read(dailyGoalTypesProvider).contains(DailyGoalActivity.math) &&
             !ref.read(todayMathCheckInAccuracyMetProvider),
         checkInAccuracyPercent: ref

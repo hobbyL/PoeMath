@@ -26,7 +26,6 @@ import 'package:poemath/data/models/math_session.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
 import 'package:poemath/data/providers/achievement_providers.dart';
-import 'package:poemath/domain/daily_goal_activity.dart';
 import 'package:poemath/domain/learning_reward_calculator.dart';
 import 'package:poemath/domain/pet/pet_reward_policy.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
@@ -580,9 +579,6 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final checkInAccuracyRequired =
-        ref.watch(dailyGoalTypesProvider).contains(DailyGoalActivity.math) &&
-        !ref.watch(todayMathCheckInAccuracyMetProvider);
     final selectedGrade = ref.watch(mathGradeProvider);
     final selectedSemester = ref.watch(mathSemesterProvider);
     final grade = _challengeRequest?.grade ?? selectedGrade;
@@ -615,10 +611,7 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
           child: Padding(
             padding: const EdgeInsets.all(SpacingTokens.md),
             child: _finished
-                ? _buildResult(
-                    theme,
-                    checkInAccuracyRequired: checkInAccuracyRequired,
-                  )
+                ? _buildResult(theme)
                 : _started
                 ? _buildChallenge(theme)
                 : _buildStart(theme),
@@ -989,10 +982,7 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
     );
   }
 
-  Widget _buildResult(
-    ThemeData theme, {
-    required bool checkInAccuracyRequired,
-  }) {
+  Widget _buildResult(ThemeData theme) {
     final accuracy = formatMathAccuracyPercent(
       correctCount: _correctCount,
       totalCount: _totalAnswered,
@@ -1112,15 +1102,6 @@ class _MathChallengePageState extends ConsumerState<MathChallengePage>
             ),
           ),
           const SizedBox(height: SpacingTokens.lg),
-
-          MathCheckInAccuracyNotice(
-            requiredForCheckIn: checkInAccuracyRequired,
-            correctCount: _correctCount,
-            totalCount: _totalAnswered,
-            minimumAccuracyPercent: ref
-                .read(settingsRepositoryProvider)
-                .mathCheckInAccuracyPercent,
-          ),
 
           if (_isSaving) ...[
             const CircularProgressIndicator(),
