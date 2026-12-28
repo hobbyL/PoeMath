@@ -51,18 +51,13 @@ void main() {
         );
         final poem = tester.getRect(goal('诗词 0/1'));
         final math = tester.getRect(goal('口算 0/1'));
-        if (preset == AppSubject.candy && scale == 1) {
-          expect(poem.top, math.top);
-          expect(math.left, greaterThan(poem.right));
-        } else {
-          expect(
-            math.top,
-            preset == AppSubject.poem
-                ? closeTo(poem.bottom, .01)
-                : greaterThan(poem.bottom),
-          );
-          expect(math.left, poem.left);
-        }
+        expect(
+          math.top,
+          preset == AppSubject.poem
+              ? closeTo(poem.bottom, .01)
+              : greaterThan(poem.bottom),
+        );
+        expect(math.left, poem.left);
 
         final selected = find.byKey(const ValueKey('navigation-tab-首页'));
         final navIcon = find.descendant(
