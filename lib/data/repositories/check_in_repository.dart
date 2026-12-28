@@ -113,13 +113,9 @@ class CheckInRepository {
           next.isCheckedIn = true;
           next.isMakeUp = isMakeUp;
           next.usedMakeUpCard = usedMakeUpCard;
-          if (!isMakeUp) {
-            final day = DateTime.parse(dateStr);
-            next.streakCardRewardGranted =
-                (_manualCheckInsInCurrentStreakBefore(day) + 1) %
-                    streakCardRewardInterval ==
-                0;
-          }
+          next.streakCardRewardGranted =
+              next.countsTowardStreakReward &&
+              _earnsNewCard(DateTime.parse(dateStr), isMakeUp: isMakeUp);
           await HiveBoxes.checkIns.put(key, next);
           return next;
         },
@@ -235,15 +231,15 @@ class CheckInRepository {
         .length;
     final orderedDates = checkedInDates.keys.toList()..sort();
     var earned = 0;
-    var manualDaysInStreak = 0;
+    var rewardDaysInStreak = 0;
     DateTime? previous;
     for (final date in orderedDates) {
       if (previous == null || calendarDaysBetween(previous, date) != 1) {
-        manualDaysInStreak = 0;
+        rewardDaysInStreak = 0;
       }
-      if (checkedInDates[date]?.isMakeUp != true) {
-        manualDaysInStreak++;
-        if (manualDaysInStreak % streakCardRewardInterval == 0) earned++;
+      if (checkedInDates[date]!.countsTowardStreakReward) {
+        rewardDaysInStreak++;
+        if (rewardDaysInStreak % streakCardRewardInterval == 0) earned++;
       }
       previous = date;
     }
@@ -251,19 +247,29 @@ class CheckInRepository {
     return earned > consumed ? earned - consumed : 0;
   }
 
-  int _manualCheckInsInCurrentStreakBefore(DateTime day) {
+  bool _earnsNewCard(DateTime day, {required bool isMakeUp}) {
+    // 免费补签可能接通前后两段。两侧已发过卡的整段各自扣除，只合并余下天数。
+    final before = _adjacentRewardDays(day, -1) % streakCardRewardInterval;
+    final after = isMakeUp
+        ? _adjacentRewardDays(day, 1) % streakCardRewardInterval
+        : 0;
+    return before + 1 + after >= streakCardRewardInterval;
+  }
+
+  int _adjacentRewardDays(DateTime day, int step) {
     var count = 0;
-    var cursor = DateTime(day.year, day.month, day.day - 1);
-    while (_isCheckedIn(cursor)) {
-      if (!_isMakeUp(cursor)) count++;
-      cursor = DateTime(cursor.year, cursor.month, cursor.day - 1);
+    final end = step > 0 ? today : day;
+    var cursor = addCalendarDays(day, step);
+    while (!cursor.isAfter(end)) {
+      final record = getByDate(cursor);
+      if (record == null || !record.isCheckedIn) break;
+      if (record.countsTowardStreakReward) count++;
+      cursor = addCalendarDays(cursor, step);
     }
     return count;
   }
 
   bool _isCheckedIn(DateTime date) => getByDate(date)?.isCheckedIn == true;
-
-  bool _isMakeUp(DateTime date) => getByDate(date)?.isMakeUp == true;
 
   /// 计算连续打卡天数（往回数）
   int calculateStreak() {

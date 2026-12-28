@@ -9,6 +9,7 @@ class CheckInCalendarDay {
     required this.today,
     required this.checkedIn,
     this.isMakeUp = false,
+    this.usedMakeUpCard = false,
     this.availableMakeUpCards = 0,
     required this.goals,
   });
@@ -17,6 +18,7 @@ class CheckInCalendarDay {
   final DateTime today;
   final bool checkedIn;
   final bool isMakeUp;
+  final bool usedMakeUpCard;
   final int availableMakeUpCards;
   final List<DailyGoalProgress> goals;
 

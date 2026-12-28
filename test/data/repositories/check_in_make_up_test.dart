@@ -283,7 +283,7 @@ void main() {
     expect(checkIns.getMonthlyCount(2026, 12), 1);
   });
 
-  test('每连续 30 个非补签日发一张卡，60 日发第二张', () async {
+  test('连续正常打卡第 30 天发一张卡，60 天发第二张', () async {
     var now = DateTime(2026, 1, 1);
     checkIns = CheckInRepository(clock: () => now);
 
@@ -336,7 +336,46 @@ void main() {
     expect(checkIns.calculateStreak(), 31);
   });
 
-  test('补签计入首页连续天数，但不会推进补签卡奖励进度', () async {
+  test('第 30 天免费补签立即发卡，重复补签不会多发，第 60 天正常打卡再发卡', () async {
+    var now = DateTime(2026, 1, 1);
+    checkIns = CheckInRepository(clock: () => now);
+    for (var i = 1; i <= 29; i++) {
+      now = DateTime(2026, 1, i);
+      await checkIns.checkInToday();
+    }
+    final missed = DateTime(2026, 1, 30);
+    now = DateTime(2026, 1, 31);
+    await math('completed', missed);
+    final record = await makeUp(missed);
+    expect(record.usedMakeUpCard, isFalse);
+    expect(record.streakCardRewardGranted, isTrue);
+    await makeUp(missed);
+    expect(checkIns.availableMakeUpCardCount, 1);
+
+    for (var i = 31; i <= 60; i++) {
+      now = DateTime(2026, 1, i);
+      final next = await checkIns.checkInToday();
+      expect(next.streakCardRewardGranted, i == 60);
+    }
+    expect(checkIns.availableMakeUpCardCount, 2);
+  });
+
+  test('历史免费补签即使没有发卡标记也计入进度，接上已有 30 天不会重复发卡', () async {
+    for (var i = 1; i <= 30; i++) {
+      final date = DateTime(2026, 1, i).toIso8601String().split('T').first;
+      await HiveBoxes.checkIns.put(
+        ProfileScope.key(date),
+        CheckIn(profileId: 'default', date: date, isMakeUp: i == 15),
+      );
+    }
+    expect(checkIns.availableMakeUpCardCount, 1);
+    final missed = DateTime(2025, 12, 31);
+    await math('earlier', missed);
+    expect((await makeUp(missed)).streakCardRewardGranted, isFalse);
+    expect(checkIns.availableMakeUpCardCount, 1);
+  });
+
+  test('用卡补签计入首页连续天数，但不会推进补签卡奖励进度', () async {
     var now = DateTime(2026, 1, 1);
     checkIns = CheckInRepository(clock: () => now);
     for (var dayIndex = 1; dayIndex <= 30; dayIndex++) {
@@ -361,6 +400,12 @@ void main() {
     expect(nextManualDay.streakCardRewardGranted, isFalse);
     expect(checkIns.calculateStreak(), 32);
     expect(checkIns.availableMakeUpCardCount, 0);
+    for (var i = 2; i <= 30; i++) {
+      now = DateTime(2026, 2, i);
+      final next = await checkIns.checkInToday();
+      expect(next.streakCardRewardGranted, i == 30);
+      expect(checkIns.availableMakeUpCardCount, i == 30 ? 1 : 0);
+    }
   });
 
   test('并发补签卡写入最多消费现有库存，重复补同一天不重复扣卡', () async {

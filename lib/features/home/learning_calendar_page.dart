@@ -72,6 +72,7 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
           today: today,
           checkedIn: checkIns[day]?.isCheckedIn ?? false,
           isMakeUp: checkIns[day]?.isMakeUp ?? false,
+          usedMakeUpCard: checkIns[day]?.usedMakeUpCard ?? false,
           availableMakeUpCards: availableMakeUpCards,
           goals: goalsRepo.forDay(
             DateTime(_currentMonth.year, _currentMonth.month, day),
@@ -299,6 +300,17 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
     ],
   );
 
+  String _dayDescription(CheckInCalendarDay day) {
+    if (day.checkedIn && !day.isMakeUp) return '这一天的打卡已记录。';
+    if (!day.checkedIn && day.isToday) return '今天的目标已完成，去首页打卡吧。';
+    if (day.usedMakeUpCard || day.requiresMakeUpCard) {
+      final action = day.checkedIn ? '已使用 1 张补签卡' : '目标未完成，可使用 1 张补签卡';
+      return '$action。用卡补签计入连续打卡，不计入补签卡奖励天数。';
+    }
+    final action = day.checkedIn ? '已免费补签' : '目标已完成，可免费补签';
+    return '$action。免费补签计入连续打卡和补签卡奖励天数。';
+  }
+
   Widget _dayDetail(ThemeData theme, CheckInCalendarDay day, DailyStat stats) {
     final englishCount =
         stats.englishPracticeCount + stats.englishSpeakingCount;
@@ -319,17 +331,7 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
                   style: theme.textTheme.titleMedium,
                 ),
                 const SizedBox(height: SpacingTokens.sm),
-                Text(
-                  day.checkedIn
-                      ? day.isMakeUp
-                            ? '这一天已补签，计入首页连续打卡，但不计入补签卡奖励天数。'
-                            : '这一天的打卡已记录。'
-                      : day.canMakeUp
-                      ? day.requiresMakeUpCard
-                            ? '这一天未完成打卡目标，可以使用一张补签卡。补签会计入首页连续打卡，但不计入补签卡奖励天数。'
-                            : '这一天已完成打卡目标，可以免费补签。补签会计入首页连续打卡，但不计入补签卡奖励天数。'
-                      : '今天的目标已完成，去首页打卡吧。',
-                ),
+                Text(_dayDescription(day)),
                 if (day.canMakeUp) ...[
                   const SizedBox(height: SpacingTokens.md),
                   FilledButton.icon(
@@ -465,10 +467,14 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
         }
       });
       if (mounted) {
+        final label = '${date.month}月${date.day}日';
+        final reward = savedRecord?.streakCardRewardGranted == true
+            ? '，获赠 1 张补签卡'
+            : '';
         _message(
           savedRecord?.usedMakeUpCard == true
-              ? '${date.month}月${date.day}日已补签，使用 1 张补签卡'
-              : '${date.month}月${date.day}日免费补签成功',
+              ? '$label已补签，使用 1 张补签卡'
+              : '$label免费补签成功$reward',
           kind: AppFeedbackKind.success,
         );
       }

@@ -401,6 +401,41 @@ void defineCheckInCalendarTests({
     }
   });
 
+  testWidgets('免费补签接通前后共 30 天，日历立即显示赠卡和更新后的库存', (tester) async {
+    await tester.runAsync(() async {
+      // 已有 12 月 6 日和 8 日，补 7 日后连续 30 天。
+      for (var i = 0; i < 27; i++) {
+        final date = DateTime(
+          2026,
+          12,
+          5 - i,
+        ).toIso8601String().split('T').first;
+        await HiveBoxes.checkIns.put(
+          ProfileScope.key(date),
+          CheckIn(profileId: 'default', date: date),
+        );
+      }
+    });
+    final repo = _CheckIns();
+    await _mount(tester, repo: repo, stats: _Stats());
+    try {
+      await _tap(tester, _date(7));
+      expect(find.text('补签卡 0 张'), findsOneWidget);
+      final rule = find.textContaining('免费补签计入连续打卡和补签卡奖励天数');
+      expect(rule, findsOneWidget);
+      await _tap(tester, find.widgetWithText(FilledButton, '免费补签'));
+      await _wait(
+        tester,
+        () => find.text('12月7日免费补签成功，获赠 1 张补签卡').evaluate().isNotEmpty,
+      );
+      expect(repo.calculateStreak(), 30);
+      expect(find.text('补签卡 1 张'), findsOneWidget);
+      expect(rule, findsOneWidget);
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
   testWidgets('未完成目标时可以用卡补签，扣除库存并计入首页连续天数', (tester) async {
     await tester.runAsync(() async {
       for (var offset = 0; offset < 30; offset++) {
@@ -424,6 +459,8 @@ void defineCheckInCalendarTests({
       expect(repo.availableMakeUpCardCount, 1);
       await _tap(tester, _date(7));
       expect(find.text('12月7日 · 需补签卡'), findsOneWidget);
+      final rule = find.textContaining('用卡补签计入连续打卡，不计入补签卡奖励天数');
+      expect(rule, findsOneWidget);
       expect(find.widgetWithText(FilledButton, '使用补签卡'), findsOneWidget);
 
       await _tap(tester, find.widgetWithText(FilledButton, '使用补签卡'));
@@ -436,6 +473,7 @@ void defineCheckInCalendarTests({
       expect(saved.isCheckedIn, isTrue);
       expect(saved.isMakeUp, isTrue);
       expect(saved.usedMakeUpCard, isTrue);
+      expect(rule, findsOneWidget);
       expect(saved.streakCardRewardGranted, isFalse);
       expect(repo.availableMakeUpCardCount, 0);
       expect(repo.calculateStreak(), 3);

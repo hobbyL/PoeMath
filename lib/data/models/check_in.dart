@@ -51,7 +51,7 @@ class CheckIn extends HiveObject {
   @HiveField(9, defaultValue: <String>[])
   List<String> appliedActivityIds;
 
-  /// 补签日期计入首页连续打卡，但不推进补签卡奖励进度。
+  /// 免费补签和用卡补签都计入首页连续打卡。
   @HiveField(10, defaultValue: false)
   bool isMakeUp;
 
@@ -59,7 +59,7 @@ class CheckIn extends HiveObject {
   @HiveField(11, defaultValue: false)
   bool usedMakeUpCard;
 
-  /// 该日是否发放了 30 天连续打卡奖励卡。记录与打卡状态同次落盘，避免漏发或重复发。
+  /// 本次打卡或免费补签是否新增一张奖励卡。库存按完整历史计算。
   @HiveField(12, defaultValue: false)
   bool streakCardRewardGranted;
 
@@ -94,6 +94,10 @@ class CheckIn extends HiveObject {
     usedMakeUpCard: usedMakeUpCard,
     streakCardRewardGranted: streakCardRewardGranted,
   );
+
+  /// 只有消耗补签卡的日期不累计奖励天数。
+  bool get countsTowardStreakReward =>
+      isCheckedIn && !(isMakeUp && usedMakeUpCard);
 
   bool get hasPoemActivitySummary => activitySources & poemActivitySource != 0;
 
