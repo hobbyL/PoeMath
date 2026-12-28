@@ -29,6 +29,7 @@ import 'package:poemath/domain/daily_goal_progress.dart';
 import 'package:poemath/domain/poem_daily_practice_progress.dart';
 import 'package:poemath/features/home/providers/home_providers.dart';
 import 'package:poemath/features/home/home_check_in_header.dart';
+import 'package:poemath/features/home/home_daily_goal_group.dart';
 import 'package:poemath/features/home/home_section.dart';
 import 'package:poemath/features/home/practice_resume_section.dart';
 import 'package:poemath/features/home/today_plan_section.dart';
@@ -705,26 +706,29 @@ class _HomePageState extends ConsumerState<HomePage> {
                 currentPoemProgress.poemId,
           );
 
-    final goalGroup = HomeEntryGroup(
-      preferredTileWidth: theme.appearance.storybook ? 144 : null,
-      children: [
-        for (final goal in goals)
-          _buildDailyGoalTile(
-            context,
-            theme,
-            goal,
-            checkInAccuracyPercent,
-            currentPoemProgressDetail,
-          ),
-      ],
-    );
+    final tiles = {
+      for (final goal in goals)
+        goal.type: _buildDailyGoalTile(
+          context,
+          theme,
+          goal,
+          checkInAccuracyPercent,
+          currentPoemProgressDetail,
+        ),
+    };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const HomeSectionHeading('今日学习目标 · 完成后可打卡'),
         const SizedBox(height: SpacingTokens.sm),
-        goalGroup,
+        HomeDailyGoalGroup(
+          poemGoal: tiles[DailyGoalActivity.poem],
+          otherGoals: [
+            for (final entry in tiles.entries)
+              if (entry.key != DailyGoalActivity.poem) entry.value,
+          ],
+        ),
       ],
     );
   }
@@ -841,21 +845,17 @@ class _HomePageState extends ConsumerState<HomePage> {
           ),
         ),
         const SizedBox(height: SpacingTokens.sm),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var index = 0; index < modes.length; index++) ...[
-                if (index > 0) const SizedBox(width: SpacingTokens.xs),
-                _buildPoemModeStatusItem(
-                  theme,
-                  title: modes[index].title,
-                  complete: modes[index].complete,
-                ),
-              ],
-            ],
-          ),
+        Wrap(
+          spacing: SpacingTokens.md,
+          runSpacing: SpacingTokens.sm,
+          children: [
+            for (final mode in modes)
+              _buildPoemModeStatusItem(
+                theme,
+                title: mode.title,
+                complete: mode.complete,
+              ),
+          ],
         ),
         if (summary != null) ...[
           const SizedBox(height: SpacingTokens.xs),
