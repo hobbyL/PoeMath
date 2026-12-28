@@ -211,10 +211,21 @@ void main() {
           '全诗听写',
           '跟读',
         ].map((mode) => tester.getRect(find.text(mode)));
-        final firstModeTop = modeRows.first.top;
-        for (final rect in modeRows.skip(1)) {
-          expect(rect.top, closeTo(firstModeTop, 0.01));
+        final poemBounds = tester.getRect(poemGoal);
+        for (final rect in modeRows) {
+          expect(rect.left, greaterThanOrEqualTo(poemBounds.left));
+          expect(rect.right, lessThanOrEqualTo(poemBounds.right));
+          expect(rect.top, greaterThanOrEqualTo(poemBounds.top));
+          expect(rect.bottom, lessThanOrEqualTo(poemBounds.bottom));
         }
+        expect(modeRows.last.top, greaterThan(modeRows.first.top));
+        expect(
+          find.descendant(
+            of: poemGoal,
+            matching: find.byType(SingleChildScrollView),
+          ),
+          findsNothing,
+        );
         expect(
           tester
               .widget<LinearProgressIndicator>(

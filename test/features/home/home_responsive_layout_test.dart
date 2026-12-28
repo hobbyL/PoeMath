@@ -137,6 +137,40 @@ void main() {
       find.ancestor(of: find.text(title), matching: find.byType(AppTile)),
     );
 
+    void checkGoalGrid(List<String> titles, double width, double scale) {
+      final cards = titles.map(cardRect).toList();
+      final wideWidth = 1088 * (cards.length + 1) / 5;
+      if (width >= wideWidth * scale) {
+        final unitWidth = width / (cards.length + 1);
+        expect(cards.first.width, closeTo(unitWidth * 2, .01));
+        for (final card in cards.skip(1)) {
+          expect(card.width, closeTo(unitWidth, .01));
+          expect(card.top, closeTo(cards.first.top, .01));
+          expect(card.bottom, closeTo(cards.first.bottom, .01));
+        }
+      } else if (width >= 672 * scale) {
+        expect(cards.first.width, closeTo(width, .01));
+        expect(cards[1].top, closeTo(cards.first.bottom, .01));
+        for (final card in cards.skip(1)) {
+          expect(card.width, closeTo(width / (cards.length - 1), .01));
+          expect(card.top, closeTo(cards[1].top, .01));
+          expect(card.bottom, closeTo(cards[1].bottom, .01));
+        }
+      } else {
+        for (var index = 0; index < cards.length; index++) {
+          expect(cards[index].width, closeTo(width, .01));
+          if (index > 0) {
+            expect(cards[index].top, closeTo(cards[index - 1].bottom, .01));
+          }
+        }
+      }
+      for (var index = 0; index < cards.length; index++) {
+        for (var previous = 0; previous < index; previous++) {
+          expect(cards[index].overlaps(cards[previous]), isFalse);
+        }
+      }
+    }
+
     void checkGrid(
       List<String> titles,
       double width,
@@ -221,30 +255,24 @@ void main() {
     ]) {
       await pumpHome(width, scale);
       if (width == 320) await drainHiveWritesForTesting(tester);
-      checkGrid(goals, width, columns, gap: 0);
+      checkGoalGrid(goals, width, scale);
       checkGrid(['继续上次口算', '继续上次应用题', readingTitle], width, columns, gap: 0);
       checkGrid(tasks, width, columns, gap: 0);
       expect(tester.takeException(), isNull);
     }
 
-    // 四种目标会出现不足整行的末行，大字号下仍按顺序排列且互不遮挡。
+    // 四项目标使用独立布局，继续练习和清单仍按原有栅格排列。
     container.read(goalTypes.notifier).state = DailyGoalActivity.values.toSet();
     const allGoals = [...goals, '应用题 0/1 次', '看图表达 0/1 次'];
-    for (final (width, columns, scale) in [
-      (320.0, 1, 2.0),
-      (600.0, 2, 1.0),
-      (900.0, 3, 2.0),
-      (1200.0, 4, 1.0),
+    for (final (width, scale) in [
+      (320.0, 2.0),
+      (600.0, 1.0),
+      (900.0, 1.0),
+      (900.0, 2.0),
+      (1200.0, 1.0),
     ]) {
       await pumpHome(width, scale);
-      checkGrid(allGoals, width, columns, gap: 0);
-      final cards = allGoals.map(cardRect).toList();
-      for (var row = 0; row < cards.length; row += columns) {
-        for (final card in cards.skip(row).take(columns)) {
-          expect(card.top, closeTo(cards[row].top, .01));
-          expect(card.bottom, closeTo(cards[row].bottom, .01));
-        }
-      }
+      checkGoalGrid(allGoals, width, scale);
       expect(tester.takeException(), isNull);
     }
     container.read(goalTypes.notifier).state = DailyGoalActivity.defaults;
