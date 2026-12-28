@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hive/hive.dart';
 import 'package:poemath/core/routing/app_routes.dart';
+import 'package:poemath/core/services/parent_access_service.dart';
 import 'package:poemath/core/theme/app_theme.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
@@ -29,6 +30,7 @@ import 'package:poemath/features/home/providers/today_plan_providers.dart';
 import '../../helpers/app_feedback_test_host.dart';
 import '../../helpers/day_key_override.dart';
 import '../../helpers/hive_test_helper.dart';
+import '../../helpers/parent_access_test_helper.dart';
 
 class _CheckIns extends CheckInRepository {
   _CheckIns() : super(clock: () => DateTime(2026, 12, 8));
@@ -39,10 +41,15 @@ class _CheckIns extends CheckInRepository {
   Future<CheckIn> makeUpForDate(
     DateTime date, {
     required bool Function() isEligible,
+    ParentActionAuthorization? parentAuthorization,
   }) async {
     calls++;
     if (fail) throw HiveError('补卡写入失败');
-    return super.makeUpForDate(date, isEligible: isEligible);
+    return super.makeUpForDate(
+      date,
+      isEligible: isEligible,
+      parentAuthorization: parentAuthorization,
+    );
   }
 }
 
@@ -228,6 +235,7 @@ void defineCheckInCalendarTests({
       expect(find.text('本月已打卡 2 天 · 可免费补签 1 天'), findsOneWidget);
       await capture?.call(tester, 'calendar');
       await _tap(tester, _date(7));
+      expect(find.text('家长补卡'), findsNothing);
       await _tap(tester, find.widgetWithText(FilledButton, '免费补签'));
       await _wait(tester, () => find.text('12月7日免费补签成功').evaluate().isNotEmpty);
       expect(repo.getByDate(DateTime(2026, 12, 7))!.isCheckedIn, isTrue);
@@ -254,7 +262,7 @@ void defineCheckInCalendarTests({
     }
   });
 
-  testWidgets('日期按真实星期对齐，未完成和已打卡不能补，未来日期不可点', (tester) async {
+  testWidgets('日期按真实星期对齐，只有过去未打卡且未完成的日期可由家长补卡', (tester) async {
     await _mount(tester, repo: _CheckIns(), stats: _Stats());
     try {
       final appBarFinder = find.byType(AppBar);
@@ -325,10 +333,12 @@ void defineCheckInCalendarTests({
         contains('可补签'),
       );
       await _tap(tester, _date(5));
+      expect(find.text('家长补卡'), findsOneWidget);
       expect(find.text('12月5日 · 未完成'), findsNothing);
       expect(find.text('这一天的记录尚未满足当前打卡目标。'), findsNothing);
       expect(find.widgetWithText(FilledButton, '免费补签'), findsNothing);
       await _tap(tester, _date(6));
+      expect(find.text('家长补卡'), findsNothing);
       expect(find.text('12月6日 · 已打卡'), findsOneWidget);
       expect(find.widgetWithText(FilledButton, '免费补签'), findsNothing);
       expect(tester.takeException(), isNull);
@@ -344,6 +354,7 @@ void defineCheckInCalendarTests({
     await _mount(tester, repo: _CheckIns(), stats: _Stats());
     try {
       expect(find.text('12月8日 · 未完成'), findsNothing);
+      expect(find.text('家长补卡'), findsNothing);
       expect(find.text('这一天的记录尚未满足当前打卡目标。'), findsNothing);
       expect(find.text('口算 0/1 组'), findsOneWidget);
       expect(find.text('去完成今日目标'), findsNothing);
@@ -436,6 +447,98 @@ void defineCheckInCalendarTests({
     }
   });
 
+  testWidgets('家长区已解锁也须逐次输入 PIN，错码或取消不补卡，成功保留真实进度', (tester) async {
+    await tester.runAsync(() async {
+      await unlockParentForTesting();
+      await SettingsRepository().setDailyMathGroupGoal(2);
+    });
+    final repo = _CheckIns(), stats = _Stats();
+    final app = await _mount(tester, repo: repo, stats: stats);
+    final parent = find.widgetWithText(OutlinedButton, '家长补卡');
+    final pin = find.widgetWithText(TextField, '6 位数字 PIN');
+    try {
+      expect(ParentAccessService.instance.isUnlocked, isTrue);
+      await _tap(tester, _date(7));
+      await _tap(tester, parent);
+      await _wait(tester, () => pin.evaluate().isNotEmpty);
+      expect(find.textContaining('2026年12月7日'), findsOneWidget);
+      expect(find.text('忘记 PIN，使用恢复码'), findsNothing);
+      await tester.enterText(pin, '000000');
+      await _tap(tester, find.text('确认补卡'));
+      await _wait(
+        tester,
+        () => find.textContaining('PIN 不正确').evaluate().isNotEmpty,
+      );
+      expect(repo.calls, 0);
+      await tester.enterText(pin, testParentPin);
+      await _tap(tester, find.text('确认补卡'));
+      await _wait(tester, () => find.text('12月7日家长补卡成功').evaluate().isNotEmpty);
+      expect(find.text('12月7日 · 已由家长补卡'), findsOneWidget);
+      expect(find.text('口算 1/2 组'), findsOneWidget);
+      expect(parent, findsNothing);
+      expect(app.container.read(streakProvider), 3);
+      expect(stats.get().longestStreak, 3);
+      expect(stats.get().totalStars, 0);
+      expect(repo.getByDate(DateTime(2026, 12, 7))!.isParentMakeUp, isTrue);
+      await _tap(tester, _date(5));
+      await _tap(tester, parent);
+      await _wait(tester, () => pin.evaluate().isNotEmpty);
+      expect(tester.widget<TextField>(pin).controller!.text, isEmpty);
+      await _tap(tester, find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(repo.calls, 1);
+      expect(repo.getByDate(DateTime(2026, 12, 5)), isNull);
+    } finally {
+      lockParentForTesting();
+      await _dispose(tester);
+    }
+  });
+
+  testWidgets('无学习记录且没有卡时家长补卡凑满 30 天，赠卡但不增加本月学习天数', (tester) async {
+    final repo = _CheckIns();
+    await tester.runAsync(() async {
+      await unlockParentForTesting();
+      lockParentForTesting();
+      await repo.makeUpForDate(DateTime(2026, 12, 7), isEligible: () => true);
+      for (var i = 0; i < 26; i++) {
+        final day = DateTime(2026, 12, 4 - i);
+        await CheckInRepository(clock: () => day).checkInToday();
+      }
+    });
+    await _mount(tester, repo: repo, stats: _Stats());
+    final learning = find
+        .ancestor(of: find.text('本月学习'), matching: find.byType(Column))
+        .first;
+    try {
+      expect(repo.availableMakeUpCardCount, 0);
+      expect(
+        find.descendant(of: learning, matching: find.text('7')),
+        findsOneWidget,
+      );
+      await _tap(tester, _date(5));
+      await _tap(tester, find.widgetWithText(OutlinedButton, '家长补卡'));
+      final pin = find.widgetWithText(TextField, '6 位数字 PIN');
+      await _wait(tester, () => pin.evaluate().isNotEmpty);
+      await tester.enterText(pin, testParentPin);
+      await _tap(tester, find.text('确认补卡'));
+      await _wait(
+        tester,
+        () => find.text('12月5日家长补卡成功，获赠 1 张补签卡').evaluate().isNotEmpty,
+      );
+      expect(repo.availableMakeUpCardCount, 1);
+      expect(repo.calculateStreak(), 30);
+      expect(
+        find.descendant(of: learning, matching: find.text('7')),
+        findsOneWidget,
+      );
+      expect(ParentAccessService.instance.isUnlocked, isFalse);
+      expect(find.text('口算 0/1 组'), findsOneWidget);
+    } finally {
+      lockParentForTesting();
+      await _dispose(tester);
+    }
+  });
+
   testWidgets('未完成目标时可以用卡补签，扣除库存并计入首页连续天数', (tester) async {
     await tester.runAsync(() async {
       for (var offset = 0; offset < 30; offset++) {
@@ -458,7 +561,8 @@ void defineCheckInCalendarTests({
     try {
       expect(repo.availableMakeUpCardCount, 1);
       await _tap(tester, _date(7));
-      expect(find.text('12月7日 · 需补签卡'), findsOneWidget);
+      expect(find.text('12月7日 · 可用补签卡'), findsOneWidget);
+      expect(find.text('家长补卡'), findsOneWidget);
       final rule = find.textContaining('用卡补签计入连续打卡，不计入补签卡奖励天数');
       expect(rule, findsOneWidget);
       expect(find.widgetWithText(FilledButton, '使用补签卡'), findsOneWidget);

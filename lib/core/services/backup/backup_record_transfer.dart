@@ -315,6 +315,7 @@ class BackupRecordTransfer {
         'isCheckedIn': c.isCheckedIn,
         'activitySources': c.activitySources,
         'isMakeUp': c.isMakeUp,
+        'isParentMakeUp': c.isParentMakeUp,
         'usedMakeUpCard': c.usedMakeUpCard,
         'streakCardRewardGranted': c.streakCardRewardGranted,
       };
@@ -339,6 +340,7 @@ class BackupRecordTransfer {
         appliedActivityIds: (m['appliedActivityIds'] as List<dynamic>? ?? [])
             .cast<String>(),
         isMakeUp: m['isMakeUp'] as bool? ?? false,
+        isParentMakeUp: m['isParentMakeUp'] as bool? ?? false,
         usedMakeUpCard: m['usedMakeUpCard'] as bool? ?? false,
         streakCardRewardGranted: m['streakCardRewardGranted'] as bool? ?? false,
       );

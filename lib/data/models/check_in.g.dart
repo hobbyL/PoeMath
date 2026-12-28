@@ -32,13 +32,14 @@ class CheckInAdapter extends TypeAdapter<CheckIn> {
       isMakeUp: fields[10] == null ? false : fields[10] as bool,
       usedMakeUpCard: fields[11] == null ? false : fields[11] as bool,
       streakCardRewardGranted: fields[12] == null ? false : fields[12] as bool,
+      isParentMakeUp: fields[13] == null ? false : fields[13] as bool,
     );
   }
 
   @override
   void write(BinaryWriter writer, CheckIn obj) {
     writer
-      ..writeByte(13)
+      ..writeByte(14)
       ..writeByte(0)
       ..write(obj.profileId)
       ..writeByte(1)
@@ -64,7 +65,9 @@ class CheckInAdapter extends TypeAdapter<CheckIn> {
       ..writeByte(11)
       ..write(obj.usedMakeUpCard)
       ..writeByte(12)
-      ..write(obj.streakCardRewardGranted);
+      ..write(obj.streakCardRewardGranted)
+      ..writeByte(13)
+      ..write(obj.isParentMakeUp);
   }
 
   @override

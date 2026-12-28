@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:poemath/core/services/parent_access_service.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/check_in.dart';
@@ -23,6 +24,7 @@ import 'package:poemath/features/home/providers/home_providers.dart';
 
 import '../../helpers/day_key_override.dart';
 import '../../helpers/hive_test_helper.dart';
+import '../../helpers/parent_access_test_helper.dart';
 
 void main() {
   final today = DateTime(2026, 12, 8);
@@ -435,6 +437,80 @@ void main() {
     );
     expect(repeated.usedMakeUpCard, isTrue);
     expect(checkIns.availableMakeUpCardCount, 0);
+  });
+
+  test('家长补卡接通第 60 天，保留原有卡和学习汇总，同一次验证不可补第二天', () async {
+    await unlockParentForTesting();
+    addTearDown(lockParentForTesting);
+    final access = ParentAccessService.instance;
+    access.lock();
+    for (var offset = 0; offset < 60; offset++) {
+      if (offset == 1) continue;
+      final date = DateTime(today.year, today.month, today.day - offset);
+      await CheckInRepository(clock: () => date).checkInToday();
+    }
+    expect(checkIns.availableMakeUpCardCount, 1);
+    await checkIns.updateForDate(day, addMathTotal: 3, addStars: 1);
+    final authorization = await access.authorizeOnce(
+      testParentPin,
+      isCurrent: () => true,
+    );
+    expect(authorization, isNotNull);
+    expect(access.isUnlocked, isFalse);
+    Future<CheckIn> parent(DateTime date) => checkIns.makeUpForDate(
+      date,
+      isEligible: () => goals.canCheckIn(date),
+      parentAuthorization: authorization,
+    );
+    final record = await parent(day);
+    expect(record.isParentMakeUp, isTrue);
+    expect(record.isMakeUp, isTrue);
+    expect(record.usedMakeUpCard, isFalse);
+    expect(record.streakCardRewardGranted, isTrue);
+    expect(record.mathTotalCount, 3);
+    expect(record.starsEarned, 1);
+    expect(goals.canCheckIn(day), isFalse);
+    expect(checkIns.calculateStreak(), 60);
+    expect(checkIns.calculateLongestStreak(), 60);
+    expect(checkIns.availableMakeUpCardCount, 2);
+    await makeUp(day);
+    await expectLater(
+      parent(DateTime(2026, 1, 1)),
+      throwsA(isA<ParentAccessDenied>()),
+    );
+    expect(checkIns.availableMakeUpCardCount, 2);
+    await checkIns.updateForDate(day, addDuration: 1);
+    expect(checkIns.getByDate(day)!.isParentMakeUp, isTrue);
+  });
+
+  test('家长补卡在队列中重新校验授权，锁定后拒绝写入', () async {
+    await unlockParentForTesting();
+    addTearDown(lockParentForTesting);
+    final access = ParentAccessService.instance;
+    final authorization = await access.authorizeOnce(
+      testParentPin,
+      isCurrent: () => true,
+    );
+    final entered = Completer<void>(), release = Completer<void>();
+    final blocker = ActivitySettlementLedger.serial(
+      ActivitySettlementLedger.dailySummaryChannel,
+      () async {
+        entered.complete();
+        await release.future;
+      },
+    );
+    await entered.future;
+    final pending = checkIns.makeUpForDate(
+      day,
+      isEligible: () => false,
+      parentAuthorization: authorization,
+    );
+    final rejected = expectLater(pending, throwsA(isA<ParentAccessDenied>()));
+    access.lock();
+    release.complete();
+    await blocker;
+    await rejected;
+    expect(checkIns.getByDate(day), isNull);
   });
 
   test('有活动汇总但没有可核对的完成证据时不能补卡', () async {

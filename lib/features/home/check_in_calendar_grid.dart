@@ -9,6 +9,7 @@ class CheckInCalendarDay {
     required this.today,
     required this.checkedIn,
     this.isMakeUp = false,
+    this.isParentMakeUp = false,
     this.usedMakeUpCard = false,
     this.availableMakeUpCards = 0,
     required this.goals,
@@ -18,6 +19,7 @@ class CheckInCalendarDay {
   final DateTime today;
   final bool checkedIn;
   final bool isMakeUp;
+  final bool isParentMakeUp;
   final bool usedMakeUpCard;
   final int availableMakeUpCards;
   final List<DailyGoalProgress> goals;
@@ -27,19 +29,22 @@ class CheckInCalendarDay {
   bool get complete =>
       goals.isNotEmpty && goals.every((goal) => goal.isComplete);
   bool get canMakeUpForFree => date.isBefore(today) && !checkedIn && complete;
+  bool get canParentMakeUp => date.isBefore(today) && !checkedIn && !complete;
   bool get canMakeUp =>
       canMakeUpForFree ||
       (date.isBefore(today) && !checkedIn && availableMakeUpCards > 0);
   bool get requiresMakeUpCard => canMakeUp && !complete;
   String get status => isFuture
       ? '未来日期'
+      : isParentMakeUp
+      ? '已由家长补卡'
       : checkedIn
       ? isMakeUp
             ? '已补签'
             : '已打卡'
       : canMakeUp
       ? requiresMakeUpCard
-            ? '需补签卡'
+            ? '可用补签卡'
             : '可补签'
       : isToday && complete
       ? '待打卡'

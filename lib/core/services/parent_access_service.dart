@@ -16,6 +16,18 @@ class ParentAccessDenied implements Exception {
   String toString() => '请先由家长解锁';
 }
 
+/// 一次 PIN 验证仅允许一次写入，不授予管理页访问权。
+final class ParentActionAuthorization {
+  ParentActionAuthorization._(this._isValid);
+  final bool Function() _isValid;
+  bool _used = false;
+
+  void consume() {
+    if (_used || !_isValid()) throw const ParentAccessDenied();
+    _used = true;
+  }
+}
+
 /// PIN 与一次性恢复码仅保存加盐摘要，设备绑定，不参与任何备份。
 class ParentAccessService extends ChangeNotifier with WidgetsBindingObserver {
   ParentAccessService({
@@ -341,6 +353,34 @@ class ParentAccessService extends ChangeNotifier with WidgetsBindingObserver {
     String secret, {
     bool recovery = false,
     bool Function()? isCurrent,
+  }) => _authenticate(secret, recovery: recovery, isCurrent: isCurrent);
+
+  /// 每次都重新验证 PIN，不复用或延长已有的解锁会话。
+  Future<ParentActionAuthorization?> authorizeOnce(
+    String pin, {
+    required bool Function() isCurrent,
+  }) async {
+    final generation = _lockGeneration;
+    final verified = await _authenticate(
+      pin,
+      recovery: false,
+      isCurrent: isCurrent,
+      unlockSession: false,
+    );
+    if (!verified || !_isOperationCurrent(generation, isCurrent)) return null;
+    final expires = _clock().add(unlockDuration);
+    return ParentActionAuthorization._(() =>
+        _isOperationCurrent(generation, null) &&
+        enabled &&
+        !hasStorageError &&
+        _clock().isBefore(expires));
+  }
+
+  Future<bool> _authenticate(
+    String secret, {
+    required bool recovery,
+    required bool Function()? isCurrent,
+    bool unlockSession = true,
   }) =>
       _serial(() async {
         if (!enabled || !_foreground || _storageError != null) return false;
@@ -399,6 +439,7 @@ class ParentAccessService extends ChangeNotifier with WidgetsBindingObserver {
           lock();
           return true;
         }
+        if (!unlockSession) return true;
         _unlock();
         return isUnlocked;
       });

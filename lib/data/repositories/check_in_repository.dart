@@ -3,6 +3,7 @@
 // 层级：data/repositories
 // 职责：每日打卡仓储。Profile-scoped。
 
+import 'package:poemath/core/services/parent_access_service.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/core/utils/calendar_dates.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
@@ -23,6 +24,8 @@ class CheckInNotEligibleException implements Exception {
   @override
   String toString() => '当日目标未完成且没有可用补签卡';
 }
+
+enum _MakeUpKind { free, card, parent }
 
 class CheckInRepository {
   static const int streakCardRewardInterval = 30;
@@ -66,6 +69,7 @@ class CheckInRepository {
   Future<CheckIn> makeUpForDate(
     DateTime date, {
     required bool Function() isEligible,
+    ParentActionAuthorization? parentAuthorization,
   }) async {
     final day = localDayBounds(date).start;
     void validateDate() {
@@ -77,22 +81,22 @@ class CheckInRepository {
     validateDate();
     return _checkIn(
       _dateKey(day),
-      isMakeUp: true,
-      validate: () {
+      resolveMakeUp: () {
         validateDate();
-        if (isEligible()) return false;
+        parentAuthorization?.consume();
+        if (isEligible()) return _MakeUpKind.free;
+        if (parentAuthorization != null) return _MakeUpKind.parent;
         if (availableMakeUpCardCount == 0) {
           throw const CheckInNotEligibleException();
         }
-        return true;
+        return _MakeUpKind.card;
       },
     );
   }
 
   Future<CheckIn> _checkIn(
     String dateStr, {
-    bool isMakeUp = false,
-    bool Function()? validate,
+    _MakeUpKind Function()? resolveMakeUp,
   }) {
     final profileId = ProfileScope.currentId;
     final profileRevision = ProfileScope.revision;
@@ -107,15 +111,16 @@ class CheckInRepository {
           }
           final record = HiveBoxes.checkIns.get(key);
           if (record?.isCheckedIn == true) return record!;
-          final usedMakeUpCard = validate?.call() ?? false;
+          final kind = resolveMakeUp?.call();
           final next =
               record?.copy() ?? CheckIn(profileId: profileId, date: dateStr);
           next.isCheckedIn = true;
-          next.isMakeUp = isMakeUp;
-          next.usedMakeUpCard = usedMakeUpCard;
+          next.isMakeUp = kind != null;
+          next.isParentMakeUp = kind == _MakeUpKind.parent;
+          next.usedMakeUpCard = kind == _MakeUpKind.card;
           next.streakCardRewardGranted =
               next.countsTowardStreakReward &&
-              _earnsNewCard(DateTime.parse(dateStr), isMakeUp: isMakeUp);
+              _earnsNewCard(DateTime.parse(dateStr), isMakeUp: next.isMakeUp);
           await HiveBoxes.checkIns.put(key, next);
           return next;
         },
@@ -248,7 +253,7 @@ class CheckInRepository {
   }
 
   bool _earnsNewCard(DateTime day, {required bool isMakeUp}) {
-    // 免费补签可能接通前后两段。两侧已发过卡的整段各自扣除，只合并余下天数。
+    // 免费补签和家长补卡都可能接通前后两段，只合并两侧尚未发卡的天数。
     final before = _adjacentRewardDays(day, -1) % streakCardRewardInterval;
     final after = isMakeUp
         ? _adjacentRewardDays(day, 1) % streakCardRewardInterval

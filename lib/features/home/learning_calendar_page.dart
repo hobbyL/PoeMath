@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:poemath/core/routing/app_routes.dart';
+import 'package:poemath/core/services/parent_access_service.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
 import 'package:poemath/core/utils/logger.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
+import 'package:poemath/core/widgets/parent_access_boundary.dart';
 import 'package:poemath/data/models/check_in.dart';
 import 'package:poemath/data/providers/achievement_providers.dart';
 import 'package:poemath/data/repositories/check_in_repository.dart';
@@ -72,6 +74,7 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
           today: today,
           checkedIn: checkIns[day]?.isCheckedIn ?? false,
           isMakeUp: checkIns[day]?.isMakeUp ?? false,
+          isParentMakeUp: checkIns[day]?.isParentMakeUp ?? false,
           usedMakeUpCard: checkIns[day]?.usedMakeUpCard ?? false,
           availableMakeUpCards: availableMakeUpCards,
           goals: goalsRepo.forDay(
@@ -240,7 +243,15 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
 
   int _learningDays(DailyGoalHistory history, List<CheckIn> records) {
     final dates = <int>{
-      for (final record in records) DateTime.parse(record.date).day,
+      for (final record in records)
+        if (!record.isParentMakeUp ||
+            record.hasActivitySummary ||
+            record.appliedActivityIds.isNotEmpty ||
+            record.durationSeconds > 0 ||
+            record.poemCount > 0 ||
+            record.mathTotalCount > 0 ||
+            record.starsEarned > 0)
+          DateTime.parse(record.date).day,
     };
     void include(DateTime? value) {
       if (value == null) return;
@@ -301,6 +312,9 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
   );
 
   String _dayDescription(CheckInCalendarDay day) {
+    if (day.isParentMakeUp) {
+      return '家长补卡已计入连续打卡和补签卡奖励天数，未消耗补签卡。';
+    }
     if (day.checkedIn && !day.isMakeUp) return '这一天的打卡已记录。';
     if (!day.checkedIn && day.isToday) return '今天的目标已完成，去首页打卡吧。';
     if (day.usedMakeUpCard || day.requiresMakeUpCard) {
@@ -357,6 +371,14 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
           ),
           const SizedBox(height: SpacingTokens.md),
         ],
+        if (day.canParentMakeUp) ...[
+          OutlinedButton.icon(
+            onPressed: _saving ? null : () => _makeUp(day.date, byParent: true),
+            icon: const Icon(Icons.lock_outline),
+            label: const Text('家长补卡'),
+          ),
+          const SizedBox(height: SpacingTokens.md),
+        ],
         AppTileGroup(
           children: [
             for (final goal in day.goals)
@@ -404,7 +426,7 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
     _ => goal.isComplete ? '目标已完成' : '尚未完成',
   };
 
-  Future<void> _makeUp(DateTime date) async {
+  Future<void> _makeUp(DateTime date, {bool byParent = false}) async {
     if (_saving) return;
     final repo = ref.read(checkInRepoProvider);
     final goals = ref.read(dailyGoalRepositoryProvider);
@@ -421,13 +443,27 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
 
     var saved = false;
     CheckIn? savedRecord;
+    final label = '${date.month}月${date.day}日';
     setState(() => _saving = true);
     try {
+      ParentActionAuthorization? authorization;
+      if (byParent) {
+        authorization = await confirmParentAction(
+          context,
+          title: '家长补卡',
+          message:
+              '请家长输入密码，为${date.year}年$label补卡。'
+              '当天计入连续打卡和每 30 天赠卡进度，不扣补签卡，学习进度保持不变。',
+          action: '确认补卡',
+        );
+        if (authorization == null || !mounted) return;
+      }
       await _mutation.guard(() async {
         ensureCurrent();
         savedRecord = await repo.makeUpForDate(
           date,
           isEligible: () => goals.canCheckIn(date),
+          parentAuthorization: authorization,
         );
         saved = true;
         if (mounted) {
@@ -467,16 +503,19 @@ class _LearningCalendarPageState extends ConsumerState<LearningCalendarPage> {
         }
       });
       if (mounted) {
-        final label = '${date.month}月${date.day}日';
         final reward = savedRecord?.streakCardRewardGranted == true
             ? '，获赠 1 张补签卡'
             : '';
-        _message(
-          savedRecord?.usedMakeUpCard == true
-              ? '$label已补签，使用 1 张补签卡'
-              : '$label免费补签成功$reward',
-          kind: AppFeedbackKind.success,
-        );
+        final message = switch (savedRecord) {
+          CheckIn(isParentMakeUp: true) => '$label家长补卡成功$reward',
+          CheckIn(usedMakeUpCard: true) => '$label已补签，使用 1 张补签卡',
+          _ => '$label免费补签成功$reward',
+        };
+        _message(message, kind: AppFeedbackKind.success);
+      }
+    } on ParentAccessDenied {
+      if (mounted) {
+        _message('家长验证已失效，请重新补卡', kind: AppFeedbackKind.warning);
       }
     } on CheckInNotEligibleException {
       if (mounted) {

@@ -26,6 +26,38 @@ Future<bool> ensureParentAccess(
 
 enum _ParentAccessResult { allowed, cancelled, denied }
 
+/// 单次操作始终弹出 PIN 验证，不能借用另一请求或已解锁的家长会话。
+Future<ParentActionAuthorization?> confirmParentAction(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String action,
+}) async {
+  if (!_isCurrentPage(context)) return null;
+  final access = ParentAccessService.instance;
+  access.observeLifecycle();
+  try {
+    await access.initialize();
+  } on Object {
+    if (context.mounted) _showStorageError(context);
+    return null;
+  }
+  if (!context.mounted || !_isCurrentPage(context)) return null;
+  if (!access.enabled) {
+    if (access.canSetPin) await _openParentSetup(context);
+    return null;
+  }
+  final result = await showDialog<ParentActionAuthorization>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _ParentUnlockDialog(
+      access,
+      confirmation: (title: title, message: message, action: action),
+    ),
+  );
+  return context.mounted && _isCurrentPage(context) ? result : null;
+}
+
 Future<_ParentAccessResult> _ensureParentAccess(
   BuildContext context, {
   ParentAccessService? service,
@@ -147,8 +179,9 @@ Future<_ParentAccessResult> _requestParentAccess(
 }
 
 class _ParentUnlockDialog extends StatefulWidget {
-  const _ParentUnlockDialog(this.service);
+  const _ParentUnlockDialog(this.service, {this.confirmation});
   final ParentAccessService service;
+  final ({String title, String message, String action})? confirmation;
   @override
   State<_ParentUnlockDialog> createState() => _ParentUnlockDialogState();
 }
@@ -165,6 +198,19 @@ class _ParentUnlockDialogState extends State<_ParentUnlockDialog> {
       _error = null;
     });
     try {
+      if (widget.confirmation != null) {
+        final authorization = await widget.service.authorizeOnce(
+          _input.text.trim(),
+          isCurrent: () => mounted && _isCurrentPage(context),
+        );
+        if (!mounted || !_isCurrentPage(context)) return;
+        if (authorization == null) {
+          setState(() => _error = 'PIN 不正确或验证已失效');
+        } else {
+          Navigator.pop(context, authorization);
+        }
+        return;
+      }
       final success = await widget.service.authenticate(
         _input.text.trim(),
         recovery: _recovery,
@@ -192,11 +238,17 @@ class _ParentUnlockDialogState extends State<_ParentUnlockDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(_recovery ? '使用一次性恢复码' : '家长解锁'),
+    title: Text(
+      widget.confirmation?.title ?? (_recovery ? '使用一次性恢复码' : '家长解锁'),
+    ),
     content: SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (widget.confirmation case final confirmation?) ...[
+            Text(confirmation.message),
+            const SizedBox(height: SpacingTokens.md),
+          ],
           if (_recovery) ...[
             const Text('恢复成功后需重新设置家长密码，此恢复码随即失效。'),
             const SizedBox(height: SpacingTokens.md),
@@ -213,27 +265,36 @@ class _ParentUnlockDialogState extends State<_ParentUnlockDialog> {
             ),
             onSubmitted: (_) => _unlock(),
           ),
-          TextButton(
-            onPressed: _busy
-                ? null
-                : () => setState(() {
-                    _recovery = !_recovery;
-                    _input.clear();
-                    _error = null;
-                  }),
-            child: Text(_recovery ? '使用 PIN' : '忘记 PIN，使用恢复码'),
-          ),
+          if (widget.confirmation == null)
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                      _recovery = !_recovery;
+                      _input.clear();
+                      _error = null;
+                    }),
+              child: Text(_recovery ? '使用 PIN' : '忘记 PIN，使用恢复码'),
+            ),
         ],
       ),
     ),
     actions: [
       TextButton(
-        onPressed: _busy ? null : () => Navigator.pop(context, false),
+        onPressed: _busy
+            ? null
+            : () {
+                if (widget.confirmation != null) {
+                  Navigator.pop(context);
+                } else {
+                  Navigator.pop(context, false);
+                }
+              },
         child: const Text('取消'),
       ),
       FilledButton(
         onPressed: _busy ? null : _unlock,
-        child: Text(_busy ? '验证中…' : '解锁'),
+        child: Text(_busy ? '验证中…' : widget.confirmation?.action ?? '解锁'),
       ),
     ],
   );

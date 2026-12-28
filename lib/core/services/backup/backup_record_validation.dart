@@ -273,6 +273,13 @@ void validateCheckIn(Map<String, dynamic> item, String path) {
   fields.optionalBool(item, 'isCheckedIn', path);
   fields.optionalBool(item, 'isMakeUp', path);
   fields.optionalBool(item, 'usedMakeUpCard', path);
+  fields.optionalBool(item, 'isParentMakeUp', path);
+  if (item['isParentMakeUp'] == true &&
+      (item['isMakeUp'] != true ||
+          item['isCheckedIn'] == false ||
+          item['usedMakeUpCard'] == true)) {
+    fields.invalidField('$path.isParentMakeUp', '家长补卡须已补签且未消耗补签卡');
+  }
   fields.optionalBool(item, 'streakCardRewardGranted', path);
   final sources = item['activitySources'];
   if (sources != null &&

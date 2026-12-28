@@ -51,7 +51,7 @@ class CheckIn extends HiveObject {
   @HiveField(9, defaultValue: <String>[])
   List<String> appliedActivityIds;
 
-  /// 免费补签和用卡补签都计入首页连续打卡。
+  /// 免费补签、用卡补签和家长补卡都计入首页连续打卡。
   @HiveField(10, defaultValue: false)
   bool isMakeUp;
 
@@ -59,9 +59,13 @@ class CheckIn extends HiveObject {
   @HiveField(11, defaultValue: false)
   bool usedMakeUpCard;
 
-  /// 本次打卡或免费补签是否新增一张奖励卡。库存按完整历史计算。
+  /// 本次打卡或补卡是否新增一张奖励卡。库存按完整历史计算。
   @HiveField(12, defaultValue: false)
   bool streakCardRewardGranted;
+
+  /// 家长单次验证后为未达标日期补卡，不扣卡，也不改变学习记录。
+  @HiveField(13, defaultValue: false)
+  bool isParentMakeUp;
 
   CheckIn({
     required this.profileId,
@@ -77,6 +81,7 @@ class CheckIn extends HiveObject {
     this.isMakeUp = false,
     this.usedMakeUpCard = false,
     this.streakCardRewardGranted = false,
+    this.isParentMakeUp = false,
   }) : appliedActivityIds = List.of(appliedActivityIds);
 
   CheckIn copy() => CheckIn(
@@ -93,6 +98,7 @@ class CheckIn extends HiveObject {
     isMakeUp: isMakeUp,
     usedMakeUpCard: usedMakeUpCard,
     streakCardRewardGranted: streakCardRewardGranted,
+    isParentMakeUp: isParentMakeUp,
   );
 
   /// 只有消耗补签卡的日期不累计奖励天数。

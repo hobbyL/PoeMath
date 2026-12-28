@@ -197,7 +197,8 @@ Future<void> _seedRecords({String poemId = 'poem_core_004'}) async {
         isCheckedIn: true,
         activitySources: detailed ? 3 : 0,
         appliedActivityIds: facts,
-        isMakeUp: !detailed,
+        isMakeUp: true,
+        isParentMakeUp: detailed,
         usedMakeUpCard: !detailed,
         streakCardRewardGranted: detailed,
       ),
@@ -367,6 +368,10 @@ void main() {
     await HiveBoxes.close();
     await HiveBoxes.init();
     expect(_recordSnapshots(), expected);
+    expect(
+      HiveBoxes.checkIns.get('default_2026-12-08')!.isParentMakeUp,
+      isTrue,
+    );
   });
 
   test('旧记录缺失扩展字段时恢复默认值，并清理未提供的传统集合', () async {
@@ -383,7 +388,12 @@ void main() {
       ],
       'mathSessions': ['isComplete'],
       'challengeRecords': ['calculationMode', 'starsEarned'],
-      'checkIns': ['isMakeUp', 'usedMakeUpCard', 'streakCardRewardGranted'],
+      'checkIns': [
+        'isMakeUp',
+        'usedMakeUpCard',
+        'streakCardRewardGranted',
+        'isParentMakeUp',
+      ],
       'learningActivities': ['detailsJson', 'petRewardIntentJson'],
       'llmProblems': ['appliedActivityIds', 'generationMetadataJson'],
     };
@@ -419,6 +429,7 @@ void main() {
       expect(challenge.starsEarned, 0);
       final checkIn = HiveBoxes.checkIns.get('${profile}_2026-12-08')!;
       expect(checkIn.isMakeUp, isFalse);
+      expect(checkIn.isParentMakeUp, isFalse);
       expect(checkIn.usedMakeUpCard, isFalse);
       expect(checkIn.streakCardRewardGranted, isFalse);
       final activity = HiveBoxes.learningActivities.get(
