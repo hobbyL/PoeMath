@@ -11,6 +11,7 @@ import 'package:poemath/data/models/textbook_catalog.dart';
 import 'package:poemath/data/models/textbook.dart';
 import 'package:poemath/features/textbook/providers/textbook_download_controller.dart';
 import 'package:poemath/features/textbook/providers/textbook_providers.dart';
+import 'package:poemath/features/textbook/widgets/textbook_catalog_cover.dart';
 import 'package:poemath/features/textbook/widgets/textbook_cover_grid.dart';
 import 'package:poemath/features/textbook/widgets/textbook_pdf_cover.dart';
 import 'package:poemath/features/textbook/widgets/textbook_page_number_label.dart';
@@ -82,27 +83,20 @@ class _TextbookShelfPageState extends ConsumerState<TextbookShelfPage> {
               label: book.title,
               image: true,
               excludeSemantics: true,
-              child: entry.coverUrl != null
-                  ? Image.network(
-                      entry.coverUrl.toString(),
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => TextbookCoverPlaceholder(
-                        title: book.title,
-                        status: book.volumeLabel,
-                      ),
+              child: installed
+                  ? TextbookPdfCover(
+                      path: path.requireValue!,
+                      title: book.title,
                     )
-                  : entry.coverAsset == null
-                  ? TextbookCoverPlaceholder(
+                  : entry.coverUrl != null
+                  ? TextbookCatalogCover(
+                      entry: entry,
+                      fit: BoxFit.cover,
+                      unavailableStatus: book.volumeLabel,
+                    )
+                  : TextbookCoverPlaceholder(
                       title: book.title,
                       status: book.volumeLabel,
-                    )
-                  : Image.asset(
-                      entry.coverAsset!,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => TextbookCoverPlaceholder(
-                        title: book.title,
-                        status: book.volumeLabel,
-                      ),
                     ),
             ),
           ),

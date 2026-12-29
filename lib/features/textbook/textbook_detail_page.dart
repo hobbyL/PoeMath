@@ -24,6 +24,7 @@ import 'package:poemath/data/models/textbook_course.dart';
 import 'package:poemath/data/repositories/textbook_repository.dart';
 import 'package:poemath/domain/textbook_lesson_content.dart';
 import 'package:poemath/features/textbook/providers/textbook_providers.dart';
+import 'package:poemath/features/textbook/widgets/textbook_catalog_cover.dart';
 import 'package:poemath/features/textbook/widgets/textbook_page_dialog.dart';
 import 'package:poemath/features/textbook/widgets/textbook_page_layout.dart';
 import 'package:poemath/features/textbook/widgets/textbook_page_number_label.dart';
@@ -1057,24 +1058,10 @@ class _TextbookDetailPageState extends ConsumerState<TextbookDetailPage>
                                               )
                                             : const SizedBox.shrink()
                                       : entry?.coverUrl != null
-                                      ? Image.network(
-                                          entry!.coverUrl.toString(),
+                                      ? TextbookCatalogCover(
+                                          entry: entry!,
                                           fit: BoxFit.contain,
-                                          errorBuilder: (_, __, ___) =>
-                                              TextbookCoverPlaceholder(
-                                                title: book.title,
-                                                status: '下载后可翻页查看',
-                                              ),
-                                        )
-                                      : entry?.coverAsset != null
-                                      ? Image.asset(
-                                          entry!.coverAsset!,
-                                          fit: BoxFit.contain,
-                                          errorBuilder: (_, __, ___) =>
-                                              TextbookCoverPlaceholder(
-                                                title: book.title,
-                                                status: '下载后可翻页查看',
-                                              ),
+                                          unavailableStatus: '下载后可翻页查看',
                                         )
                                       : TextbookCoverPlaceholder(
                                           title: book.title,

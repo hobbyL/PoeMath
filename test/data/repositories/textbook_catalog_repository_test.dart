@@ -1,7 +1,6 @@
 import 'dart:convert';
-import 'dart:ui' as ui;
 
-import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:poemath/data/models/textbook_catalog.dart';
@@ -130,32 +129,30 @@ void main() {
     );
   });
 
-  test('完整目录33册封面均可离线解码且绑定原PDF身份与封面SHA', () async {
-    final books = await const TextbookCatalogRepository().load();
-    for (final entry in books) {
+  test('教材目录不再引用或打包静态封面', () async {
+    for (final path in [
+      'assets/data/textbook_catalog.json',
+      'assets/data/math_textbook_catalog.json',
+    ]) {
+      final json =
+          jsonDecode(await rootBundle.loadString(path)) as Map<String, dynamic>;
+      final books = (json['books'] as List).cast<Map<String, dynamic>>();
       expect(
-        entry.coverAsset,
-        'assets/textbooks/covers/${entry.book.pdfSha256}.webp',
+        books.every(
+          (book) =>
+              !book.containsKey('coverAsset') &&
+              !book.containsKey('coverSha256') &&
+              !book.containsKey('coverSourcePdfPage'),
+        ),
+        isTrue,
       );
-      final data = await rootBundle.load(entry.coverAsset!);
-      final bytes = data.buffer.asUint8List(
-        data.offsetInBytes,
-        data.lengthInBytes,
-      );
-      expect(sha256.convert(bytes).toString(), entry.coverSha256);
-      final codec = await ui.instantiateImageCodec(bytes);
-      try {
-        final frame = await codec.getNextFrame();
-        try {
-          expect(frame.image.height, 768);
-          expect(frame.image.width, inInclusiveRange(500, 600));
-        } finally {
-          frame.image.dispose();
-        }
-      } finally {
-        codec.dispose();
-      }
     }
+    await expectLater(
+      rootBundle.load(
+        'assets/textbooks/covers/ad4cb8dcf2d7e55342cb5654ed4517943ad3436fb8fb75316717d91adc2ece0b.webp',
+      ),
+      throwsA(isA<FlutterError>()),
+    );
   });
 
   test('无效哈希、明文地址、未固定来源与证据页越界拒绝进入目录', () async {
@@ -172,10 +169,9 @@ void main() {
         ),
       },
       {'sourceCommit': 'main'},
-      {'coverAsset': 'assets/textbooks/covers/another-book.webp'},
-      {'coverSha256': 'not-a-sha'},
-      {'coverSha256': null},
       {'coverAsset': null},
+      {'coverSha256': 'not-a-sha'},
+      {'coverPath': 'covers/not-a-sha.webp'},
       {'coverSourcePdfPage': 2},
       {
         'evidencePdfPages': [0],

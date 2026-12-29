@@ -27,10 +27,7 @@
       "redistributionPermissionVerified": false,
       "title": "语文 一年级上册",
       "checkedAt": "2026-10-22T00:00:00Z",
-      "gitBlobSha": "b859f4103ae14b4c1d86135c082ec91ea31b8b67",
-      "coverAsset": "assets/textbooks/covers/ad4cb8dcf2d7e55342cb5654ed4517943ad3436fb8fb75316717d91adc2ece0b.webp",
-      "coverSha256": "800faec7552792d646c3734a1d3acc29e9a79d1a1684baa60235cd152ed72dcb",
-      "coverSourcePdfPage": 1
+      "gitBlobSha": "b859f4103ae14b4c1d86135c082ec91ea31b8b67"
     },
     {
       "grade": 1,
@@ -58,10 +55,7 @@
       "redistributionPermissionVerified": false,
       "title": "语文 一年级下册",
       "checkedAt": "2026-10-22T00:00:00Z",
-      "gitBlobSha": "4e6cd74fe72512004f82dd71daabcd03649aa936",
-      "coverAsset": "assets/textbooks/covers/294652c84058ac8d60364e3e04e4cd5ebd37ecf189293b5308ce26c46cfa498f.webp",
-      "coverSha256": "9b9688e53ef17a3ccf702725a779e39bdb5aa38b54dad278f31862271d5a00f8",
-      "coverSourcePdfPage": 1
+      "gitBlobSha": "4e6cd74fe72512004f82dd71daabcd03649aa936"
     },
     {
       "grade": 2,
@@ -89,10 +83,7 @@
       "redistributionPermissionVerified": false,
       "title": "语文 二年级上册",
       "checkedAt": "2026-10-22T00:00:00Z",
-      "gitBlobSha": "9c5ec9edc03b36cbb031fd091d013774fb3083e4",
-      "coverAsset": "assets/textbooks/covers/d120c4c1e461353d3af7781ac73a57b30b9633f053af937e8e1017b3152ed33a.webp",
-      "coverSha256": "1fec8d30a79ad081ae9be99f519ced36e8847a81ba920fce22c72876a11feade",
-      "coverSourcePdfPage": 1
+      "gitBlobSha": "9c5ec9edc03b36cbb031fd091d013774fb3083e4"
     },
     {
       "grade": 2,
@@ -120,10 +111,7 @@
       "redistributionPermissionVerified": false,
       "title": "语文 二年级下册",
       "checkedAt": "2026-10-22T00:00:00Z",
-      "gitBlobSha": "cea1c8878e15053068a24677acf3f92ff3e75b2a",
-      "coverAsset": "assets/textbooks/covers/2884c15b54396a331612bc8294f883320ba6d1dcfbdaf975ecbd86698a46bfab.webp",
-      "coverSha256": "49b89a526801311feb99b57816de89576eb47e64da6c6baae991398e98964881",
-      "coverSourcePdfPage": 1
+      "gitBlobSha": "cea1c8878e15053068a24677acf3f92ff3e75b2a"
     },
     {
       "grade": 3,
@@ -151,10 +139,7 @@
       "redistributionPermissionVerified": false,
       "title": "语文 三年级上册",
       "checkedAt": "2026-10-22T00:00:00Z",
-      "gitBlobSha": "9a268135e98cb73fcd40cb7749ef7fac19243efe",
-      "coverAsset": "assets/textbooks/covers/0c7838e1c05e5cc41f663d355395195ed2f98e53bd3cc0232e413f601ea8a4e8.webp",
-      "coverSha256": "3ef2b5b28b2f8fd585a4ec41894229914a4111fbee7fc922f2c25e0b1352e55f",
-      "coverSourcePdfPage": 1
+      "gitBlobSha": "9a268135e98cb73fcd40cb7749ef7fac19243efe"
     },
     {
       "grade": 3,
@@ -182,10 +167,7 @@
       "redistributionPermissionVerified": false,
       "title": "语文 三年级下册",
       "checkedAt": "2026-10-22T00:00:00Z",
-      "gitBlobSha": "be6bf5248d5e95bf453ade2a19b060ea4f0484f5",
-      "coverAsset": "assets/textbooks/covers/40f001f263db4fd279bb8e289cf949f127d0867afbf39b0288ae3240169b9800.webp",
-      "coverSha256": "b7286cbacfc47d4ef7349096430f82d98c054bbfe60ba6e92c7eb273f9050819",
-      "coverSourcePdfPage": 1
+      "gitBlobSha": "be6bf5248d5e95bf453ade2a19b060ea4f0484f5"
     },
     {
       "grade": 4,
@@ -213,10 +195,7 @@
       "redistributionPermissionVerified": false,
       "title": "语文 四年级上册",
       "checkedAt": "2026-10-22T00:00:00Z",
-      "gitBlobSha": "3c11690090db199b8c2f4b7dddbd4110658b196d",
-      "coverAsset": "assets/textbooks/covers/d10a40e9e890d23fd23066a8630fbc920d79c532ed8bc945bd760b0940397755.webp",
-      "coverSha256": "019e9d7f6d0ac61488ecc0faf5e58f7936e7980e8add262904298231de9a1510",
-      "coverSourcePdfPage": 1
+      "gitBlobSha": "3c11690090db199b8c2f4b7dddbd4110658b196d"
     },
     {
       "grade": 4,
@@ -244,10 +223,7 @@
       "redistributionPermissionVerified": false,
       "title": "语文 四年级下册",
       "checkedAt": "2026-10-22T00:00:00Z",
-      "gitBlobSha": "5e46ecee36a051dc5edb507e3266091ffe749b1c",
-      "coverAsset": "assets/textbooks/covers/7c3e89f70f6a6a960081aa3eb43f9a34298dcd9f61099fed38c9d2c818450299.webp",
-      "coverSha256": "200e345b504d2d54f7cb57321024f91357eb32f857816414b30a7b0cec40897e",
-      "coverSourcePdfPage": 1
+      "gitBlobSha": "5e46ecee36a051dc5edb507e3266091ffe749b1c"
     },
     {
       "grade": 5,
@@ -275,10 +251,7 @@
       "redistributionPermissionVerified": false,
       "title": "语文 五年级上册",
       "checkedAt": "2026-10-22T00:00:00Z",
-      "gitBlobSha": "dbb6ccbf677cce7e649c0ab79dfb844b8700c6f8",
-      "coverAsset": "assets/textbooks/covers/118122c029aa1ba59ed7e31fb07d7075307c2a049e69a0c0dfb24ee88051e219.webp",
-      "coverSha256": "6105bcea4e526ffd9cc35c92ab7acb8ad6e4d769331deff8722373ff0f2bb165",
-      "coverSourcePdfPage": 1
+      "gitBlobSha": "dbb6ccbf677cce7e649c0ab79dfb844b8700c6f8"
     },
     {
       "grade": 5,
@@ -306,10 +279,7 @@
       "redistributionPermissionVerified": false,
       "title": "语文 五年级下册",
       "checkedAt": "2026-10-22T00:00:00Z",
-      "gitBlobSha": "c75edbe0ac380ecd609c487f6d35b7b7c367ca54",
-      "coverAsset": "assets/textbooks/covers/3da72ca8f3e26934434a7283b45c5af22bcafaed2d4c91773435ce2266760e0b.webp",
-      "coverSha256": "7482df9125405849c6a75e32baaad704053d37be469dc25de160ff1782385a72",
-      "coverSourcePdfPage": 1
+      "gitBlobSha": "c75edbe0ac380ecd609c487f6d35b7b7c367ca54"
     },
     {
       "grade": 6,
@@ -337,10 +307,7 @@
       "redistributionPermissionVerified": false,
       "title": "语文 六年级上册",
       "checkedAt": "2026-10-22T00:00:00Z",
-      "gitBlobSha": "5e4e59dff42c7aa153c0e75d16f60a28c9ed42ae",
-      "coverAsset": "assets/textbooks/covers/e828449236d0c1b347e5cd6291d58b0febe83a3e21b2b7428697d8006af49ece.webp",
-      "coverSha256": "68d06106712a08d159b737c3a732b07d85a298625a3deae5b0e223a805ba5e1c",
-      "coverSourcePdfPage": 1
+      "gitBlobSha": "5e4e59dff42c7aa153c0e75d16f60a28c9ed42ae"
     },
     {
       "grade": 6,
@@ -368,10 +335,7 @@
       "redistributionPermissionVerified": false,
       "title": "语文 六年级下册",
       "checkedAt": "2026-10-22T00:00:00Z",
-      "gitBlobSha": "4a66d758b9dccdbe4acc2c6a0b3ddf86c7a6ff16",
-      "coverAsset": "assets/textbooks/covers/5600e1bb3397c18313c77fef9be5cb6504bad45865d62a4520f3c0c6fd71f368.webp",
-      "coverSha256": "2ce5ffd2c1793af8cb5d9f82bcf2f433955455d11106532e62b15ce47c86d625",
-      "coverSourcePdfPage": 1
+      "gitBlobSha": "4a66d758b9dccdbe4acc2c6a0b3ddf86c7a6ff16"
     }
   ]
 }

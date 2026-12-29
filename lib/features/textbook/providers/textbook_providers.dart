@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/core/services/textbook_file_service.dart';
+import 'package:poemath/core/services/textbook_remote_cover_cache.dart';
 import 'package:poemath/core/services/textbook_pdf_source.dart';
 import 'package:poemath/data/models/textbook.dart';
 import 'package:poemath/data/models/textbook_catalog.dart';
@@ -30,6 +31,9 @@ final textbookProgressCleanupProvider = Provider<TextbookProgressCleanup>(
 );
 final textbookFileServiceProvider = Provider<TextbookFileService>(
   (ref) => TextbookFileService(),
+);
+final textbookRemoteCoverCacheProvider = Provider<TextbookRemoteCoverCache>(
+  (ref) => TextbookRemoteCoverCache(),
 );
 final textbookCourseRepositoryProvider = Provider<TextbookCourseRepository>(
   (ref) => TextbookCourseRepository(),

@@ -14,7 +14,6 @@ class TextbookCatalogEntry {
     this.sourceCommit,
     this.sourcePath,
     this.sourceBlobSha,
-    this.coverAsset,
     this.coverPath,
     this.coverSha256,
     this.publicationDate,
@@ -37,7 +36,6 @@ class TextbookCatalogEntry {
   final String editionLabel;
   final List<int> evidencePdfPages;
   final String? sourceBlobSha;
-  final String? coverAsset;
   final String? coverPath;
   final String? coverSha256;
   final String? publicationDate;
@@ -60,7 +58,6 @@ class TextbookCatalogEntry {
     sourceCommit: sourceCommit,
     sourcePath: sourcePath,
     sourceBlobSha: sourceBlobSha,
-    coverAsset: coverAsset,
     coverPath: coverPath,
     coverSha256: coverSha256,
     publicationDate: publicationDate,
@@ -132,7 +129,6 @@ class TextbookCatalogEntry {
     });
     final edition = json['editionLabel'] as String;
     final blob = json['gitBlobSha'] as String?;
-    final cover = json['coverAsset'] as String?;
     final coverPath = json['coverPath'] as String?;
     final coverHash = json['coverSha256'] as String?;
     final approvalYear = json['approvalYear'] as int?;
@@ -199,21 +195,16 @@ class TextbookCatalogEntry {
         pages.isEmpty ||
         pages.any((page) => page < 1 || page > book.pageCount) ||
         subject != 'math' && !supportsMathCourseGeneration ||
-        (cover != null &&
-            (coverPath != null ||
-                cover != 'assets/textbooks/covers/${book.pdfSha256}.webp' ||
-                coverHash == null ||
-                !RegExp(r'^[a-f0-9]{64}$').hasMatch(coverHash) ||
-                json['coverSourcePdfPage'] != 1)) ||
+        json.containsKey('coverAsset') ||
         (coverPath != null &&
-            (cover != null ||
-                sourceKind != TextbookCatalogSourceKind.githubRaw ||
+            (sourceKind != TextbookCatalogSourceKind.githubRaw ||
                 !validRelativePath(coverPath) ||
                 coverPath != 'covers/${book.pdfSha256}.webp' ||
                 coverHash == null ||
                 !RegExp(r'^[a-f0-9]{64}$').hasMatch(coverHash) ||
                 json['coverSourcePdfPage'] != 1)) ||
-        (cover == null && coverPath == null && coverHash != null) ||
+        (coverPath == null &&
+            (coverHash != null || json.containsKey('coverSourcePdfPage'))) ||
         approvalYear != null && (approvalYear < 1900 || approvalYear > 2099)) {
       throw const FormatException('教材目录信息无效');
     }
@@ -227,7 +218,6 @@ class TextbookCatalogEntry {
       editionLabel: edition,
       evidencePdfPages: List.unmodifiable(pages),
       sourceBlobSha: blob,
-      coverAsset: cover,
       coverPath: coverPath,
       coverSha256: coverHash,
       publicationDate: json['publicationDate'] as String?,

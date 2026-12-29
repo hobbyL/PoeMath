@@ -1382,7 +1382,7 @@ void main() {
     }
   });
 
-  testWidgets('未下载书籍直接显示真实封面，网格先横向再换行且可滚动到最后一册', (tester) async {
+  testWidgets('未下载书籍不依赖内置封面，网格先横向再换行且可滚动到最后一册', (tester) async {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     files.installed = false;
@@ -1405,10 +1405,13 @@ void main() {
     expect(second.left, greaterThan(first.right));
     expect(third.left, first.left);
     expect(third.top, greaterThan(first.bottom));
-    final cover = tester.widget<Image>(
-      find.descendant(of: card(0), matching: find.byType(Image)),
+    expect(
+      find.descendant(
+        of: card(0),
+        matching: find.byType(TextbookCoverPlaceholder),
+      ),
+      findsOneWidget,
     );
-    expect((cover.image as AssetImage).assetName, entries.first.coverAsset);
     final edition = tester.getRect(
       find.descendant(of: card(0), matching: find.text('2022课标修订')),
     );
@@ -1423,6 +1426,45 @@ void main() {
     expect(files.downloads, 0);
     await tester.scrollUntilVisible(find.byTooltip('下载六年级下册'), 300);
     expect(find.byTooltip('下载六年级下册'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('已下载教材书架封面从本地PDF生成', (tester) async {
+    final entry = bundledCatalog.firstWhere(
+      (item) => item.book.subject == TextbookSubject.chinese,
+    );
+    files.paths[entry.book.pdfSha256] = '/local-shelf-cover.pdf';
+    ui.Image? localCover;
+    await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder).drawRect(
+        const ui.Rect.fromLTWH(0, 0, 12, 16),
+        ui.Paint()..color = Colors.blue,
+      );
+      final picture = recorder.endRecording();
+      localCover = await picture.toImage(12, 16);
+      picture.dispose();
+    });
+    String? renderedPath;
+    await pump(
+      tester,
+      const TextbookShelfPage(),
+      catalog: [entry],
+      coverRenderer: (path, _) async {
+        renderedPath = path;
+        return localCover;
+      },
+    );
+    await tester.pumpAndSettle();
+    final card = find.byKey(
+      ValueKey('textbook-download-card-${entry.book.pdfSha256}'),
+    );
+    final cover = tester.widget<RawImage>(
+      find.descendant(of: card, matching: find.byType(RawImage)),
+    );
+    expect(renderedPath, '/local-shelf-cover.pdf');
+    expect(cover.image, same(localCover));
+    expect(cover.fit, BoxFit.cover);
     expect(tester.takeException(), isNull);
   });
 

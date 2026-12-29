@@ -60,6 +60,7 @@ void main() {
 
   Future<void> seed() async {
     await write(support, 'textbooks/cache/${book.pdfSha256}/cover-v1.png', 3);
+    await write(support, 'textbooks/cache/${book.pdfSha256}/cover-v1.webp', 2);
     await write(
       support,
       'textbooks/cache/${book.pdfSha256}/cover-v1.png.123.pending',
@@ -146,10 +147,10 @@ void main() {
     await seed();
     final snapshot = await service.scan();
     expect(snapshot.hasErrors, isFalse);
-    expect(snapshot.diskBytes, 1178);
+    expect(snapshot.diskBytes, 1180);
     expect(snapshot.memoryBytes, 0);
     expect(await bytes(), {
-      StorageCacheKind.textbookCovers: 11,
+      StorageCacheKind.textbookCovers: 13,
       StorageCacheKind.textbookContent: 12,
       StorageCacheKind.textbookAudio: 23,
       StorageCacheKind.cloudAudio: 0,
@@ -248,10 +249,10 @@ void main() {
     );
     final snapshot = await service.scan();
     expect(snapshot.memoryBytes, 48);
-    expect(snapshot.diskBytes, 1178);
+    expect(snapshot.diskBytes, 1180);
     await service.clear(StorageCacheKind.images);
     expect((await service.scan()).memoryBytes, 0);
-    expect((await service.scan()).diskBytes, 1178);
+    expect((await service.scan()).diskBytes, 1180);
     expect(image.debugDisposed, isFalse);
   });
 

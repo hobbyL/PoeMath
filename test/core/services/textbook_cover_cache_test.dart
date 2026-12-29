@@ -94,6 +94,16 @@ void main() {
     expect(cache.fileFor('${root.path}/$id.txt'), isNull);
   });
 
+  test('缓存清理识别本地生成的 PNG 与远程 WebP 封面及未发布副本', () {
+    expect(TextbookCoverCache.isCoverFile('/cache/cover-v1.png'), isTrue);
+    expect(TextbookCoverCache.isCoverFile('/cache/cover-v1.webp'), isTrue);
+    expect(
+      TextbookCoverCache.isCoverFile('/cache/cover-v1.webp.123.pending'),
+      isTrue,
+    );
+    expect(TextbookCoverCache.isCoverFile('/cache/page-1.json'), isFalse);
+  });
+
   test('写一次后能读回，重复写覆盖旧文件', () async {
     expect(await cache.read(pdfPath), isNull);
 

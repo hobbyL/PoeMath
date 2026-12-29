@@ -81,7 +81,7 @@ class TextbookStorageUsage {
 
   final int pdfBytes;
 
-  /// 封面 PNG（与目录提取同目录）。
+  /// 封面 PNG/WebP（与目录提取同目录）。
   final int coverBytes;
 
   /// 目录、逐页文字、版面 JSON 与学习配图 PNG。
@@ -616,7 +616,7 @@ class TextbookFileService {
     await CacheFileStorage.clear(orphanFiles, authorize: authorize);
   }
 
-  /// 只删封面 PNG；目录缓存与朗读音频保留。
+  /// 只删封面 PNG/WebP；目录缓存与朗读音频保留。
   Future<void> clearCover(Textbook book) async {
     final file = await _file(book.pdfSha256);
     await const TextbookCoverCache().clear(file.path, authorize: () {});

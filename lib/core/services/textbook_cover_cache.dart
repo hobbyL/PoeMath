@@ -36,22 +36,47 @@ class TextbookCoverCache {
   static final _writes = <String, Future<void>>{};
   static int _memoryRevision = 0;
 
-  static Iterable<String> get trackedPaths =>
-      {..._memory.keys, ..._writes.keys};
+  static Iterable<String> get trackedPaths => {
+    ..._memory.keys,
+    ..._writes.keys,
+  };
 
   int revision(String pdfPath) => (_revisions[pdfPath] ?? 0) + _memoryRevision;
+  int diskRevision(String pdfPath) => _revisions[pdfPath] ?? 0;
+
+  /// Serialize disk operations for this book with clear/remove operations.
+  /// A revision captured before a clear prevents late work from restoring a
+  /// cache the user just removed.
+  Future<T> exclusive<T>(
+    String pdfPath,
+    Future<T> Function(int generation) action,
+  ) {
+    final generation = diskRevision(pdfPath);
+    final result = (_writes[pdfPath] ?? Future<void>.value()).then(
+      (_) => action(generation),
+    );
+    _writes[pdfPath] = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
+    return result;
+  }
 
   static CacheUsage get memoryUsage => CacheUsage(
-        bytes: _memory.values
-            .fold(0, (bytes, image) => bytes + image.width * image.height * 4),
-        entries: _memory.length,
-      );
+    bytes: _memory.values.fold(
+      0,
+      (bytes, image) => bytes + image.width * image.height * 4,
+    ),
+    entries: _memory.length,
+  );
 
   static bool isCoverFile(String path) {
     final name = path.split(Platform.pathSeparator).last;
     return name.startsWith('cover-v') &&
         (name.endsWith('.png') ||
-            name.contains('.png.') && name.endsWith('.pending'));
+            name.endsWith('.webp') ||
+            name.contains('.png.') && name.endsWith('.pending') ||
+            name.contains('.webp.') && name.endsWith('.pending'));
   }
 
   /// 同步取出可独立释放的副本；没有则返回 null。
@@ -139,8 +164,10 @@ class TextbookCoverCache {
     final result = (_writes[pdfPath] ?? Future<void>.value()).then(
       (_) => _write(pdfPath, image, captured),
     );
-    _writes[pdfPath] =
-        result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    _writes[pdfPath] = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
     return result;
   }
 
@@ -193,8 +220,10 @@ class TextbookCoverCache {
         authorize: authorize,
       );
     });
-    _writes[pdfPath] =
-        result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    _writes[pdfPath] = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
     return result;
   }
 }
