@@ -1433,6 +1433,7 @@ void main() {
     final entry = bundledCatalog.firstWhere(
       (item) => item.book.subject == TextbookSubject.chinese,
     );
+    repo.books[entry.book.pdfSha256] = entry.book;
     files.paths[entry.book.pdfSha256] = '/local-shelf-cover.pdf';
     ui.Image? localCover;
     await tester.runAsync(() async {
