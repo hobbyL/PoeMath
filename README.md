@@ -243,13 +243,11 @@ cd PoeMath
 # 安装依赖
 flutter pub get
 
-# 本地 Android 模拟器：使用当前网络 DNS 冷启动，保留应用数据
+# macOS 本地 MuMu：启动 Android Device 并等待 ADB 就绪
 python3 tools/start_android_emulator.py
-# 切换 Wi-Fi / VPN 后遇到域名解析失败，可加 --restart 重新读取 DNS
-# 可用 --avd 指定设备，或 --dns 指定当前网络可用的 DNS IP
 
-# 运行
-flutter run
+# 脚本会输出 MuMu 的 ADB 设备 ID，下面以当前端口为例
+flutter run -d 127.0.0.1:26624
 
 # 运行测试
 flutter test
