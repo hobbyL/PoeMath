@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:poemath/data/models/textbook_catalog.dart';
@@ -147,11 +146,12 @@ void main() {
         isTrue,
       );
     }
-    await expectLater(
-      rootBundle.load(
-        'assets/textbooks/covers/ad4cb8dcf2d7e55342cb5654ed4517943ad3436fb8fb75316717d91adc2ece0b.webp',
+    final assetManifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+    expect(
+      assetManifest.listAssets().where(
+        (asset) => asset.startsWith('assets/textbooks/covers/'),
       ),
-      throwsA(isA<FlutterError>()),
+      isEmpty,
     );
   });
 
