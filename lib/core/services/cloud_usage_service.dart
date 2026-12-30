@@ -50,6 +50,7 @@ class CloudUsageService {
     : _clock = clock ?? DateTime.now;
   static final instance = CloudUsageService();
   static Future<void> _tail = Future<void>.value();
+  static int _pendingSerialActions = 0;
   static final _llmScope = Object();
   final DateTime Function() _clock;
 
@@ -165,10 +166,27 @@ class CloudUsageService {
   }
 
   static Future<T> _serialize<T>(Future<T> Function() action) {
-    final result = _tail.then((_) => action());
-    // 尾链始终恢复成功，单次失败不阻塞后续请求。
-    _tail = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
-    return result;
+    final previous = _tail;
+    final shouldWait = _pendingSerialActions > 0;
+    final done = Completer<void>.sync();
+    _pendingSerialActions++;
+    _tail = done.future;
+    return () async {
+      try {
+        if (shouldWait) {
+          try {
+            await previous;
+          } on Object {
+            // 单次失败不得阻塞后续写入。
+          }
+        }
+        final result = await action();
+        return result;
+      } finally {
+        _pendingSerialActions--;
+        done.complete();
+      }
+    }();
   }
 
   /// 读取本机全部用量计数，供本机诊断及测试使用；不随备份导出。

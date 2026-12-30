@@ -37,14 +37,26 @@ class PictureStoryGenerationEditSession {
 }
 
 class _GenerationRun {
-  _GenerationRun(this.llm, this.images);
+  _GenerationRun(this.llm);
   final LlmClient llm;
-  final ImageGenerationClient? images;
+  final _workerLlms = <LlmClient>[];
+  final _workerImages = <ImageGenerationClient>[];
   bool cancelled = false;
+
+  void addWorker(LlmClient llm, ImageGenerationClient? images) {
+    _workerLlms.add(llm);
+    if (images != null) _workerImages.add(images);
+  }
+
   void cancel() {
     cancelled = true;
     llm.close();
-    images?.close();
+    for (final worker in _workerLlms) {
+      worker.close();
+    }
+    for (final worker in _workerImages) {
+      worker.close();
+    }
   }
 }
 
@@ -222,8 +234,6 @@ class PictureStoryGenerationService {
       questionPromptOverride,
     );
     late final _GenerationRun run;
-    String? currentCandidate;
-    String? currentRequest;
     bool active() {
       if (run.cancelled ||
           !isActive() ||
@@ -237,18 +247,10 @@ class PictureStoryGenerationService {
         return false;
       }
       final saved = readDraft(profile);
-      return saved?.id == draft.id &&
-          (currentCandidate == null ||
-              saved!.candidates.any(
-                (c) =>
-                    c.id == currentCandidate && c.requestId == currentRequest,
-              ));
+      return saved?.id == draft.id;
     }
 
-    run = _GenerationRun(
-      _llmFactory(active),
-      reuseImageId == null ? _imageFactory(active) : null,
-    );
+    run = _GenerationRun(_llmFactory(active));
     _runs[profile] = run;
     void check() {
       if (!active()) throw const ImageGenerationCancelled();
@@ -256,6 +258,20 @@ class PictureStoryGenerationService {
 
     void changed() {
       if (isActive()) onChanged?.call();
+    }
+
+    // 多题并行时，成功的生图模型选择仍按完成顺序串行落盘，避免并发更新覆盖。
+    var imageSelectionWrites = Future<void>.value();
+    Future<void> promoteImageSelection(ImageGenerationConfig successful) {
+      final write = imageSelectionWrites.then((_) async {
+        check();
+        await onImageSuccess?.call(successful);
+      });
+      imageSelectionWrites = write.then<void>(
+        (_) {},
+        onError: (Object _, StackTrace _) {},
+      );
+      return write;
     }
 
     try {
@@ -312,14 +328,19 @@ class PictureStoryGenerationService {
         saved = readDraft(profile)!;
         changed();
       }
-      for (final original in saved.candidates) {
-        if (candidateId != null && original.id != candidateId) continue;
-        if (original.stage == PictureStoryGenerationStage.published ||
-            (original.stage == PictureStoryGenerationStage.needsEditing &&
-                !regenerateImage) ||
-            (original.isReady && !regenerateImage)) {
-          continue;
-        }
+      final pending = [
+        for (final original in saved.candidates)
+          if ((candidateId == null || original.id == candidateId) &&
+              original.stage != PictureStoryGenerationStage.published &&
+              (regenerateImage ||
+                  (original.stage != PictureStoryGenerationStage.needsEditing &&
+                      !original.isReady)))
+            original,
+      ];
+
+      Future<void> processCandidate(
+        PictureStoryGenerationCandidate original,
+      ) async {
         check();
         var item = original.copyWith(
           requestId: _id('request'),
@@ -334,20 +355,49 @@ class PictureStoryGenerationService {
             stage: PictureStoryGenerationStage.planned,
           );
         }
-        if (!await _update(saved, item, expectedRequest: original.requestId)) {
+        if (!await _update(
+          saved,
+          item,
+          expectedRequest: original.requestId,
+          check: check,
+        )) {
           throw const ImageGenerationCancelled();
         }
-        currentCandidate = item.id;
-        currentRequest = item.requestId;
+        final requestId = item.requestId;
+        bool candidateActive() {
+          if (!active()) return false;
+          final current = readDraft(profile);
+          return current?.id == saved.id &&
+              current?.candidates.any(
+                (candidate) =>
+                    candidate.id == item.id && candidate.requestId == requestId,
+              ) ==
+              true;
+        }
+
+        void candidateCheck() {
+          if (!candidateActive()) throw const ImageGenerationCancelled();
+        }
+
+        final workerLlm = _llmFactory(candidateActive);
+        final workerImages = item.edit.image == null
+            ? _imageFactory(candidateActive)
+            : null;
+        run.addWorker(workerLlm, workerImages);
         try {
           if (item.edit.image == null) {
             item = item.copyWith(
               stage: PictureStoryGenerationStage.generatingImage,
             );
-            await _update(saved, item, expectedRequest: item.requestId);
+            await _update(
+              saved,
+              item,
+              expectedRequest: item.requestId,
+              check: candidateCheck,
+            );
             changed();
-            check();
-            final bytes = await run.images!.generate(
+            candidateCheck();
+            final bytes = await workerImages!.generate(
               config: imageConfig,
               validate: (bytes) async {
                 await PictureStoryImageService.normalizePreview(bytes);
@@ -356,7 +406,7 @@ class PictureStoryGenerationService {
                 saved.candidates.indexWhere((c) => c.id == item.id),
                 attempt,
               ),
-              onSuccess: onImageSuccess,
+              onSuccess: promoteImageSelection,
               prompt: _buildImagePrompt(
                 item,
                 imagePromptOverride,
@@ -372,6 +422,7 @@ class PictureStoryGenerationService {
                   stage: PictureStoryGenerationStage.imageReady,
                 );
                 // 租约持续到引用落盘，清理不能插入图片发布与草稿保存之间。
+                // 家长锁定或档案切换后，已经返回的图片仍要留在原草稿，避免重试重画。
                 if (!await _update(
                   saved,
                   item,
@@ -383,17 +434,22 @@ class PictureStoryGenerationService {
             );
             changed();
           }
-          check();
+          candidateCheck();
           item = item.copyWith(
             stage: PictureStoryGenerationStage.generatingText,
           );
-          await _update(saved, item, expectedRequest: item.requestId);
+          await _update(
+            saved,
+            item,
+            expectedRequest: item.requestId,
+            check: candidateCheck,
+          );
           changed();
           final edit = await _describe(
             item,
             saved.options.level,
             config,
-            run.llm,
+            workerLlm,
             questionPrompt,
             onAttempt: (attempt) => onCaptionAttempt?.call(
               saved.candidates.indexWhere((c) => c.id == item.id),
@@ -401,18 +457,23 @@ class PictureStoryGenerationService {
             ),
             onSelectionSaved: onLlmSelectionSaved,
           );
-          check();
+          candidateCheck();
           item = item.copyWith(
             edit: edit,
             stage: PictureStoryGenerationStage.ready,
             clearError: true,
           );
-          if (!await _update(saved, item, expectedRequest: item.requestId)) {
+          if (!await _update(
+            saved,
+            item,
+            expectedRequest: item.requestId,
+            check: candidateCheck,
+          )) {
             throw const ImageGenerationCancelled();
           }
           changed();
         } on Object catch (error) {
-          final stopped = !active();
+          final stopped = !candidateActive();
           if (!stopped) {
             AppLogger.w(
               '生成未完成：${item.stage.name}，${error.runtimeType}',
@@ -429,17 +490,19 @@ class PictureStoryGenerationService {
           );
           await _update(saved, item, expectedRequest: item.requestId);
           changed();
-          if (stopped) break;
-          // 本机用量记录失败或服务商拒绝后，不继续消耗其余题的请求。
+          if (stopped) return;
+          // 本机用量失败或服务商拒绝后，取消其余并行题目，避免继续消耗请求。
           if (error is CloudQuotaExceededException ||
               error is ImageGenerationException ||
               error is LlmHostLookupError ||
               error is LlmRateLimitError ||
               error is LlmAuthError) {
-            break;
+            run.cancel();
           }
         }
       }
+
+      await Future.wait([for (final original in pending) processCandidate(original)]);
     } finally {
       run.cancel();
       if (identical(_runs[profile], run)) _runs.remove(profile);

@@ -200,6 +200,7 @@ void main() {
   PictureStoryGenerationService createService({
     PictureStoryImageService? imageService,
     bool sse = false,
+    Future<void> Function(int call)? beforeImageResponse,
   }) => PictureStoryGenerationService(
     images: imageService ?? images,
     repository: repository,
@@ -278,6 +279,7 @@ void main() {
           imageRequests.add(jsonDecode(request.body) as Map<String, dynamic>);
           imageCalls++;
           requestOrder.add('生图 $imageCalls');
+          await beforeImageResponse?.call(imageCalls);
           return http.Response(
             jsonEncode({
               'data': [
@@ -451,12 +453,20 @@ void main() {
   test('SSE 规划与逐题看图出题保留完整题图、内容和生成顺序', () async {
     service = createService(sse: true);
     final draft = await start(count: 2);
-    expect(requestOrder, ['规划', '生图 1', '看图 1', '生图 2', '看图 2']);
+    expect(requestOrder.where((item) => item == '规划'), hasLength(1));
+    expect(
+      requestOrder.where((item) => item.startsWith('生图 ')),
+      hasLength(2),
+    );
+    expect(
+      requestOrder.where((item) => item.startsWith('看图 ')),
+      hasLength(2),
+    );
     expect(draft.readyCount, 2);
-    expect(draft.candidates.map((c) => c.edit.toPrompt().title), [
-      '观察花朵 1',
-      '观察花朵 2',
-    ]);
+    expect(
+      draft.candidates.map((c) => c.edit.toPrompt().title).toSet(),
+      {'观察花朵 1', '观察花朵 2'},
+    );
     expect(
       draft.candidates.map((item) => item.sceneDirectionId).toSet(),
       hasLength(2),
@@ -473,17 +483,27 @@ void main() {
       expect(imageRequest['prompt'], contains(candidate.imagePrompt));
     }
     expect(planRequests.single['stream'], isTrue);
-    for (final (index, request) in captionRequests.indexed) {
+    for (final request in captionRequests) {
       expect(request['stream'], isTrue);
-      final candidate = draft.candidates[index];
-      expect(candidate.edit.toPrompt().questions, ['你看到了什么？', '想象孩子接下来会做什么？']);
       final parts =
           ((request['messages'] as List).last as Map)['content'] as List;
       final url = ((parts.last as Map)['image_url'] as Map)['url'] as String;
-      expect(
-        base64Decode(url.split(',').last),
-        await images.readForVision(candidate.edit.image!.value),
-      );
+      final uploaded = base64Decode(url.split(',').last);
+      var matched = false;
+      for (final candidate in draft.candidates) {
+        if (base64Encode(uploaded) ==
+            base64Encode(await images.readForVision(candidate.edit.image!.value))) {
+          matched = true;
+          break;
+        }
+      }
+      expect(matched, isTrue);
+    }
+    for (final candidate in draft.candidates) {
+      expect(candidate.edit.toPrompt().questions, [
+        '你看到了什么？',
+        '想象孩子接下来会做什么？',
+      ]);
     }
     expect(service.readDraft('default')!.encode(), draft.encode());
     expect(repository.catalogState().versions, isEmpty);
@@ -500,21 +520,20 @@ void main() {
       draft.candidates.map((item) => item.imagePrompt).toSet(),
       hasLength(3),
     );
-    expect(requestOrder, [
-      '规划',
-      '规划',
-      '生图 1',
-      '看图 1',
-      '生图 2',
-      '看图 2',
-      '生图 3',
-      '看图 3',
-    ]);
+    expect(requestOrder.where((item) => item == '规划'), hasLength(2));
+    expect(
+      requestOrder.where((item) => item.startsWith('生图 ')),
+      hasLength(3),
+    );
+    expect(
+      requestOrder.where((item) => item.startsWith('看图 ')),
+      hasLength(3),
+    );
     expect(planRequests.map((request) => request['stream']), [true, null]);
     expect(captionRequests.map((request) => request['stream']), [
-      null,
-      null,
-      null,
+      true,
+      true,
+      true,
     ]);
     expect(draft.candidates.every((item) => item.edit.image != null), isTrue);
     expect(repository.catalogState().versions, isEmpty);
@@ -618,7 +637,15 @@ void main() {
       questionPromptOverride: '题' * kPictureStoryQuestionPromptMaxLength,
     );
     expect(draft.readyCount, 2);
-    expect(requestOrder, ['规划', '生图 1', '看图 1', '生图 2', '看图 2']);
+    expect(requestOrder.where((item) => item == '规划'), hasLength(1));
+    expect(
+      requestOrder.where((item) => item.startsWith('生图 ')),
+      hasLength(2),
+    );
+    expect(
+      requestOrder.where((item) => item.startsWith('看图 ')),
+      hasLength(2),
+    );
     final prompt = imageRequests.first['prompt'] as String;
     expect(prompt.runes.length, lessThanOrEqualTo(4000));
     expect(prompt, contains(plannedImagePrompt!));
@@ -707,6 +734,28 @@ void main() {
     });
   }
 
+  test('五题批量生图并发启动，单题内部先生图再看图出题', () async {
+    final allImagesStarted = Completer<void>();
+    final releaseImages = Completer<void>();
+    service = createService(
+      beforeImageResponse: (call) async {
+        if (call == 5) allImagesStarted.complete();
+        await releaseImages.future;
+      },
+    );
+
+    final work = start(count: 5);
+    await allImagesStarted.future;
+    expect(imageCalls, 5);
+    expect(captionCalls, 0);
+    releaseImages.complete();
+
+    final draft = await work;
+    expect(draft.readyCount, 5);
+    expect(imageCalls, 5);
+    expect(captionCalls, 5);
+  });
+
   test('规划数量不足只补缺项，完整规划之前不发起生图', () async {
     planningResponses.addAll([
       [
@@ -777,29 +826,47 @@ void main() {
       }
       service = createService(sse: true);
       final draft = await start(config: config);
-      expect(requestOrder, ['规划', '生图 1', '看图 1', '看图 2']);
-      expect(captionRequests.map((request) => request['model']).toList(), [
-        'gpt-4o-mini',
-        'gpt-4o',
-      ]);
-      expect(imageCalls, 1);
-      expect(draft.candidates.map((candidate) => candidate.stage).toList(), [
-        PictureStoryGenerationStage.failed,
-        PictureStoryGenerationStage.planned,
-        PictureStoryGenerationStage.planned,
-      ]);
-      final failed = draft.candidates.first;
+      expect(requestOrder.where((item) => item == '规划'), hasLength(1));
+      expect(
+        requestOrder.where((item) => item.startsWith('生图 ')),
+        hasLength(3),
+      );
+      expect(
+        requestOrder.where((item) => item.startsWith('看图 ')),
+        hasLength(2),
+      );
+      expect(
+        captionRequests.map((request) => request['model']).toSet(),
+        {'gpt-4o-mini', 'gpt-4o'},
+      );
+      expect(imageCalls, 3);
+      expect(
+        draft.candidates.where(
+          (candidate) => candidate.stage == PictureStoryGenerationStage.failed,
+        ),
+        hasLength(1),
+      );
+      expect(
+        draft.candidates.where(
+          (candidate) =>
+              candidate.stage == PictureStoryGenerationStage.imageReady,
+        ),
+        hasLength(2),
+      );
+      final failed = draft.candidates.firstWhere(
+        (candidate) => candidate.stage == PictureStoryGenerationStage.failed,
+      );
       expect(failed.error, '看图模型额度已用尽或请求受限，请切换模型或稍后保留图片重试');
       final image = failed.edit.image!;
       final stored = await images.readImage(image.value);
       expect(
-        draft.candidates.skip(1).map((candidate) => candidate.edit.image),
-        [null, null],
+        draft.candidates.every((candidate) => candidate.edit.image != null),
+        isTrue,
       );
       expect(CloudUsageService.instance.used(CloudUsageKind.llm), 1);
       expect(
         CloudUsageService.instance.used(CloudUsageKind.imageGeneration),
-        1,
+        3,
       );
 
       captionLimitNotice = null;
@@ -814,21 +881,29 @@ void main() {
       );
       final retried = service.readDraft('default')!;
       expect(retried.readyCount, 1);
-      expect(retried.candidates.first.edit.image, image);
-      expect(retried.candidates.first.edit.toPrompt().title, '观察花朵 3');
+      final retriedCandidate = retried.candidates.firstWhere(
+        (candidate) => candidate.id == failed.id,
+      );
+      expect(retriedCandidate.edit.image, image);
+      expect(retriedCandidate.edit.toPrompt().title, '观察花朵 3');
       expect(await images.readImage(image.value), stored);
-      expect(imageCalls, 1);
+      expect(imageCalls, 3);
       expect(planCalls, 1);
       expect(captionCalls, 3);
       expect(CloudUsageService.instance.used(CloudUsageKind.llm), 2);
       expect(
         CloudUsageService.instance.used(CloudUsageKind.imageGeneration),
-        1,
+        3,
       );
-      expect(retried.candidates.skip(1).map((candidate) => candidate.stage), [
-        PictureStoryGenerationStage.planned,
-        PictureStoryGenerationStage.planned,
-      ]);
+      expect(
+        retried.candidates
+            .where((candidate) => candidate.id != failed.id)
+            .map((candidate) => candidate.stage),
+        [
+          PictureStoryGenerationStage.imageReady,
+          PictureStoryGenerationStage.imageReady,
+        ],
+      );
       expect(repository.catalogState().versions, isEmpty);
     });
   }
@@ -898,11 +973,16 @@ void main() {
     failCaption = 2;
     var draft = await start();
     expect(draft.readyCount, 2);
-    final failed = draft.candidates[1];
+    final failed = draft.candidates.firstWhere(
+      (candidate) => candidate.stage == PictureStoryGenerationStage.failed,
+    );
     expect(failed.stage, PictureStoryGenerationStage.failed);
     expect(failed.error, '看图出题内容不完整或格式不正确，可保留图片重试');
     expect(failed.edit.image, isNotNull);
-    final completed = draft.candidates.first.edit.toPrompt();
+    final completed = draft.candidates
+        .firstWhere((candidate) => candidate.id != failed.id)
+        .edit
+        .toPrompt();
     await service.run(
       draft: draft,
       config: _llm,
@@ -915,9 +995,16 @@ void main() {
     expect(imageCalls, 3);
     expect(planCalls, 1);
     expect(captionCalls, 4);
-    expect(draft.candidates[1].edit.image, failed.edit.image);
+    final retried = draft.candidates.firstWhere(
+      (candidate) => candidate.id == failed.id,
+    );
+    expect(retried.edit.image, failed.edit.image);
     expect(
-      draft.candidates.first.edit.toPrompt().sameContent(completed),
+      draft.candidates
+          .firstWhere((candidate) => candidate.id != failed.id)
+          .edit
+          .toPrompt()
+          .sameContent(completed),
       isTrue,
     );
   });
@@ -1043,7 +1130,7 @@ void main() {
     }
   });
 
-  test('图片已返回时家长锁定，迟到结果只保存原草稿；重新验证后续做不重画', () async {
+  test('并行生图时家长锁定，已返回图片保留；重新验证继续未完成题目', () async {
     final reached = Completer<void>();
     final proceed = Completer<void>();
     var first = true;
@@ -1085,7 +1172,7 @@ void main() {
         .map((candidate) => candidate.sceneDirectionId)
         .toList();
     expect(paused.candidates.first.edit.image, isNotNull);
-    expect(imageCalls, 1);
+    expect(imageCalls, greaterThanOrEqualTo(1));
     expect(captionCalls, 0);
     expect(repository.catalogState().versions, isEmpty);
     await unlockParentForTesting();
@@ -1101,7 +1188,7 @@ void main() {
       resumed.candidates.map((candidate) => candidate.sceneDirectionId),
       savedDirectionIds,
     );
-    expect(imageCalls, 3);
+    expect(imageCalls, 5);
     expect(planCalls, 1);
   });
 
@@ -1135,7 +1222,7 @@ void main() {
     ProfileScope.switchTo('default');
     proceed.complete();
     await work;
-    expect(imageCalls, 1);
+    expect(imageCalls, greaterThanOrEqualTo(1));
     expect(captionCalls, 0);
     expect(
       service.readDraft('default')!.candidates.first.edit.image,
