@@ -103,28 +103,18 @@ class PictureStoryEvaluation {
   final List<PictureStorySuggestion> suggestions;
 
   PictureStoryAchievementStatus get achievementStatus {
-    final items = [...dimensions, ...questions];
-    if (items.any((item) => item.status == PictureStoryAssessment.developing) ||
-        questions.any(
-          (item) =>
-              item.coverage == PictureStoryQuestionCoverage.partial ||
-              item.coverage == PictureStoryQuestionCoverage.missing,
-        )) {
+    if (dimensions.any(
+      (item) => item.status == PictureStoryAssessment.developing,
+    )) {
       return PictureStoryAchievementStatus.notMet;
     }
-    if (items.any((item) => item.status == PictureStoryAssessment.uncertain) ||
-        questions.any(
-          (item) =>
-              item.coverage == null ||
-              item.coverage == PictureStoryQuestionCoverage.uncertain,
-        )) {
+    if (dimensions.any(
+      (item) => item.status == PictureStoryAssessment.uncertain,
+    )) {
       return PictureStoryAchievementStatus.pending;
     }
     if (dimensions.length != dimensionLabels.length ||
-        dimensions.any((item) => item.status != PictureStoryAssessment.met) ||
-        questions.any(
-          (item) => item.coverage != PictureStoryQuestionCoverage.answered,
-        )) {
+        dimensions.any((item) => item.status != PictureStoryAssessment.met)) {
       return PictureStoryAchievementStatus.pending;
     }
     return PictureStoryAchievementStatus.met;

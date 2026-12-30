@@ -30,7 +30,7 @@ void main() {
     return value;
   }
 
-  test('全部维度达标且每题已回应时，代码判定为达标并随结果保存', () {
+  test('总体维度达标时，代码判定为达标并随结果保存', () {
     final evaluation = parse(metFixture());
     expect(evaluation.achievementStatus, PictureStoryAchievementStatus.met);
     final saved = jsonDecode(
@@ -43,7 +43,7 @@ void main() {
     );
   });
 
-  test('明确的维度或逐题表达不足优先判为未达标', () {
+  test('总体维度明确不足才判未达标，逐题遗漏不单独阻断', () {
     final developingDimension = metFixture();
     ((developingDimension['dimensions'] as List).first as Map)['status'] =
         'developing';
@@ -57,7 +57,7 @@ void main() {
         'developing';
     expect(
       parse(developingQuestion).achievementStatus,
-      PictureStoryAchievementStatus.notMet,
+      PictureStoryAchievementStatus.met,
     );
 
     final partialCoverage = metFixture();
@@ -65,7 +65,7 @@ void main() {
         'partial';
     expect(
       parse(partialCoverage).achievementStatus,
-      PictureStoryAchievementStatus.notMet,
+      PictureStoryAchievementStatus.met,
     );
 
     final missingCoverage = metFixture();
@@ -73,11 +73,11 @@ void main() {
         'missing';
     expect(
       parse(missingCoverage).achievementStatus,
-      PictureStoryAchievementStatus.notMet,
+      PictureStoryAchievementStatus.met,
     );
   });
 
-  test('没有明确不足但存在不确定项时待评估；明确不足优先', () {
+  test('总体维度不确定时待评估，逐题不确定不覆盖总体结论', () {
     final uncertain = metFixture();
     ((uncertain['dimensions'] as List).first as Map)['status'] = 'uncertain';
     expect(
@@ -90,7 +90,7 @@ void main() {
         'uncertain';
     expect(
       parse(uncertainQuestion).achievementStatus,
-      PictureStoryAchievementStatus.pending,
+      PictureStoryAchievementStatus.met,
     );
 
     final uncertainCoverage = metFixture();
@@ -98,7 +98,7 @@ void main() {
         'uncertain';
     expect(
       parse(uncertainCoverage).achievementStatus,
-      PictureStoryAchievementStatus.pending,
+      PictureStoryAchievementStatus.met,
     );
 
     final mixed = metFixture();
@@ -106,7 +106,7 @@ void main() {
     ((mixed['questions'] as List).last as Map)['coverage'] = 'missing';
     expect(
       parse(mixed).achievementStatus,
-      PictureStoryAchievementStatus.notMet,
+      PictureStoryAchievementStatus.pending,
     );
   });
 

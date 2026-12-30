@@ -82,44 +82,42 @@ class PictureStoryFeedbackService {
         'goals': prompt.goals,
         'reference': prompt.reference,
       });
-      return await client.trackSuccessfulOperation(() async {
-        final completion = await client.chatComplete(
-          config: config,
-          systemPrompt: buildPictureStoryFeedbackPrompt(preference),
-          messages: [
-            ChatMessage(
-              role: ChatRole.user,
-              content: input,
-              contentParts: [
-                {'type': 'text', 'text': input},
-                {
-                  'type': 'image_url',
-                  'image_url': {
-                    'url': 'data:image/png;base64,${base64Encode(image)}',
-                  },
+      final completion = await client.chatComplete(
+        config: config,
+        systemPrompt: buildPictureStoryFeedbackPrompt(preference),
+        messages: [
+          ChatMessage(
+            role: ChatRole.user,
+            content: input,
+            contentParts: [
+              {'type': 'text', 'text': input},
+              {
+                'type': 'image_url',
+                'image_url': {
+                  'url': 'data:image/png;base64,${base64Encode(image)}',
                 },
-              ],
-            ),
-          ],
-          requiresVision: true,
-          maxTokens: 4000,
-          validate: (completion) => PictureStoryEvaluation.parse(
-            completion.content ?? '',
-            answer: answer,
-            questionCount: prompt.questions.length,
-            requireQuestionCoverage: true,
+              },
+            ],
           ),
-        );
-        final evaluation = PictureStoryEvaluation.parse(
+        ],
+        requiresVision: true,
+        maxTokens: 4000,
+        validate: (completion) => PictureStoryEvaluation.parse(
           completion.content ?? '',
           answer: answer,
           questionCount: prompt.questions.length,
           requireQuestionCoverage: true,
-        );
-        if (!active()) throw const LlmGenerationCancelled();
-        await client.acceptCompletion(completion);
-        return evaluation.encode(answer: answer, prompts: prompt.questions);
-      });
+        ),
+      );
+      final evaluation = PictureStoryEvaluation.parse(
+        completion.content ?? '',
+        answer: answer,
+        questionCount: prompt.questions.length,
+        requireQuestionCoverage: true,
+      );
+      if (!active()) throw const LlmGenerationCancelled();
+      await client.acceptCompletion(completion);
+      return evaluation.encode(answer: answer, prompts: prompt.questions);
     } on Object {
       // 不回显供应商正文、凭据或答案；原回答始终可回听和重试。
       return unavailablePictureStoryFeedback('点评暂时不可用，回答已保留，可稍后重试。');

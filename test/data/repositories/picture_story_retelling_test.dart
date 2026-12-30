@@ -26,11 +26,26 @@ void main() {
     transcript: text,
   );
 
-  String feedback(String answer) => PictureStoryEvaluation.parse(
-    jsonEncode(pictureStoryFeedbackFixture(answer: answer)),
-    answer: answer,
-    questionCount: 2,
-  ).encode(answer: answer, prompts: ['问题一', '问题二']);
+  String feedback(String answer, {bool met = true}) {
+    final prompt = repo.findPrompt(
+      original.promptId,
+      version: original.promptVersion,
+    )!;
+    final fixture = pictureStoryFeedbackFixture(
+      answer: answer,
+      questionCount: prompt.questions.length,
+    );
+    if (!met) {
+      final picture = (fixture['dimensions'] as List).first as Map;
+      picture['status'] = 'developing';
+      picture['evidence'] = '';
+    }
+    return PictureStoryEvaluation.parse(
+      jsonEncode(fixture),
+      answer: answer,
+      questionCount: prompt.questions.length,
+    ).encode(answer: answer, prompts: prompt.questions);
+  }
 
   setUp(() async {
     ProfileScope.reset();
@@ -80,7 +95,11 @@ void main() {
     expect(savedDraft.answerText, '第一遍修改后的表达');
     expect(repo.records().length, 1);
     expect(savedDraft.retellingDraft!.answerText, '第二遍完整口述');
-    final completed = await repo.completeRetelling(savedDraft, check: () {});
+    final completed = await repo.completeRetelling(
+      savedDraft,
+      feedbackJson: feedback('第二遍完整口述'),
+      check: () {},
+    );
     expect(completed.takes.map((t) => t.answerText), ['第一遍修改后的表达', '第二遍完整口述']);
     expect(completed.takes.first.revisionsJson, original.revisionsJson);
     expect(completed.takes.first.revisionDraft, '第一遍未评草稿');
@@ -122,6 +141,7 @@ void main() {
     await expectLater(
       repo.completeRetelling(
         newDraft,
+        feedbackJson: feedback('第二遍完整口述'),
         check: () {
           if (++checks == 2) throw StateError('离页');
         },
@@ -133,7 +153,11 @@ void main() {
       repo.find(original.id)!.retellingDraftJson,
       newDraft.retellingDraftJson,
     );
-    final completed = await repo.completeRetelling(newDraft, check: () {});
+    final completed = await repo.completeRetelling(
+      newDraft,
+      feedbackJson: feedback('第二遍完整口述'),
+      check: () {},
+    );
     await expectLater(
       repo.saveTakeFeedback(original, '{"text":"迟到点评"}', check: () {}),
       throwsFormatException,
@@ -147,12 +171,54 @@ void main() {
     expect(current.takes.first.feedbackJson, original.feedbackJson);
   });
 
+  test('重讲只有对应原话的达标视觉反馈才能完成归档', () async {
+    final saved = await repo.saveRetellingDraft(
+      original,
+      draft(),
+      check: () {},
+    );
+    await expectLater(
+      repo.completeRetelling(
+        saved,
+        feedbackJson: feedback('第二遍完整口述', met: false),
+        check: () {},
+      ),
+      throwsFormatException,
+    );
+    await expectLater(
+      repo.completeRetelling(
+        saved,
+        feedbackJson: feedback('其他答案'),
+        check: () {},
+      ),
+      throwsFormatException,
+    );
+    final unchanged = repo.find(original.id)!;
+    expect(unchanged.retellingDraftJson, saved.retellingDraftJson);
+    expect(unchanged.answerText, original.answerText);
+    expect(
+      unchanged.takes.map((take) => take.toJson()).toList(),
+      original.takes.map((take) => take.toJson()).toList(),
+    );
+
+    final completed = await repo.completeRetelling(
+      saved,
+      feedbackJson: feedback('第二遍完整口述'),
+      check: () {},
+    );
+    expect(completed.retellingDraft, isNull);
+    expect(completed.answerText, '第二遍完整口述');
+    expect(
+      PictureStoryAchievementStatus.fromFeedbackJson(completed.feedbackJson),
+      PictureStoryAchievementStatus.met,
+    );
+  });
+
   test('真实备份跨目录恢复各遍文字和点评，移除全部音频及未完成重讲', () async {
     var saved = await repo.saveRetellingDraft(original, draft(), check: () {});
-    saved = await repo.completeRetelling(saved, check: () {});
-    saved = await repo.saveTakeFeedback(
+    saved = await repo.completeRetelling(
       saved,
-      feedback('第二遍完整口述'),
+      feedbackJson: feedback('第二遍完整口述'),
       check: () {},
     );
     saved = await repo.saveFeedbackDraft(saved, '第二遍修改后的表达');
@@ -224,7 +290,11 @@ void main() {
       ],
     );
     var saved = await repo.saveRetellingDraft(first, secondDraft, check: () {});
-    saved = await repo.completeRetelling(saved, check: () {});
+    saved = await repo.completeRetelling(
+      saved,
+      feedbackJson: feedback('第二遍完整口述'),
+      check: () {},
+    );
     final exported = await BackupService().exportToJson();
     // 即使下一遍恰好有相同的片段标识/文字/时长，也不能串用该遍录音。
     saved = await repo.saveRetellingDraft(
@@ -238,7 +308,11 @@ void main() {
       ),
       check: () {},
     );
-    await repo.completeRetelling(saved, check: () {});
+    await repo.completeRetelling(
+      saved,
+      feedbackJson: feedback('第二遍完整口述'),
+      check: () {},
+    );
     await unlockParentForTesting();
     await BackupService().restoreFromJson(exported);
     var restored = repo.find(first.id)!;
@@ -258,7 +332,11 @@ void main() {
 
   test('口述历史坏结构或注入音频路径在恢复写入前拒绝', () async {
     var saved = await repo.saveRetellingDraft(original, draft(), check: () {});
-    saved = await repo.completeRetelling(saved, check: () {});
+    saved = await repo.completeRetelling(
+      saved,
+      feedbackJson: feedback('第二遍完整口述'),
+      check: () {},
+    );
     final exported = await BackupService().exportToJson();
     final before = saved.copy();
     await unlockParentForTesting();

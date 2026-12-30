@@ -56,6 +56,10 @@ void main() {
       final messages = body['messages'] as List;
       expect(messages.first['content'], contains('不打分'));
       expect(messages.first['content'], contains('请先检查动作'));
+      expect(messages.first['content'], contains('重复字符'));
+      expect(messages.first['content'], contains('不要求固定字数'));
+      expect(messages.first['content'], contains('具体事实或动作'));
+      expect(messages.first['content'], contains('不能单独决定总体达标状态'));
       final parts = messages.last['content'] as List;
       final input = jsonDecode(parts.first['text'] as String) as Map;
       expect(input['answer'], '小猫在窗前。');
@@ -96,7 +100,7 @@ void main() {
     expect(hosts, ['a.example.com', 'b.example.com']);
     expect(result['source'], 'vision');
     expect(result['answer'], '小猫在窗前。');
-    expect(result['achievementStatus'], 'notMet');
+    expect(result['achievementStatus'], 'met');
     expect(
       settings.providerIdForScenario(LlmScenario.pictureStoryFeedback),
       'b',
@@ -214,7 +218,7 @@ void main() {
         ('c.example.com', model),
       ]);
       expect(result['source'], 'vision');
-      expect(result['achievementStatus'], 'notMet');
+      expect(result['achievementStatus'], 'met');
       expect(
         settings.providerIdForScenario(LlmScenario.pictureStoryFeedback),
         'c',
