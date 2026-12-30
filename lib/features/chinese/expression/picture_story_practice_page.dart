@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'dart:io';
 import 'dart:typed_data';
@@ -35,6 +36,8 @@ import 'package:poemath/features/chinese/expression/picture_story_review_page.da
 import 'package:poemath/features/chinese/expression/providers/picture_story_providers.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_illustration.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_guidance.dart';
+import 'package:poemath/features/chinese/expression/widgets/picture_story_feedback.dart';
+import 'package:poemath/features/chinese/expression/widgets/picture_story_image_view.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_takes_view.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_text_area.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_scene_scaffold.dart';
@@ -59,10 +62,13 @@ class PictureStoryPracticePage extends ConsumerStatefulWidget {
 class _PictureStoryPracticePageState
     extends ConsumerState<PictureStoryPracticePage>
     with WidgetsBindingObserver {
+  static const _freeNarrationAnswerId = 'free-narration';
+
   late final PictureStoryAudioService _audio;
   final _player = AudioPlayer();
   final _disposals = Expando<Future<void>>();
   final _textControllers = <String, TextEditingController>{};
+  final _answerExpansionControllers = <String, ExpansibleController>{};
   Timer? _timer;
   StreamSubscription<String>? _transcriptSubscription;
   StreamSubscription<void>? _playbackSubscription;
@@ -80,7 +86,9 @@ class _PictureStoryPracticePageState
   final _speakingKey = GlobalKey();
   List<PictureStorySegment> _segments = [];
   String _liveText = '';
+  String? _acceptanceFeedbackJson;
   String? _message;
+  String? _expandedAnswerId;
   String? _playingId;
   int _elapsedSeconds = 0;
   int _generation = 0;
@@ -93,8 +101,12 @@ class _PictureStoryPracticePageState
   int? _recordingQuestionIndex;
   bool _finishing = false;
   bool _deleting = false;
-  bool _showHints = false;
+  bool _showHints = true;
   bool _usedHints = false;
+  bool _answerExpansionInitialized = false;
+  bool _leaving = false;
+  Future<void>? _exitDraftSave;
+  int _lastExitDraftRevision = -1;
   late final PictureStoryRepository _repository;
   late final String _profile;
   late final int _profileRevision;
@@ -131,6 +143,33 @@ class _PictureStoryPracticePageState
                 0)
           index,
   };
+
+  int _resumeQuestionIndex(
+    PictureStoryPrompt prompt,
+    Iterable<PictureStorySegment> segments,
+  ) {
+    if (prompt.questions.isEmpty) return 0;
+    final answered = <int>{
+      for (final segment in segments)
+        if (segment.questionIndex case final index?)
+          if (index >= 0 &&
+              index < prompt.questions.length &&
+              PictureStoryAnswerValidation.inspect(segment.answerText)
+                      .meaningfulCharacterCount >
+                  0)
+            index,
+    };
+    for (var index = 0; index < prompt.questions.length; index++) {
+      if (!answered.contains(index)) return index;
+    }
+    return prompt.questions.length - 1;
+  }
+
+  bool _isFreeNarrationDraft(Iterable<PictureStorySegment> segments) {
+    final savedSegments = segments.toList(growable: false);
+    return savedSegments.isNotEmpty &&
+        savedSegments.every((segment) => segment.questionIndex == null);
+  }
 
   bool _hasUnassignedNarration(int questionCount) => _segments.any((segment) {
     final index = segment.questionIndex;
@@ -182,6 +221,22 @@ class _PictureStoryPracticePageState
         unawaited(_saveDraft());
         return;
       }
+      final draft = _repository.findDraft(widget.promptId)?.copy();
+      if (draft != null) {
+        final resumedPrompt = _repository
+            .findPrompt(widget.promptId, version: draft.promptVersion)
+            ?.copyWith();
+        if (resumedPrompt != null) {
+          _prompt = resumedPrompt;
+          _savedRecord = draft;
+          _record = draft.copy();
+          _segments = draft.segments.toList();
+          _usedHints = draft.usedHints;
+          _guided = !_isFreeNarrationDraft(_segments);
+          _questionIndex = _resumeQuestionIndex(resumedPrompt, _segments);
+          return;
+        }
+      }
       _prompt = _repository.findPrompt(widget.promptId)?.copyWith();
     } on Object {
       _promptReadFailed = true;
@@ -202,12 +257,23 @@ class _PictureStoryPracticePageState
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_answerExpansionInitialized) return;
+    _answerExpansionInitialized = true;
+    _scheduleCurrentAnswerExpansion();
+  }
+
+  @override
   void dispose() {
     unawaited(_profileChanges?.cancel());
     unawaited(_playbackSubscription?.cancel());
     WidgetsBinding.instance.removeObserver(this);
     _invalidateRecording();
     for (final controller in _textControllers.values) {
+      controller.dispose();
+    }
+    for (final controller in _answerExpansionControllers.values) {
       controller.dispose();
     }
     _player.dispose();
@@ -292,6 +358,8 @@ class _PictureStoryPracticePageState
         _completed) {
       return;
     }
+    _collapsePracticeAnswers();
+    _scheduleAnswerExpansion(_questionIndex);
     final promptQuestionCount = _prompt?.questions.length ?? 0;
     _recordingQuestionIndex =
         _guided && _questionIndex >= 0 && _questionIndex < promptQuestionCount
@@ -302,6 +370,7 @@ class _PictureStoryPracticePageState
       _starting = true;
       _liveText = '';
       _message = null;
+      _acceptanceFeedbackJson = null;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _starting) _showSpeaking();
@@ -450,6 +519,20 @@ class _PictureStoryPracticePageState
         _liveText = '';
         _message = recognitionError == null ? null : '录音已保存，但文字识别失败，可以手动填写。';
       });
+      final prompt = _prompt;
+      final canAdvance =
+          _guided &&
+          questionIndex != null &&
+          prompt != null &&
+          questionIndex >= 0 &&
+          questionIndex < prompt.questions.length - 1;
+      if (canAdvance) {
+        _setQuestionIndex(questionIndex + 1);
+      } else if (_guided && questionIndex != null) {
+        _scheduleAnswerExpansion(questionIndex);
+      } else {
+        _scheduleFreeNarrationExpansion();
+      }
       _controllerFor(segment);
       _record!.setSegments(_segments);
       await _saveDraft(generation: generation);
@@ -535,73 +618,49 @@ class _PictureStoryPracticePageState
     }
   }
 
-  void _showCompletionHint(String message) {
-    setState(() => _message = message);
-  }
-
-  Future<bool> _confirmCompletionIfNeeded({
-    required int generation,
-    required String answer,
-  }) async {
+  bool _validateAnswerForCompletion(String answer) {
     final validation = PictureStoryAnswerValidation.inspect(answer);
     if (validation.readiness == PictureStoryAnswerReadiness.empty) {
-      _showCompletionHint('请填写有意义的表达文字，不能只输入空白或标点。');
+      setState(() {
+        _acceptanceFeedbackJson = null;
+        _message = '请填写表达文字，不能只输入空白或标点。';
+      });
       return false;
     }
     if (validation.readiness == PictureStoryAnswerReadiness.tooLong) {
-      _showCompletionHint('表达超过 6000 字，请精简后再完成练习。');
+      setState(() {
+        _acceptanceFeedbackJson = null;
+        _message = '表达超过 6000 字，请精简后再完成练习。';
+      });
       return false;
     }
+    return true;
+  }
 
-    final questionCount = _prompt?.questions.length ?? 0;
-    final answered = _answeredQuestionIndices(questionCount);
-    final missingCount = _guided ? questionCount - answered.length : 0;
-    final isShort = validation.needsConfirmation;
-    if (!isShort && missingCount <= 0) return true;
-
-    final hasUnassigned = _hasUnassignedNarration(questionCount);
-    final messages = <String>[
-      if (isShort)
-        '这段表达只有 ${validation.meaningfulCharacterCount} 个有效文字，AI 可能无法准确判断内容。',
-      if (missingCount > 0) '还有 $missingCount 道题没有单独关联的回答。',
-      if (missingCount > 0 && hasUnassigned) '未关联到单题的讲述也会保留，并交给 AI 一起参考。',
-      if (missingCount > 0 && !hasUnassigned) '你可以返回补充，也可以继续完成，AI 会逐题说明回应情况。',
-    ];
-    final proceed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('检查一下表达'),
-        content: Text(messages.join('\n\n')),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('返回补充'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('仍然完成'),
-          ),
-        ],
-      ),
-    );
-    return proceed == true && _current(generation) && _canComplete;
+  void _showAcceptanceFeedback(String feedbackJson) {
+    final status = PictureStoryAchievementStatus.fromFeedbackJson(feedbackJson);
+    setState(() {
+      _acceptanceFeedbackJson = feedbackJson;
+      _message = switch (status) {
+        PictureStoryAchievementStatus.notMet =>
+          '整体表达还需要补充或调整。请参考下面的点评修改后，再点“完成练习”重新验收。漏答引导题本身不会导致失败。',
+        PictureStoryAchievementStatus.pending ||
+        PictureStoryAchievementStatus.unassessed =>
+          '现在无法确认表达是否达标。录音和文字已保留，请检查网络或看图点评模型，恢复后再点“完成练习”重试。',
+        PictureStoryAchievementStatus.met => '',
+      };
+    });
   }
 
   Future<void> _complete() async {
     if (!_canComplete) return;
     if (_segments.isEmpty) {
-      _showCompletionHint('请先点击“说一说”，录制一段表达。');
+      setState(() => _message = '请先点击“说一说”，录制一段表达。');
       return;
     }
     final generation = _generation;
     _record!.setSegments(_segments);
-    if (!await _confirmCompletionIfNeeded(
-      generation: generation,
-      answer: _record!.answerText,
-    )) {
-      return;
-    }
-    if (!_current(generation) || !_canComplete) return;
+    if (!_validateAnswerForCompletion(_record!.answerText)) return;
     if (_retellingDraft != null) {
       await _completeRetelling();
       return;
@@ -609,18 +668,35 @@ class _PictureStoryPracticePageState
     setState(() {
       _finishing = true;
       _message = null;
+      _acceptanceFeedbackJson = null;
     });
-    final completed = _record!.copy();
     try {
+      // Persist the current answer before the network request so an unavailable
+      // evaluator can never leave the user's only copy in page memory.
+      if (!await _saveDraft(generation: generation) || !_current(generation)) {
+        return;
+      }
       final image = await _captureIllustration();
       if (!_current(generation)) return;
+      final aiFeedback = await _generateAiFeedback(
+        prompt: _prompt!,
+        generation: generation,
+        image: image,
+      );
+      if (!_current(generation) || aiFeedback == null) return;
+      if (PictureStoryAchievementStatus.fromFeedbackJson(aiFeedback) !=
+          PictureStoryAchievementStatus.met) {
+        _showAcceptanceFeedback(aiFeedback);
+        return;
+      }
+
+      final completed = _record!.copy();
       completed.setSegments(_segments);
       completed.status = 'completed';
       completed.completedAt = DateTime.now();
       completed.usedHints = _usedHints;
-      completed.feedbackJson = unavailablePictureStoryFeedback(
-        '表达已保存，可以回听或稍后重试点评。',
-      );
+      // The successful acceptance result is also the saved AI feedback.
+      completed.feedbackJson = aiFeedback;
       completed.petRewardIntentJson ??= ref
           .read(learningActivityRepositoryProvider)
           .capturePetReward(
@@ -642,28 +718,6 @@ class _PictureStoryPracticePageState
       if (!_current(generation)) return;
       _record = completed;
       await _recordExpressionActivity(completed);
-      if (!_current(generation)) return;
-      final aiFeedback = await _generateAiFeedback(
-        prompt: _prompt!,
-        generation: generation,
-        image: image,
-      );
-      if (!_current(generation)) return;
-      if (aiFeedback != null) {
-        final withAi = completed.copy();
-        withAi.feedbackJson = aiFeedback;
-        final saved = await _saveDraft(
-          generation: generation,
-          snapshot: withAi,
-        );
-        if (_current(generation)) {
-          if (saved) {
-            _record = withAi;
-          } else {
-            _message = '表达已保存，AI 点评未能保存，可稍后重试。';
-          }
-        }
-      }
     } finally {
       if (_current(generation)) setState(() => _finishing = false);
     }
@@ -674,13 +728,29 @@ class _PictureStoryPracticePageState
     setState(() {
       _finishing = true;
       _message = null;
+      _acceptanceFeedbackJson = null;
     });
     try {
       if (!await _saveDraft(generation: generation) || !_current(generation)) {
         return;
       }
+      if (!_current(generation)) return;
+      final image = await _captureIllustration();
+      if (!_current(generation)) return;
+      final feedback = await _generateAiFeedback(
+        prompt: _prompt!,
+        generation: generation,
+        image: image,
+      );
+      if (!_current(generation) || feedback == null) return;
+      if (PictureStoryAchievementStatus.fromFeedbackJson(feedback) !=
+          PictureStoryAchievementStatus.met) {
+        _showAcceptanceFeedback(feedback);
+        return;
+      }
       final completed = await _repository.completeRetelling(
         _parentRecord!,
+        feedbackJson: feedback,
         check: () {
           if (!_current(generation)) {
             throw const _PictureStoryRecordingCancelled();
@@ -691,29 +761,8 @@ class _PictureStoryPracticePageState
       _savedRecord = completed;
       _record = completed.copy();
       _retellingDraft = null;
-      if (!_current(generation)) return;
-      final image = await _captureIllustration();
-      if (!_current(generation)) return;
-      final feedback = await _generateAiFeedback(
-        prompt: _prompt!,
-        generation: generation,
-        image: image,
-      );
-      if (!_current(generation) || feedback == null) return;
-      final saved = await _repository.saveTakeFeedback(
-        completed,
-        feedback,
-        check: () {
-          if (!_current(generation)) {
-            throw const _PictureStoryRecordingCancelled();
-          }
-        },
-      );
-      _parentRecord = saved;
-      _savedRecord = saved;
-      _record = saved.copy();
     } on _PictureStoryRecordingCancelled {
-      // 已成功保存的版本继续可用，旧页面不能提交后续结果。
+      // 退出页面后，旧会话不能提交迟到的验收结果。
     } on Object catch (error, stackTrace) {
       AppLogger.e(
         '重讲保存失败',
@@ -817,6 +866,28 @@ class _PictureStoryPracticePageState
         setState(() => _message = '练习暂时没有保存，请检查设备空间后重试');
       }
       return false;
+    }
+  }
+
+  Future<void> _saveDraftOnExit() async {
+    if (_completed || _record == null) return;
+    if (_lastExitDraftRevision == _draftRevision && _draftRevision > 0) {
+      return;
+    }
+    final ongoing = _exitDraftSave;
+    if (ongoing != null) {
+      await ongoing;
+      return;
+    }
+    final save = _saveDraft();
+    final tracked = save.then<void>((saved) {
+      if (saved) _lastExitDraftRevision = _draftRevision;
+    });
+    _exitDraftSave = tracked;
+    try {
+      await tracked;
+    } finally {
+      if (identical(_exitDraftSave, tracked)) _exitDraftSave = null;
     }
   }
 
@@ -1070,61 +1141,189 @@ class _PictureStoryPracticePageState
     if (_completed) {
       return _buildResult(theme, prompt, _savedRecord!);
     }
-    return PictureStorySceneScaffold(
-      image: prompt.image,
-      semanticLabel: '看图说话练习：${prompt.title}',
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.all(SpacingTokens.md),
-          child: _recordingActions(),
-        ),
-      ),
-      actions: [
-        IconButton(
-          onPressed: () => setState(() {
-            _showHints = !_showHints;
-            if (_showHints) _useHelp();
-          }),
-          isSelected: _showHints,
-          tooltip: _showHints ? '隐藏提示' : '显示提示',
-          icon: const Icon(Icons.lightbulb_outline),
-          selectedIcon: const Icon(Icons.tips_and_updates_outlined),
-        ),
-        IconButton(
-          onPressed: _canComplete ? _complete : null,
-          icon: const Icon(Icons.check_outlined),
-          tooltip: '完成练习',
-        ),
-      ],
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final wide = constraints.maxWidth >= ResponsiveLayout.wideBreakpoint;
-          final content = _buildContent(theme, prompt);
-          return wide
-              ? content.length == 1
-                    ? content.single
-                    : Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: content.first),
-                          const SizedBox(width: SpacingTokens.lg),
-                          Expanded(child: content.last),
-                        ],
-                      )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    content.first,
-                    if (content.length > 1) ...[
-                      const SizedBox(height: SpacingTokens.md),
-                      content.last,
-                    ],
-                  ],
-                );
+    if (MediaQuery.orientationOf(context) == Orientation.landscape) {
+      return PopScope<void>(
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) unawaited(_saveDraftOnExit());
         },
+        child: _buildLandscapePractice(theme, prompt),
+      );
+    }
+    return PopScope<void>(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) unawaited(_saveDraftOnExit());
+      },
+      child: PictureStorySceneScaffold(
+        image: prompt.image,
+        semanticLabel: '看图说话练习：${prompt.title}',
+        onBack: () => unawaited(_leavePractice()),
+        bottomNavigationBar: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.all(SpacingTokens.md),
+            child: _recordingActions(),
+          ),
+        ),
+        actions: _practiceActions(),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final wide =
+                constraints.maxWidth >= ResponsiveLayout.wideBreakpoint;
+            final content = _buildContent(theme, prompt);
+            return wide
+                ? content.length == 1
+                      ? content.single
+                      : Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: content.first),
+                            const SizedBox(width: SpacingTokens.lg),
+                            Expanded(child: content.last),
+                          ],
+                        )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      content.first,
+                      if (content.length > 1) ...[
+                        const SizedBox(height: SpacingTokens.md),
+                        content.last,
+                      ],
+                    ],
+                  );
+          },
+        ),
       ),
     );
+  }
+
+  List<Widget> _practiceActions() => [
+    IconButton(
+      onPressed: () => setState(() {
+        _showHints = !_showHints;
+        if (_showHints) _useHelp();
+      }),
+      isSelected: _showHints,
+      tooltip: _showHints ? '隐藏提示' : '显示提示',
+      icon: const Icon(Icons.lightbulb_outline),
+      selectedIcon: const Icon(Icons.tips_and_updates_outlined),
+    ),
+  ];
+
+  Widget _buildLandscapePractice(ThemeData theme, PictureStoryPrompt prompt) {
+    final imageHeight = MediaQuery.sizeOf(context).height * .36;
+    return AppScaffold(
+      backgroundScene: PineInkScene.study,
+      appBar: AppBar(
+        leading: BackButton(onPressed: () => unawaited(_leavePractice())),
+        title: const Text('看图说话'),
+        actions: _practiceActions(),
+      ),
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              flex: 2,
+              child: Padding(
+                padding: const EdgeInsets.all(SpacingTokens.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      height: imageHeight,
+                      child: ColoredCard(
+                        color: theme.colorScheme.primary,
+                        padding: EdgeInsets.zero,
+                        clipBehavior: Clip.antiAlias,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ExcludeSemantics(
+                              child: IgnorePointer(
+                                child: ImageFiltered(
+                                  imageFilter: ui.ImageFilter.blur(
+                                    sigmaX: SpacingTokens.imageBackdropBlur,
+                                    sigmaY: SpacingTokens.imageBackdropBlur,
+                                  ),
+                                  child: PictureStoryImageView(
+                                    image: prompt.image,
+                                    preview: true,
+                                    fit: BoxFit.cover,
+                                    borderRadius: BorderRadius.zero,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Center(
+                              child: PictureStoryImageView(
+                                image: prompt.image,
+                                fit: BoxFit.contain,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: SpacingTokens.md),
+                    Expanded(
+                      child: ListView(
+                        padding: EdgeInsets.zero,
+                        children: [_promptGuidance(theme, prompt)],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const VerticalDivider(width: SpacingTokens.md),
+            Expanded(
+              flex: 3,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.all(SpacingTokens.md),
+                      children: [
+                        _expressionCard(
+                          theme,
+                          prompt,
+                          alwaysShow: true,
+                          collapsibleAnswers: true,
+                        ),
+                      ],
+                    ),
+                  ),
+                  SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.all(SpacingTokens.md),
+                      child: _recordingActions(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _leavePractice() async {
+    if (_leaving) return;
+    _leaving = true;
+    await _saveDraftOnExit();
+    if (!mounted) return;
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+    } else {
+      GoRouter.maybeOf(context)?.go(AppRoutes.chineseSectionOf('expression'));
+    }
   }
 
   Widget _buildResult(
@@ -1159,8 +1358,8 @@ class _PictureStoryPracticePageState
                   ),
                   if (_finishing) ...[
                     const SizedBox(height: SpacingTokens.sm),
-                    const LinearProgressIndicator(semanticsLabel: '正在点评'),
-                    const Text('表达已保存，正在等待 AI 点评…'),
+                    const LinearProgressIndicator(semanticsLabel: '正在保存完成记录'),
+                    const Text('验收通过，正在记录本次练习…'),
                   ],
                   const SizedBox(height: SpacingTokens.md),
                   IntrinsicHeight(
@@ -1247,118 +1446,142 @@ class _PictureStoryPracticePageState
   }
 
   List<Widget> _buildContent(ThemeData theme, PictureStoryPrompt prompt) {
+    return [
+      _promptGuidance(theme, prompt),
+      if (_showExpression)
+        _expressionCard(theme, prompt, collapsibleAnswers: true),
+    ];
+  }
+
+  Widget _promptGuidance(ThemeData theme, PictureStoryPrompt prompt) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PictureStoryGuidance(
+          prompt: prompt,
+          guided: _guided,
+          questionIndex: _questionIndex,
+          answeredQuestionIndices: _answeredQuestionIndices(
+            prompt.questions.length,
+          ),
+          hasUnassignedNarration: _hasUnassignedNarration(
+            prompt.questions.length,
+          ),
+          busy: _busy,
+          onQuestionChanged: _setQuestionIndex,
+          onModeChanged: (value) {
+            _collapsePracticeAnswers();
+            setState(() => _guided = value);
+            _scheduleCurrentAnswerExpansion();
+            unawaited(_saveDraft());
+          },
+        ),
+        if (_showHints) ...[
+          const SizedBox(height: SpacingTokens.sm),
+          ColoredCard(
+            color: theme.colorScheme.primary,
+            child: PictureStoryLanguageHelp(
+              prompt: prompt,
+              canViewReference: (_savedRecord?.segments.isNotEmpty ?? false),
+              onUsed: _useHelp,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _expressionCard(
+    ThemeData theme,
+    PictureStoryPrompt prompt, {
+    bool alwaysShow = false,
+    bool collapsibleAnswers = false,
+  }) {
     final titleStyle = theme.textTheme.titleMedium?.copyWith(
       fontWeight: FontWeight.w600,
     );
-    final bodyStyle = theme.textTheme.bodyMedium?.copyWith(
-      fontSize: TypographyTokens.fsBodySmall,
+    final bodyStyle = theme.textTheme.bodySmall?.copyWith(
+      fontSize: TypographyTokens.fsLabel,
+      height: 1.2,
     );
-    return [
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    return ColoredCard(
+      key: _speakingKey,
+      color: theme.colorScheme.primary,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          PictureStoryGuidance(
-            prompt: prompt,
-            guided: _guided,
-            questionIndex: _questionIndex,
-            answeredQuestionIndices: _answeredQuestionIndices(
-              prompt.questions.length,
+          Text('我的表达', style: titleStyle),
+          if (_retellingDraft != null) ...[
+            const SizedBox(height: SpacingTokens.xs),
+            Text(
+              '第 ${(_parentRecord?.takes.length ?? 1) + 1} 遍，之前的表达已保留。',
+              style: bodyStyle,
             ),
-            hasUnassignedNarration: _hasUnassignedNarration(
-              prompt.questions.length,
+          ],
+          const SizedBox(height: SpacingTokens.sm),
+          if (_segments.isEmpty && !_recording && !_processing)
+            Text(
+              alwaysShow
+                  ? '回答会显示在这里，点击下方“说一说”开始表达。'
+                  : '录完一段后，识别文字会自动填在这里。你可以修改文字。',
+              style: bodyStyle,
             ),
-            busy: _busy,
-            onQuestionChanged: (value) =>
-                setState(() => _questionIndex = value),
-            onModeChanged: (value) {
-              setState(() => _guided = value);
-              unawaited(_saveDraft());
-            },
-          ),
-          if (_showHints) ...[
-            const SizedBox(height: SpacingTokens.sm),
-            ColoredCard(
-              color: theme.colorScheme.primary,
-              child: PictureStoryLanguageHelp(
-                prompt: prompt,
-                canViewReference: (_savedRecord?.segments.isNotEmpty ?? false),
-                onUsed: _useHelp,
+          if (collapsibleAnswers)
+            for (final group in _answerGroups(prompt))
+              _answerGroupTile(theme, prompt, group, bodyStyle)
+          else
+            for (final segment in _segments)
+              _segmentTile(theme, segment, bodyStyle),
+          if (_recording)
+            Semantics(
+              liveRegion: true,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: SpacingTokens.sm),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      _liveText.isEmpty
+                          ? '正在听你说… $_elapsedSeconds/60 秒'
+                          : _liveText,
+                      style: bodyStyle?.copyWith(
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                    const SizedBox(height: SpacingTokens.xs),
+                    Text(
+                      '${pictureStoryTextLength(_liveText)} 字',
+                      textAlign: TextAlign.end,
+                      style: bodyStyle?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
               ),
+            ),
+          if (_starting || _processing || _finishing || _deleting)
+            const LinearProgressIndicator(),
+          if (_finishing) const Text('正在检查这段表达是否符合看图说话要求…'),
+          if (_message != null) ...[
+            const SizedBox(height: SpacingTokens.sm),
+            Text(
+              _message!,
+              style: bodyStyle?.copyWith(color: theme.colorScheme.error),
+            ),
+          ],
+          if (_acceptanceFeedbackJson case final feedback?)
+            PictureStoryFeedback(feedbackJson: feedback),
+          if (_retellingDraft != null) ...[
+            const SizedBox(height: SpacingTokens.sm),
+            TextButton(
+              onPressed: _busy ? null : _discardRetelling,
+              child: const Text('放弃这一遍重讲'),
             ),
           ],
         ],
       ),
-      if (_showExpression)
-        ColoredCard(
-          key: _speakingKey,
-          color: theme.colorScheme.primary,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('我的表达', style: titleStyle),
-              if (_retellingDraft != null) ...[
-                const SizedBox(height: SpacingTokens.xs),
-                Text(
-                  '第 ${(_parentRecord?.takes.length ?? 1) + 1} 遍，之前的表达已保留。',
-                  style: bodyStyle,
-                ),
-              ],
-              const SizedBox(height: SpacingTokens.sm),
-              if (_segments.isEmpty && !_recording && !_processing)
-                Text('录完一段后，识别文字会自动填在这里。你可以修改文字。', style: bodyStyle),
-              for (final segment in _segments)
-                _segmentTile(theme, segment, bodyStyle),
-              if (_recording)
-                Semantics(
-                  liveRegion: true,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: SpacingTokens.sm,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          _liveText.isEmpty
-                              ? '正在听你说… $_elapsedSeconds/60 秒'
-                              : _liveText,
-                          style: bodyStyle?.copyWith(
-                            color: theme.colorScheme.primary,
-                          ),
-                        ),
-                        const SizedBox(height: SpacingTokens.xs),
-                        Text(
-                          '${pictureStoryTextLength(_liveText)} 字',
-                          textAlign: TextAlign.end,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              if (_starting || _processing || _finishing || _deleting)
-                const LinearProgressIndicator(),
-              if (_finishing) const Text('正在整理本次反馈…'),
-              if (_message != null) ...[
-                const SizedBox(height: SpacingTokens.sm),
-                Text(
-                  _message!,
-                  style: bodyStyle?.copyWith(color: theme.colorScheme.error),
-                ),
-              ],
-              if (_retellingDraft != null) ...[
-                const SizedBox(height: SpacingTokens.sm),
-                TextButton(
-                  onPressed: _busy ? null : _discardRetelling,
-                  child: const Text('放弃这一遍重讲'),
-                ),
-              ],
-            ],
-          ),
-        ),
-    ];
+    );
   }
 
   Widget _recordingActions() => Row(
@@ -1377,79 +1600,253 @@ class _PictureStoryPracticePageState
           label: Text(_starting ? '正在准备…' : (_recording ? '说好了' : '说一说')),
         ),
       ),
-      if (_segments.isNotEmpty) ...[
-        const SizedBox(width: SpacingTokens.sm),
-        IconButton(
+      const SizedBox(width: SpacingTokens.sm),
+      Tooltip(
+        message: '完成练习',
+        child: FilledButton.icon(
           onPressed: _canComplete ? _complete : null,
           icon: const Icon(Icons.done_all_outlined),
-          tooltip: '完成练习',
+          label: const Text('完成练习'),
         ),
-      ],
+      ),
     ],
   );
+
+  void _collapsePracticeAnswers() {
+    _expandedAnswerId = null;
+    for (final controller in _answerExpansionControllers.values) {
+      if (controller.isExpanded) controller.collapse();
+    }
+  }
+
+  void _setQuestionIndex(int value) {
+    final prompt = _prompt;
+    if (prompt == null || value < 0 || value >= prompt.questions.length) {
+      return;
+    }
+    if (_questionIndex == value) {
+      _scheduleAnswerExpansion(value);
+      return;
+    }
+    _collapsePracticeAnswers();
+    setState(() => _questionIndex = value);
+    _scheduleAnswerExpansion(value);
+  }
+
+  void _scheduleAnswerExpansion(int questionIndex) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_guided || _questionIndex != questionIndex) return;
+      final controller = _answerExpansionControllers['question-$questionIndex'];
+      if (controller == null || controller.isExpanded) return;
+      controller.expand();
+    });
+  }
+
+  void _scheduleCurrentAnswerExpansion() {
+    if (_guided) {
+      _scheduleAnswerExpansion(_questionIndex);
+    } else {
+      _scheduleFreeNarrationExpansion();
+    }
+  }
+
+  void _scheduleFreeNarrationExpansion() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _guided) return;
+      final controller = _answerExpansionControllers[_freeNarrationAnswerId];
+      if (controller == null || controller.isExpanded) return;
+      controller.expand();
+    });
+  }
+
+  void _answerExpansionChanged(String id, bool expanded) {
+    if (expanded) {
+      setState(() => _expandedAnswerId = id);
+      for (final entry in _answerExpansionControllers.entries) {
+        if (entry.key != id && entry.value.isExpanded) {
+          entry.value.collapse();
+        }
+      }
+    } else if (_expandedAnswerId == id) {
+      setState(() => _expandedAnswerId = null);
+    }
+  }
+
+  List<({String id, List<PictureStorySegment> segments})> _answerGroups(
+    PictureStoryPrompt prompt,
+  ) {
+    final grouped = <String, List<PictureStorySegment>>{};
+    for (final segment in _segments) {
+      final questionIndex = segment.questionIndex;
+      final canGroup =
+          _guided &&
+          questionIndex != null &&
+          questionIndex >= 0 &&
+          questionIndex < prompt.questions.length;
+      final id = canGroup
+          ? 'question-$questionIndex'
+          : (_guided ? 'segment-${segment.id}' : _freeNarrationAnswerId);
+      grouped.putIfAbsent(id, () => []).add(segment);
+    }
+    return [
+      for (final entry in grouped.entries)
+        (id: entry.key, segments: List.unmodifiable(entry.value)),
+    ];
+  }
+
+  Widget _answerGroupTile(
+    ThemeData theme,
+    PictureStoryPrompt prompt,
+    ({String id, List<PictureStorySegment> segments}) group,
+    TextStyle? bodyStyle,
+  ) {
+    final expansionController = _answerExpansionControllers.putIfAbsent(
+      group.id,
+      ExpansibleController.new,
+    );
+    final keySuffix = group.segments.length == 1
+        ? group.segments.single.id
+        : group.id;
+    return Material(
+      type: MaterialType.transparency,
+      child: ExpansionTile(
+        key: ValueKey(
+          'picture-story-practice-answer-${_record?.id}-$keySuffix',
+        ),
+        controller: expansionController,
+        initiallyExpanded: false,
+        shape: _guided
+            ? null
+            : Border(
+                top: BorderSide(color: theme.dividerColor),
+                bottom: const BorderSide(color: Colors.transparent),
+              ),
+        dense: true,
+        visualDensity: VisualDensity.compact,
+        minTileHeight: SpacingTokens.minTapTarget,
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: const EdgeInsets.symmetric(
+          horizontal: SpacingTokens.sm,
+        ),
+        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+        onExpansionChanged: (expanded) =>
+            _answerExpansionChanged(group.id, expanded),
+        title: Text(
+          _segmentQuestionTitle(prompt, group.segments.first),
+          style: theme.textTheme.bodySmall,
+        ),
+        children: [
+          for (final (index, segment) in group.segments.indexed) ...[
+            _segmentContent(
+              theme,
+              segment,
+              bodyStyle,
+              showCharacterCountInsideBorder: !_guided,
+            ),
+            if (index < group.segments.length - 1)
+              const Divider(height: SpacingTokens.md),
+          ],
+        ],
+      ),
+    );
+  }
 
   Widget _segmentTile(
     ThemeData theme,
     PictureStorySegment segment,
     TextStyle? bodyStyle,
   ) {
-    final controller = _controllerFor(segment);
     return Padding(
       padding: const EdgeInsets.only(bottom: SpacingTokens.sm),
       child: Column(
         children: [
           const Divider(height: SpacingTokens.md),
-          Row(
-            children: [
-              IconButton(
-                onPressed: _deleting ? null : () => _play(segment),
-                icon: Icon(
-                  _playingId == segment.id
-                      ? Icons.stop_circle_outlined
-                      : Icons.play_circle_outline,
-                ),
-                tooltip: '播放',
-              ),
-              Expanded(
-                child: Text(
-                  '第 ${segment.position + 1} 段 · ${segment.durationSeconds} 秒'
-                  '${segment.questionIndex == null ? '' : ' · 对应问题 ${segment.questionIndex! + 1}'}',
-                  style: bodyStyle,
-                ),
-              ),
-              IconButton(
-                onPressed: _canComplete ? () => _deleteSegment(segment) : null,
-                icon: const Icon(Icons.delete_outline),
-                tooltip: '删除这段',
-              ),
-            ],
+          _segmentContent(
+            theme,
+            segment,
+            bodyStyle,
+            showCharacterCountInsideBorder: !_guided,
           ),
-          PictureStoryTextArea(
-            controller: controller,
-            readOnly: _finishing || _deleting,
-            maxLength: PictureStoryAnswerValidation.maxLength,
-            onChanged: (value) {
-              if (_deleting || _finishing) return;
-              final index = _segments.indexWhere(
-                (item) => item.id == segment.id,
-              );
-              if (index < 0) return;
-              setState(() {
-                _segments[index] = _segments[index].copyWith(editedText: value);
-                _record?.setSegments(_segments);
-              });
-              unawaited(_saveDraft());
-            },
-          ),
-          if (segment.recognitionError != null)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text('识别失败，可直接填写答案', style: theme.textTheme.bodySmall),
-            ),
           const SizedBox(height: SpacingTokens.xs),
         ],
       ),
     );
+  }
+
+  Widget _segmentContent(
+    ThemeData theme,
+    PictureStorySegment segment,
+    TextStyle? bodyStyle, {
+    required bool showCharacterCountInsideBorder,
+  }) {
+    final controller = _controllerFor(segment);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            IconButton(
+              onPressed: _deleting ? null : () => _play(segment),
+              icon: Icon(
+                _playingId == segment.id
+                    ? Icons.stop_circle_outlined
+                    : Icons.play_circle_outline,
+              ),
+              tooltip: '播放',
+            ),
+            Expanded(
+              child: Text(
+                '第 ${segment.position + 1} 段 · ${segment.durationSeconds} 秒',
+                style: bodyStyle,
+              ),
+            ),
+            IconButton(
+              onPressed: _canComplete ? () => _deleteSegment(segment) : null,
+              icon: const Icon(Icons.delete_outline),
+              tooltip: '删除这段',
+            ),
+          ],
+        ),
+        PictureStoryTextArea(
+          controller: controller,
+          readOnly: _finishing || _deleting,
+          maxLength: PictureStoryAnswerValidation.maxLength,
+          style: bodyStyle,
+          showCharacterCountInsideBorder: showCharacterCountInsideBorder,
+          onChanged: (value) {
+            if (_deleting || _finishing) return;
+            final index = _segments.indexWhere((item) => item.id == segment.id);
+            if (index < 0) return;
+            setState(() {
+              _segments[index] = _segments[index].copyWith(editedText: value);
+              _record?.setSegments(_segments);
+              _message = null;
+              _acceptanceFeedbackJson = null;
+            });
+            unawaited(_saveDraft());
+          },
+        ),
+        if (segment.recognitionError != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text('识别失败，可直接填写答案', style: bodyStyle),
+          ),
+      ],
+    );
+  }
+
+  String _segmentQuestionTitle(
+    PictureStoryPrompt prompt,
+    PictureStorySegment segment,
+  ) {
+    final questionIndex = segment.questionIndex;
+    if (questionIndex != null &&
+        questionIndex >= 0 &&
+        questionIndex < prompt.questions.length &&
+        prompt.questions[questionIndex].trim().isNotEmpty) {
+      return prompt.questions[questionIndex];
+    }
+    return '自由讲述';
   }
 }
 

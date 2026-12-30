@@ -3,6 +3,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:poemath/core/theme/spacing_tokens.dart';
+import 'package:poemath/core/theme/typography_tokens.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_guidance.dart';
 
 import '../../../helpers/picture_story_fixture.dart';
@@ -70,6 +71,8 @@ void main() {
     expect(find.text('已单独回答 1/${prompt.questions.length} 题'), findsOneWidget);
     expect(find.text('这道题已有回答，可以继续补充。'), findsOneWidget);
     expect(find.text('另有未关联到单题的讲述，仍会交给 AI 一起参考。'), findsOneWidget);
+    final answeredStatus = tester.widget<Text>(find.text('这道题已有回答，可以继续补充。'));
+    expect(answeredStatus.style?.fontSize, TypographyTokens.fsLabel);
     final questionSemantics = tester.getSemantics(
       find.text(prompt.questions.first),
     );
@@ -138,6 +141,18 @@ void main() {
     expect(find.text(prompt.sceneFacts.single).hitTestable(), findsOneWidget);
     expect(used, 1);
     expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.text('把话说完整'));
+    await tester.pumpAndSettle();
+    final expandedHint = tester.widget<Text>(find.text('想想“谁、在哪里、做什么”。'));
+    final expandedTitle = tester.widget<Text>(find.text('把话说完整'));
+    expect(expandedTitle.style?.fontSize, TypographyTokens.fsBodySmall);
+    expect(expandedHint.style?.fontSize, TypographyTokens.fsLabel);
+    final firstHint = tester.getRect(find.text('想想“谁、在哪里、做什么”。'));
+    final secondHint = tester.getRect(find.text('图中有……正在……'));
+    expect(
+      secondHint.top - firstHint.bottom,
+      lessThanOrEqualTo(SpacingTokens.xs),
+    );
     semantics.dispose();
   });
 

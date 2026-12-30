@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:poemath/core/theme/typography_tokens.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_feedback.dart';
 
 import '../../../helpers/picture_story_feedback_fixture.dart';
@@ -41,6 +42,28 @@ Future<void> _mount(WidgetTester tester, String feedbackJson) =>
     );
 
 void main() {
+  testWidgets('点评内容和分项标题使用小字字号', (tester) async {
+    await _mount(
+      tester,
+      _feedback([
+        {'coverage': 'partial', 'reason': '可以再补充相关细节。'},
+      ]),
+    );
+
+    for (final text in ['你说清了地点。再补充一个动作。', '你的原话：“孩子在踢球。”', '这句提供了表达的依据。']) {
+      final widget = tester.widget<Text>(find.text(text).first);
+      expect(widget.style?.fontSize, TypographyTokens.fsLabel, reason: text);
+    }
+    for (final text in ['AI 表达点评', '画面是否符合', '问题回应：部分回应']) {
+      final widget = tester.widget<Text>(find.text(text).first);
+      expect(
+        widget.style?.fontSize,
+        TypographyTokens.fsBodySmall,
+        reason: text,
+      );
+    }
+  });
+
   testWidgets('未回应状态省略同义短理由，包括该问题和句末标点', (tester) async {
     const reasons = [
       '未回应该问题',

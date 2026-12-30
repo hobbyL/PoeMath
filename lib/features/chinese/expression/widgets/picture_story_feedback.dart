@@ -33,6 +33,10 @@ class PictureStoryFeedback extends StatelessWidget {
 
   Widget _heading(BuildContext context, String title) {
     final theme = Theme.of(context);
+    final headingStyle = theme.textTheme.bodySmall?.copyWith(
+      fontSize: TypographyTokens.fsBodySmall,
+      fontWeight: FontWeight.w600,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -42,14 +46,7 @@ class PictureStoryFeedback extends StatelessWidget {
           const SizedBox(height: SpacingTokens.lg),
         ] else
           const SizedBox(height: SpacingTokens.md),
-        Text(
-          title,
-          style: separated
-              ? theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w600,
-                )
-              : theme.textTheme.titleMedium,
-        ),
+        Text(title, style: headingStyle),
         SizedBox(height: separated ? SpacingTokens.md : SpacingTokens.sm),
       ],
     );
@@ -68,8 +65,13 @@ class PictureStoryFeedback extends StatelessWidget {
           questionCount: prompts.length,
         );
         final theme = Theme.of(context);
-        final contentStyle = theme.textTheme.bodyLarge?.copyWith(
+        final contentStyle = theme.textTheme.bodySmall?.copyWith(
+          fontSize: TypographyTokens.fsLabel,
+          height: 1.2,
+        );
+        final headingStyle = theme.textTheme.bodySmall?.copyWith(
           fontSize: TypographyTokens.fsBodySmall,
+          fontWeight: FontWeight.w600,
         );
         final quoteStyle = contentStyle?.copyWith(
           color: theme.colorScheme.onSurfaceVariant,
@@ -79,15 +81,12 @@ class PictureStoryFeedback extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Semantics(
-                header: true,
-                child: Text(title, style: theme.textTheme.titleMedium),
-              ),
+              Semantics(header: true, child: Text(title, style: headingStyle)),
               const SizedBox(height: SpacingTokens.sm),
               if (value.coverage != null) ...[
                 Text(
                   '问题回应：${value.coverage!.label}',
-                  style: theme.textTheme.titleSmall?.copyWith(
+                  style: headingStyle?.copyWith(
                     color: theme.colorScheme.primary,
                   ),
                 ),
@@ -109,7 +108,7 @@ class PictureStoryFeedback extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _heading(context, 'AI 表达点评'),
-            Text(evaluation.summary),
+            Text(evaluation.summary, style: contentStyle),
             for (final dimension in evaluation.dimensions)
               item(
                 PictureStoryEvaluation.dimensionLabels[dimension.id]!,
@@ -119,7 +118,7 @@ class PictureStoryFeedback extends StatelessWidget {
               item(prompts[int.parse(question.id) - 1], question),
             if (evaluation.suggestions.isNotEmpty) ...[
               const SizedBox(height: SpacingTokens.lg),
-              Text('试着这样改', style: theme.textTheme.titleMedium),
+              Text('试着这样改', style: headingStyle),
               for (final suggestion in evaluation.suggestions)
                 Padding(
                   padding: const EdgeInsets.only(top: SpacingTokens.sm),
@@ -136,10 +135,11 @@ class PictureStoryFeedback extends StatelessWidget {
                 ),
             ],
             const SizedBox(height: SpacingTokens.sm),
-            Text('根据图片与文字提供建议，不评价发音和语调。', style: theme.textTheme.bodySmall),
+            Text('根据图片与文字提供建议，不评价发音和语调。', style: contentStyle),
           ],
         );
       }
+      final theme = Theme.of(context);
       final text = decoded['text'] as String?;
       final suggestion = decoded['suggestion'] as String?;
       final highlights = (decoded['highlights'] as List?)?.whereType<String>();
@@ -159,7 +159,13 @@ class PictureStoryFeedback extends StatelessWidget {
           for (final line in lines)
             Padding(
               padding: const EdgeInsets.only(bottom: SpacingTokens.xs),
-              child: Text(line),
+              child: Text(
+                line,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: TypographyTokens.fsLabel,
+                  height: 1.2,
+                ),
+              ),
             ),
         ],
       );

@@ -2,11 +2,273 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:poemath/core/theme/typography_tokens.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/data/models/picture_story_practice_record.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_takes_view.dart';
 
 void main() {
+  testWidgets('折叠模式默认收起并且同一时刻只展开一段', (tester) async {
+    final now = DateTime(2026, 11, 17);
+    final record =
+        PictureStoryPracticeRecord(
+          id: 'collapsible-record',
+          profileId: 'default',
+          promptId: 'prompt',
+          promptVersion: 1,
+          startedAt: now,
+          completedAt: now,
+          status: 'completed',
+          segmentsJson: '[]',
+        )..setSegments(const [
+          PictureStorySegment(
+            id: 'segment-1',
+            position: 0,
+            audioPath: '/segment-1.wav',
+            durationSeconds: 3,
+            transcript: '第一段的表达',
+            questionIndex: 0,
+          ),
+          PictureStorySegment(
+            id: 'segment-2',
+            position: 1,
+            audioPath: '/segment-2.wav',
+            durationSeconds: 5,
+            transcript: '第二段的表达',
+            questionIndex: 1,
+          ),
+        ]);
+    PictureStorySegment? played;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: PictureStoryTakesView(
+              record: record,
+              playingId: null,
+              collapsibleSegments: true,
+              questionTitles: const ['第一道题？', '第二道题？'],
+              onPlay: (segment) => played = segment,
+              onSelectionChanged: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('第一道题？'), findsOneWidget);
+    expect(find.text('第二道题？'), findsOneWidget);
+    expect(find.text('第一段的表达'), findsNothing);
+    expect(find.text('第二段的表达'), findsNothing);
+    expect(find.text('第 1 段录音'), findsNothing);
+
+    await tester.tap(find.text('第一道题？'));
+    await tester.pumpAndSettle();
+    expect(find.text('第一段的表达'), findsOneWidget);
+    final firstSection = tester.widget<ExpansionTile>(
+      find.widgetWithText(ExpansionTile, '第一道题？'),
+    );
+    final firstAnswer = tester.widget<Text>(find.text('第一段的表达'));
+    expect(
+      (firstSection.title as Text).style,
+      Theme.of(tester.element(find.text('第一道题？'))).textTheme.bodySmall,
+    );
+    expect(firstAnswer.style, isNotNull);
+    expect(firstAnswer.style?.fontSize, TypographyTokens.fsLabel);
+    expect(find.text('第 1 段录音'), findsOneWidget);
+    await tester.tap(find.text('第 1 段录音'));
+    expect(played?.id, 'segment-1');
+
+    await tester.tap(find.text('第二道题？'));
+    await tester.pumpAndSettle();
+    expect(find.text('第一段的表达'), findsNothing);
+    expect(find.text('第 1 段录音'), findsNothing);
+    expect(find.text('第二段的表达'), findsOneWidget);
+    expect(find.text('第 2 段录音'), findsOneWidget);
+    await tester.tap(find.text('第 2 段录音'));
+    expect(played?.id, 'segment-2');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('整段答案与分段转写不一致时优先显示整段并保留原录音入口', (tester) async {
+    final now = DateTime(2026, 11, 17);
+    final record =
+        PictureStoryPracticeRecord(
+          id: 'edited-answer-record',
+          profileId: 'default',
+          promptId: 'prompt',
+          promptVersion: 1,
+          startedAt: now,
+          completedAt: now,
+          status: 'completed',
+          segmentsJson: '[]',
+        )..setSegments(const [
+          PictureStorySegment(
+            id: 'stale-audio',
+            position: 0,
+            audioPath: '/stale.wav',
+            durationSeconds: 4,
+            transcript: '已过期的录音转写',
+          ),
+        ]);
+    record.answerText = '重评后保存的完整表达';
+    PictureStorySegment? played;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: PictureStoryTakesView(
+              record: record,
+              playingId: null,
+              collapsibleSegments: true,
+              onPlay: (segment) => played = segment,
+              onSelectionChanged: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('当前保存的完整表达'), findsOneWidget);
+    expect(find.text('重评后保存的完整表达'), findsNothing);
+    expect(find.text('已过期的录音转写'), findsNothing);
+    expect(find.text('原录音片段'), findsOneWidget);
+    expect(find.text('第 1 段录音'), findsOneWidget);
+    await tester.tap(find.text('第 1 段录音'));
+    expect(played?.id, 'stale-audio');
+
+    await tester.tap(find.text('当前保存的完整表达'));
+    await tester.pumpAndSettle();
+    expect(find.text('重评后保存的完整表达'), findsOneWidget);
+    expect(find.text('已过期的录音转写'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('自由讲述详情默认展开唯一回答项并合并多段表达', (tester) async {
+    final now = DateTime(2026, 11, 17);
+    final record =
+        PictureStoryPracticeRecord(
+          id: 'free-detail-record',
+          profileId: 'default',
+          promptId: 'prompt',
+          promptVersion: 1,
+          startedAt: now,
+          completedAt: now,
+          status: 'completed',
+          segmentsJson: '[]',
+        )..setSegments(const [
+          PictureStorySegment(
+            id: 'free-1',
+            position: 0,
+            audioPath: '/free-1.wav',
+            durationSeconds: 3,
+            transcript: '自由讲述第一段',
+          ),
+          PictureStorySegment(
+            id: 'free-2',
+            position: 1,
+            audioPath: '/free-2.wav',
+            durationSeconds: 4,
+            transcript: '自由讲述补充内容',
+          ),
+        ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: PictureStoryTakesView(
+              record: record,
+              playingId: null,
+              collapsibleSegments: true,
+              questionTitles: const ['题目一'],
+              onPlay: (_) {},
+              onSelectionChanged: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(ExpansionTile, '自由讲述'), findsOneWidget);
+    expect(find.text('自由讲述第一段').hitTestable(), findsOneWidget);
+    expect(find.text('自由讲述补充内容').hitTestable(), findsOneWidget);
+    expect(find.text('第 1 段录音').hitTestable(), findsOneWidget);
+    expect(find.text('第 2 段录音').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('同一题的多段回答合并在同一个题目折叠项中', (tester) async {
+    final now = DateTime(2026, 11, 17);
+    final record =
+        PictureStoryPracticeRecord(
+          id: 'same-question-record',
+          profileId: 'default',
+          promptId: 'prompt',
+          promptVersion: 1,
+          startedAt: now,
+          completedAt: now,
+          status: 'completed',
+          segmentsJson: '[]',
+        )..setSegments(const [
+          PictureStorySegment(
+            id: 'same-question-1',
+            position: 0,
+            audioPath: '/same-question-1.wav',
+            durationSeconds: 3,
+            transcript: '第一次回答',
+            questionIndex: 0,
+          ),
+          PictureStorySegment(
+            id: 'same-question-2',
+            position: 1,
+            audioPath: '/same-question-2.wav',
+            durationSeconds: 4,
+            transcript: '补充回答',
+            questionIndex: 0,
+          ),
+          PictureStorySegment(
+            id: 'other-question',
+            position: 2,
+            audioPath: '/other-question.wav',
+            durationSeconds: 5,
+            transcript: '另一题回答',
+            questionIndex: 1,
+          ),
+        ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: PictureStoryTakesView(
+              record: record,
+              playingId: null,
+              collapsibleSegments: true,
+              questionTitles: const ['第一道题？', '第二道题？'],
+              onPlay: (_) {},
+              onSelectionChanged: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.widgetWithText(ExpansionTile, '第一道题？'), findsOneWidget);
+    expect(find.widgetWithText(ExpansionTile, '第二道题？'), findsOneWidget);
+    await tester.tap(find.text('第一道题？'));
+    await tester.pumpAndSettle();
+    expect(find.text('第一次回答'), findsOneWidget);
+    expect(find.text('补充回答'), findsOneWidget);
+    expect(find.text('第 1 段录音'), findsOneWidget);
+    expect(find.text('第 2 段录音'), findsOneWidget);
+    expect(find.text('另一题回答'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('切换遍次配对各自文字点评和录音，比较时可展开原修订记录', (tester) async {
     final now = DateTime(2026, 11, 17);
     const firstSegment = PictureStorySegment(

@@ -147,6 +147,14 @@ class _PictureStoryRecordDetailPageState
         ? const <Widget>[]
         : _recordContent(context, record, prompt);
     if (_showPrompt && prompt != null && record != null) {
+      if (MediaQuery.orientationOf(context) == Orientation.landscape) {
+        return _landscapePromptDetail(
+          record: record,
+          prompt: prompt,
+          togglePrompt: togglePrompt!,
+          reviewAction: reviewAction,
+        );
+      }
       return PictureStorySceneScaffold(
         image: prompt.image,
         semanticLabel: '练习详情：${prompt.title}',
@@ -183,6 +191,55 @@ class _PictureStoryRecordDetailPageState
                 children: content,
               ),
             ),
+    );
+  }
+
+  Widget _landscapePromptDetail({
+    required PictureStoryPracticeRecord record,
+    required PictureStoryPrompt prompt,
+    required Widget togglePrompt,
+    required Widget? reviewAction,
+  }) {
+    return AppScaffold(
+      backgroundScene: PineInkScene.study,
+      appBar: AppBar(title: const Text('练习详情'), actions: [togglePrompt]),
+      bottomNavigationBar: reviewAction,
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              flex: 2,
+              child: ListView(
+                key: PageStorageKey('record-expression-prompt-${record.id}'),
+                padding: const EdgeInsets.all(SpacingTokens.md),
+                children: [
+                  PictureStoryHistoryPromptCard(
+                    prompt: prompt,
+                    showImage: true,
+                  ),
+                ],
+              ),
+            ),
+            const VerticalDivider(width: SpacingTokens.md),
+            Expanded(
+              flex: 3,
+              child: ListView(
+                key: PageStorageKey('record-expression-answers-${record.id}'),
+                padding: const EdgeInsets.all(SpacingTokens.md),
+                children: _recordAnswerContent(
+                  context,
+                  record,
+                  prompt,
+                  collapsibleSegments: true,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -285,6 +342,17 @@ class _PictureStoryRecordDetailPageState
         PictureStoryHistoryPromptCard(prompt: prompt, showImage: false),
         const SizedBox(height: SpacingTokens.lg),
       ],
+      ..._recordAnswerContent(context, record, prompt),
+    ];
+  }
+
+  List<Widget> _recordAnswerContent(
+    BuildContext context,
+    PictureStoryPracticeRecord record,
+    PictureStoryPrompt? prompt, {
+    bool collapsibleSegments = false,
+  }) {
+    return [
       _expressionHeading(context, record.startedAt),
       const SizedBox(height: SpacingTokens.md),
       if (prompt == null) ...[
@@ -294,6 +362,8 @@ class _PictureStoryRecordDetailPageState
       PictureStoryTakesView(
         record: record,
         playingId: _playing,
+        collapsibleSegments: collapsibleSegments,
+        questionTitles: prompt?.questions,
         onPlay: (segment) => _play(segment),
         onSelectionChanged: () => unawaited(_stopPlayback()),
       ),

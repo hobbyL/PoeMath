@@ -123,6 +123,8 @@ void main() {
     Widget page, {
     Size size = const Size(420, 1000),
     double textScale = 1,
+    AppSubject subject = AppSubject.poem,
+    Brightness brightness = Brightness.light,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -139,10 +141,7 @@ void main() {
           ),
         ],
         child: MaterialApp(
-          theme: AppTheme.resolve(
-            subject: AppSubject.poem,
-            brightness: Brightness.light,
-          ),
+          theme: AppTheme.resolve(subject: subject, brightness: brightness),
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context)
                 .copyWith(textScaler: TextScaler.linear(textScale)),
@@ -298,6 +297,104 @@ void main() {
       greaterThan(imageRect.bottom),
     );
     expect(tester.takeException(), isNull);
+    await unmount(tester);
+  });
+
+  testWidgets('横屏查看题目时左右分栏且答案默认收起，四主题明暗大字可滚动', (tester) async {
+    final prompt = (await tester.runAsync(
+      () => repository.savePrompt(
+        prompt: pictureStoryFixture(),
+        profileId: 'default',
+      ),
+    ))!;
+    final record =
+        PictureStoryPracticeRecord(
+          id: 'landscape-detail',
+          profileId: 'default',
+          promptId: prompt.id,
+          promptVersion: prompt.version,
+          startedAt: DateTime(2026),
+          status: 'completed',
+          segmentsJson: '[]',
+        )..setSegments(const [
+          PictureStorySegment(
+            id: 'landscape-segment-1',
+            position: 0,
+            audioPath: '/landscape-1.wav',
+            durationSeconds: 4,
+            transcript: '窗边有一只小猫。',
+            questionIndex: 0,
+          ),
+          PictureStorySegment(
+            id: 'landscape-segment-2',
+            position: 1,
+            audioPath: '/landscape-2.wav',
+            durationSeconds: 5,
+            transcript: '小猫正在看窗外。',
+            questionIndex: 1,
+          ),
+        ]);
+    await tester.runAsync(() => repository.save(record));
+    expect(repository.records().single.id, 'landscape-detail');
+    const page = PictureStoryRecordDetailPage(recordId: 'landscape-detail');
+
+    for (final subject in AppSubject.values) {
+      for (final brightness in Brightness.values) {
+        await pumpPage(
+          tester,
+          page,
+          size: const Size(900, 520),
+          textScale: 2,
+          subject: subject,
+          brightness: brightness,
+        );
+        expect(find.byType(PictureStoryRecordDetailPage), findsOneWidget);
+        expect(find.byType(AppBar), findsOneWidget);
+        expect(find.text('我的表达'), findsOneWidget);
+        expect(find.text('暂时无法打开这次练习'), findsNothing);
+        expect(find.byIcon(Icons.image_outlined), findsOneWidget);
+        await tester.tap(find.byIcon(Icons.image_outlined));
+        await tester.pumpAndSettle();
+
+        final promptCard = find.byType(PictureStoryHistoryPromptCard);
+        final image = find.byType(PictureStoryImageView);
+        final answerHeading = find.text('我的表达');
+        expect(find.byType(AppBar), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('picture-story-scene-image')),
+          findsNothing,
+        );
+        expect(image, findsOneWidget);
+        expect(
+          tester.getRect(promptCard).right,
+          lessThan(tester.getRect(answerHeading).left),
+        );
+        expect(
+          tester.getRect(image).left,
+          lessThan(tester.getRect(promptCard).right),
+        );
+        expect(find.widgetWithText(ExpansionTile, '小猫在哪里？'), findsOneWidget);
+        expect(find.widgetWithText(ExpansionTile, '它在做什么？'), findsOneWidget);
+        expect(find.text('窗边有一只小猫。'), findsNothing);
+        expect(find.text('小猫正在看窗外。'), findsNothing);
+        expect(
+          find.widgetWithText(FilledButton, '再讲一遍').hitTestable(),
+          findsOneWidget,
+        );
+        expect(
+          find.widgetWithText(FilledButton, '修改表达并重新点评').hitTestable(),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.widgetWithText(ExpansionTile, '小猫在哪里？'));
+        await tester.pumpAndSettle();
+        expect(find.text('窗边有一只小猫。'), findsOneWidget);
+        expect(find.text('第 1 段录音'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.byTooltip('隐藏题目'));
+        await tester.pumpAndSettle();
+      }
+    }
     await unmount(tester);
   });
 
@@ -482,7 +579,8 @@ void main() {
           .promptId,
       prompt.id,
     );
-    expect(HiveBoxes.pictureStoryPractice.length, 5);
+    // 进入同一道题时恢复已有的非空草稿，不再额外创建一条练习记录。
+    expect(HiveBoxes.pictureStoryPractice.length, 4);
     expect(tester.takeException(), isNull);
     semantics.dispose();
     await unmount(tester);
@@ -877,41 +975,66 @@ void main() {
       final expandedImage = find.byKey(
         const ValueKey('picture-story-scene-image'),
       );
-      expect(expandedImage, findsOneWidget);
-      expect(find.byType(AppBar), findsNothing);
-      final expandedImageRect = tester.getRect(expandedImage);
-      expect(expandedImageRect.top, closeTo(0, .01));
-      expect(expandedImageRect.center.dx, closeTo(width / 2, .01));
       final promptRect = tester.getRect(
         find.byType(PictureStoryHistoryPromptCard),
       );
-      expect(promptRect.left, closeTo(SpacingTokens.md, .01));
-      expect(promptRect.right, closeTo(width - SpacingTokens.md, .01));
       expect(find.text(prompt.title), findsOneWidget);
       expect(tester.getRect(editButton), editRect);
       final hideButton = find.byTooltip('隐藏题目');
       final hideRect = tester.getRect(hideButton);
-      final header = find.byKey(const ValueKey('picture-story-pinned-header'));
-      final headerBeforeScroll = tester.getRect(header);
-      final expandedScroll = tester.state<ScrollableState>(
-        find.byType(Scrollable).first,
-      );
-      expandedScroll.position.jumpTo(120);
-      await tester.pumpAndSettle();
-      expect(tester.getRect(editButton), editRect);
-      expect(tester.getRect(hideButton), hideRect);
-      expect(
-        tester.getRect(header).height,
-        lessThan(headerBeforeScroll.height),
-      );
-      expect(
-        tester.getRect(header).height,
-        greaterThanOrEqualTo(kToolbarHeight),
-      );
-      expect(
-        tester.getRect(expandedImage).top,
-        closeTo(expandedImageRect.top, .01),
-      );
+      if (width > 900) {
+        expect(expandedImage, findsNothing);
+        expect(find.byType(AppBar), findsOneWidget);
+        expect(find.byType(PictureStoryImageView), findsOneWidget);
+        expect(promptRect.left, closeTo(SpacingTokens.md, .01));
+        expect(
+          promptRect.right,
+          lessThan(tester.getRect(find.text('我的表达')).left),
+        );
+        expect(
+          tester
+              .widget<PictureStoryHistoryPromptCard>(
+                find.byType(PictureStoryHistoryPromptCard),
+              )
+              .showImage,
+          isTrue,
+        );
+        expect(find.text('当前保存的完整表达'), findsOneWidget);
+        await tester.tap(find.text('当前保存的完整表达'));
+        await tester.pumpAndSettle();
+        expect(find.text(draft.answerText), findsOneWidget);
+      } else {
+        expect(expandedImage, findsOneWidget);
+        expect(find.byType(AppBar), findsNothing);
+        final expandedImageRect = tester.getRect(expandedImage);
+        expect(expandedImageRect.top, closeTo(0, .01));
+        expect(expandedImageRect.center.dx, closeTo(width / 2, .01));
+        expect(promptRect.left, closeTo(SpacingTokens.md, .01));
+        expect(promptRect.right, closeTo(width - SpacingTokens.md, .01));
+        final header = find.byKey(
+          const ValueKey('picture-story-pinned-header'),
+        );
+        final headerBeforeScroll = tester.getRect(header);
+        final expandedScroll = tester.state<ScrollableState>(
+          find.byType(Scrollable).first,
+        );
+        expandedScroll.position.jumpTo(120);
+        await tester.pumpAndSettle();
+        expect(tester.getRect(editButton), editRect);
+        expect(tester.getRect(hideButton), hideRect);
+        expect(
+          tester.getRect(header).height,
+          lessThan(headerBeforeScroll.height),
+        );
+        expect(
+          tester.getRect(header).height,
+          greaterThanOrEqualTo(kToolbarHeight),
+        );
+        expect(
+          tester.getRect(expandedImage).top,
+          closeTo(expandedImageRect.top, .01),
+        );
+      }
       await tester.tap(find.byTooltip('隐藏题目'));
       await tester.pumpAndSettle();
       expect(find.byType(PictureStoryImageView), findsNothing);
@@ -940,7 +1063,18 @@ void main() {
           .pixels;
       await tester.tap(find.byTooltip('查看题目'));
       await tester.pumpAndSettle();
-      expect(tester.getRect(expandedImage).top, closeTo(0, .01));
+      if (width > 900) {
+        expect(
+          find.byKey(const ValueKey('picture-story-scene-image')),
+          findsNothing,
+        );
+        expect(
+          tester.getRect(find.byType(PictureStoryHistoryPromptCard)).right,
+          lessThan(tester.getRect(find.text('我的表达')).left),
+        );
+      } else {
+        expect(tester.getRect(expandedImage).top, closeTo(0, .01));
+      }
       expect(tester.getRect(editButton), editRect);
       await tester.tap(find.byTooltip('隐藏题目'));
       await tester.pumpAndSettle();

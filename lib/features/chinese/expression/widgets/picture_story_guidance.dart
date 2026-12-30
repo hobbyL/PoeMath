@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:poemath/core/theme/spacing_tokens.dart';
+import 'package:poemath/core/theme/typography_tokens.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
 import 'package:poemath/data/models/picture_story_prompt.dart';
 
@@ -30,6 +31,11 @@ class PictureStoryGuidance extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final contentStyle = theme.textTheme.bodySmall;
+    final detailStyle = contentStyle?.copyWith(
+      fontSize: TypographyTokens.fsLabel,
+      height: 1.2,
+    );
     final questions = prompt.questions;
     final largeText = MediaQuery.textScalerOf(context).scale(14) > 20;
     SegmentedButton<bool> modeSelector(Axis direction) => SegmentedButton<bool>(
@@ -150,17 +156,14 @@ class PictureStoryGuidance extends StatelessWidget {
               children: [
                 Semantics(
                   liveRegion: true,
-                  child: Text(
-                    questions[questionIndex],
-                    style: theme.textTheme.titleMedium,
-                  ),
+                  child: Text(questions[questionIndex], style: contentStyle),
                 ),
                 const SizedBox(height: SpacingTokens.xs),
                 Text(
                   answeredQuestionIndices.contains(questionIndex)
                       ? '这道题已有回答，可以继续补充。'
                       : '这道题还没有单独关联的回答。',
-                  style: theme.textTheme.bodySmall?.copyWith(
+                  style: detailStyle?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
@@ -168,7 +171,7 @@ class PictureStoryGuidance extends StatelessWidget {
                   const SizedBox(height: SpacingTokens.xs),
                   Text(
                     '另有未关联到单题的讲述，仍会交给 AI 一起参考。',
-                    style: theme.textTheme.bodySmall?.copyWith(
+                    style: detailStyle?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
@@ -176,11 +179,11 @@ class PictureStoryGuidance extends StatelessWidget {
               ],
             ),
           ] else ...[
-            const Text('看一看画面，把你发现的事情连起来讲。'),
+            Text('看一看画面，把你发现的事情连起来讲。', style: contentStyle),
             for (final question in questions)
               Padding(
                 padding: const EdgeInsets.only(top: SpacingTokens.sm),
-                child: Text(question),
+                child: Text(question, style: contentStyle),
               ),
           ],
         ],
@@ -205,22 +208,34 @@ class PictureStoryLanguageHelp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final helpTitleStyle = theme.textTheme.bodyMedium?.copyWith(
+      fontSize: TypographyTokens.fsBodySmall,
+      fontWeight: FontWeight.w500,
+    );
+    final helpLineStyle = theme.textTheme.bodySmall?.copyWith(
+      fontSize: TypographyTokens.fsLabel,
+      height: 1.2,
+    );
     Widget section(String title, List<String> lines) => Material(
       type: MaterialType.transparency,
       child: ExpansionTile(
+        key: PageStorageKey('picture-story-language-help-${prompt.id}-$title'),
+        dense: true,
+        visualDensity: VisualDensity.compact,
+        minTileHeight: SpacingTokens.minTapTarget,
         tilePadding: EdgeInsets.zero,
-        childrenPadding: const EdgeInsets.only(bottom: SpacingTokens.md),
-        title: Text(title, style: theme.textTheme.titleSmall),
+        childrenPadding: const EdgeInsets.only(bottom: SpacingTokens.xs),
+        title: Text(title, style: helpTitleStyle),
         onExpansionChanged: (open) {
           if (open) onUsed();
         },
         children: [
           for (final line in lines)
             Padding(
-              padding: const EdgeInsets.only(top: SpacingTokens.sm),
+              padding: const EdgeInsets.only(top: SpacingTokens.xs),
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: Text(line),
+                child: Text(line, style: helpLineStyle),
               ),
             ),
         ],
@@ -237,9 +252,9 @@ class PictureStoryLanguageHelp extends StatelessWidget {
           if (canViewReference)
             section('看看另一种说法', ['这是一种说法，也可以有自己的表达。', prompt.reference])
           else
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: SpacingTokens.sm),
-              child: Text('先试着录一段，再看看另一种说法。'),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: SpacingTokens.sm),
+              child: Text('先试着录一段，再看看另一种说法。', style: helpLineStyle),
             ),
       ],
     );
