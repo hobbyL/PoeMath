@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +16,7 @@ import 'package:poemath/data/models/picture_story_practice_record.dart';
 import 'package:poemath/data/repositories/picture_story_repository.dart';
 import 'package:poemath/features/chinese/expression/picture_story_review_page.dart';
 import 'package:poemath/features/chinese/expression/providers/picture_story_providers.dart';
+import 'package:poemath/features/chinese/expression/widgets/picture_story_image_view.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_takes_view.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_history_prompt_card.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_scene_scaffold.dart';
@@ -39,7 +41,7 @@ class _PictureStoryRecordDetailPageState
   late final StreamSubscription<void> _playbackComplete;
   String? _playing;
   int _playRequest = 0;
-  bool _showPrompt = false;
+  bool? _showPrompt;
 
   bool get _sameProfile => _profileRevision == ProfileScope.revision;
 
@@ -133,20 +135,21 @@ class _PictureStoryRecordDetailPageState
         // 原题缺失时仍保留该次表达、点评与录音。
       }
     }
+    final showPrompt = _showPrompt ?? prompt != null;
     final togglePrompt = record == null
         ? null
         : IconButton(
-            tooltip: _showPrompt ? '隐藏题目' : '查看题目',
-            isSelected: _showPrompt,
+            tooltip: showPrompt ? '隐藏题目' : '查看题目',
+            isSelected: showPrompt,
             icon: const Icon(Icons.image_outlined),
             selectedIcon: const Icon(Icons.image),
-            onPressed: () => setState(() => _showPrompt = !_showPrompt),
+            onPressed: () => setState(() => _showPrompt = !showPrompt),
           );
     final reviewAction = record == null ? null : _reviewAction(context, record);
     final content = record == null
         ? const <Widget>[]
-        : _recordContent(context, record, prompt);
-    if (_showPrompt && prompt != null && record != null) {
+        : _recordContent(context, record, prompt, showPrompt: showPrompt);
+    if (showPrompt && prompt != null && record != null) {
       if (MediaQuery.orientationOf(context) == Orientation.landscape) {
         return _landscapePromptDetail(
           record: record,
@@ -203,7 +206,6 @@ class _PictureStoryRecordDetailPageState
     return AppScaffold(
       backgroundScene: PineInkScene.study,
       appBar: AppBar(title: const Text('练习详情'), actions: [togglePrompt]),
-      bottomNavigationBar: reviewAction,
       body: SafeArea(
         top: false,
         bottom: false,
@@ -212,33 +214,92 @@ class _PictureStoryRecordDetailPageState
           children: [
             Expanded(
               flex: 2,
-              child: ListView(
-                key: PageStorageKey('record-expression-prompt-${record.id}'),
+              child: Padding(
                 padding: const EdgeInsets.all(SpacingTokens.md),
-                children: [
-                  PictureStoryHistoryPromptCard(
-                    prompt: prompt,
-                    showImage: true,
-                  ),
-                ],
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      height: MediaQuery.sizeOf(context).height * .55,
+                      child: _pinnedPromptImage(prompt),
+                    ),
+                    const SizedBox(height: SpacingTokens.md),
+                    Expanded(
+                      child: ListView(
+                        key: PageStorageKey(
+                          'record-expression-prompt-${record.id}',
+                        ),
+                        padding: EdgeInsets.zero,
+                        children: [
+                          PictureStoryHistoryPromptCard(
+                            prompt: prompt,
+                            showImage: false,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
             const VerticalDivider(width: SpacingTokens.md),
             Expanded(
               flex: 3,
-              child: ListView(
-                key: PageStorageKey('record-expression-answers-${record.id}'),
-                padding: const EdgeInsets.all(SpacingTokens.md),
-                children: _recordAnswerContent(
-                  context,
-                  record,
-                  prompt,
-                  collapsibleSegments: true,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: ListView(
+                      key: PageStorageKey(
+                        'record-expression-answers-${record.id}',
+                      ),
+                      padding: const EdgeInsets.all(SpacingTokens.md),
+                      children: _recordAnswerContent(
+                        context,
+                        record,
+                        prompt,
+                        collapsibleSegments: true,
+                      ),
+                    ),
+                  ),
+                  if (reviewAction != null) reviewAction,
+                ],
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _pinnedPromptImage(PictureStoryPrompt prompt) {
+    final theme = Theme.of(context);
+    return ColoredCard(
+      color: theme.colorScheme.primary,
+      padding: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ExcludeSemantics(
+            child: IgnorePointer(
+              child: ImageFiltered(
+                imageFilter: ui.ImageFilter.blur(
+                  sigmaX: SpacingTokens.imageBackdropBlur,
+                  sigmaY: SpacingTokens.imageBackdropBlur,
+                  tileMode: TileMode.clamp,
+                ),
+                child: PictureStoryImageView(
+                  image: prompt.image,
+                  preview: true,
+                  fit: BoxFit.cover,
+                  borderRadius: BorderRadius.zero,
+                ),
+              ),
+            ),
+          ),
+          Center(child: PictureStoryImageView(image: prompt.image)),
+        ],
       ),
     );
   }
@@ -335,10 +396,11 @@ class _PictureStoryRecordDetailPageState
   List<Widget> _recordContent(
     BuildContext context,
     PictureStoryPracticeRecord record,
-    PictureStoryPrompt? prompt,
-  ) {
+    PictureStoryPrompt? prompt, {
+    required bool showPrompt,
+  }) {
     return [
-      if (_showPrompt) ...[
+      if (showPrompt) ...[
         PictureStoryHistoryPromptCard(prompt: prompt, showImage: false),
         const SizedBox(height: SpacingTokens.lg),
       ],

@@ -265,9 +265,7 @@ void main() {
     await pumpPage(tester, Router.withConfig(config: router));
     await tester.tap(find.text('小猫坐在窗前。'));
     await tester.pumpAndSettle();
-    expect(find.byType(PictureStoryImageView), findsNothing);
-    await tester.tap(find.byTooltip('查看题目'));
-    await tester.pumpAndSettle();
+    expect(find.byType(PictureStoryImageView), findsOneWidget);
     expect(find.text(first.title), findsOneWidget);
     expect(find.text(first.reference), findsOneWidget);
     expect(find.text('第二版题目'), findsNothing);
@@ -348,16 +346,20 @@ void main() {
           subject: subject,
           brightness: brightness,
         );
+        if (find.byTooltip('查看题目').evaluate().isNotEmpty) {
+          await tester.tap(find.byTooltip('查看题目'));
+          await tester.pumpAndSettle();
+        }
         expect(find.byType(PictureStoryRecordDetailPage), findsOneWidget);
         expect(find.byType(AppBar), findsOneWidget);
         expect(find.text('我的表达'), findsOneWidget);
         expect(find.text('暂时无法打开这次练习'), findsNothing);
-        expect(find.byIcon(Icons.image_outlined), findsOneWidget);
-        await tester.tap(find.byIcon(Icons.image_outlined));
-        await tester.pumpAndSettle();
+        expect(find.byTooltip('隐藏题目'), findsOneWidget);
 
         final promptCard = find.byType(PictureStoryHistoryPromptCard);
-        final image = find.byType(PictureStoryImageView);
+        final image = find.byWidgetPredicate(
+          (widget) => widget is PictureStoryImageView && !widget.preview,
+        );
         final answerHeading = find.text('我的表达');
         expect(find.byType(AppBar), findsOneWidget);
         expect(
@@ -377,6 +379,34 @@ void main() {
         expect(find.widgetWithText(ExpansionTile, '它在做什么？'), findsOneWidget);
         expect(find.text('窗边有一只小猫。'), findsNothing);
         expect(find.text('小猫正在看窗外。'), findsNothing);
+        expect(
+          tester.widget<PictureStoryHistoryPromptCard>(promptCard).showImage,
+          isFalse,
+        );
+        final imageRect = tester.getRect(image);
+        final divider = tester.getRect(find.byType(VerticalDivider));
+        final retell = find.widgetWithText(FilledButton, '再讲一遍');
+        final edit = find.widgetWithText(FilledButton, '修改表达并重新点评');
+        final retellRect = tester.getRect(retell);
+        final editRect = tester.getRect(edit);
+        expect(retellRect.left, greaterThan(divider.right));
+        expect(editRect.left, greaterThan(divider.right));
+        expect(
+          editRect.right,
+          lessThanOrEqualTo(tester.view.physicalSize.width),
+        );
+        await tester.drag(
+          find.byKey(
+            const PageStorageKey<String>(
+              'record-expression-prompt-landscape-detail',
+            ),
+          ),
+          const Offset(0, -120),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.getRect(image), imageRect);
+        expect(tester.getRect(retell), retellRect);
+        expect(tester.getRect(edit), editRect);
         expect(
           find.widgetWithText(FilledButton, '再讲一遍').hitTestable(),
           findsOneWidget,
@@ -679,9 +709,7 @@ void main() {
       find.descendant(of: older, matching: find.text('第 1 版的表达')),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(PictureStoryImageView), findsNothing);
-    await tester.tap(find.byTooltip('查看题目'));
-    await tester.pumpAndSettle();
+    expect(find.byType(PictureStoryImageView), findsOneWidget);
     await tester.scrollUntilVisible(find.text(versions.$1.reference), 250);
     expect(find.text('练习详情'), findsNothing);
     expect(find.text('第 1 次练习'), findsNothing);
@@ -927,6 +955,9 @@ void main() {
       await tester.tap(find.text('孩子放风筝。'));
       await tester.pumpAndSettle();
       expect(find.text('我的表达'), findsOneWidget);
+      expect(find.byType(PictureStoryImageView), findsWidgets);
+      await tester.tap(find.byTooltip('隐藏题目'));
+      await tester.pumpAndSettle();
       final detailList = find.byKey(
         const PageStorageKey<String>('record-expression-responsive-history'),
       );
@@ -979,13 +1010,23 @@ void main() {
         find.byType(PictureStoryHistoryPromptCard),
       );
       expect(find.text(prompt.title), findsOneWidget);
-      expect(tester.getRect(editButton), editRect);
+      if (width > 900) {
+        final divider = tester.getRect(find.byType(VerticalDivider));
+        final expandedEditRect = tester.getRect(editButton);
+        expect(expandedEditRect.left, greaterThan(divider.right));
+        expect(
+          expandedEditRect.right,
+          lessThanOrEqualTo(width - SpacingTokens.md),
+        );
+      } else {
+        expect(tester.getRect(editButton), editRect);
+      }
       final hideButton = find.byTooltip('隐藏题目');
       final hideRect = tester.getRect(hideButton);
       if (width > 900) {
         expect(expandedImage, findsNothing);
         expect(find.byType(AppBar), findsOneWidget);
-        expect(find.byType(PictureStoryImageView), findsOneWidget);
+        expect(find.byType(PictureStoryImageView), findsWidgets);
         expect(promptRect.left, closeTo(SpacingTokens.md, .01));
         expect(
           promptRect.right,
@@ -997,7 +1038,7 @@ void main() {
                 find.byType(PictureStoryHistoryPromptCard),
               )
               .showImage,
-          isTrue,
+          isFalse,
         );
         expect(find.text('当前保存的完整表达'), findsOneWidget);
         await tester.tap(find.text('当前保存的完整表达'));
@@ -1075,7 +1116,12 @@ void main() {
       } else {
         expect(tester.getRect(expandedImage).top, closeTo(0, .01));
       }
-      expect(tester.getRect(editButton), editRect);
+      if (width > 900) {
+        final divider = tester.getRect(find.byType(VerticalDivider));
+        expect(tester.getRect(editButton).left, greaterThan(divider.right));
+      } else {
+        expect(tester.getRect(editButton), editRect);
+      }
       await tester.tap(find.byTooltip('隐藏题目'));
       await tester.pumpAndSettle();
       expect(
@@ -1162,12 +1208,14 @@ void main() {
     expect(audioCalls, contains('resume'));
     expect(find.byIcon(Icons.stop_circle_outlined), findsOneWidget);
     final stopCount = audioCalls.where((method) => method == 'stop').length;
-    await tester.tap(find.byTooltip('查看题目'));
-    await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.stop_circle_outlined), findsOneWidget);
     await tester.tap(find.byTooltip('隐藏题目'));
     await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.stop_circle_outlined), findsOneWidget);
+    await tester.tap(find.byTooltip('查看题目'));
+    await tester.pumpAndSettle();
     expect(audioCalls.where((method) => method == 'stop').length, stopCount);
+    await tester.tap(find.byTooltip('隐藏题目'));
+    await tester.pumpAndSettle();
     router.pop();
     await tester.pumpAndSettle();
     for (
@@ -1303,9 +1351,7 @@ void main() {
       tester,
       const PictureStoryRecordDetailPage(recordId: 'deleted-prompt-history'),
     );
-    expect(find.byType(PictureStoryImageView), findsNothing);
-    await tester.tap(find.byTooltip('查看题目'));
-    await tester.pumpAndSettle();
+    expect(find.byType(PictureStoryImageView), findsWidgets);
     expect(find.text(prompt.title), findsOneWidget);
     expect(find.text(prompt.reference), findsOneWidget);
     expect(find.text('删除后仍保留的表达'), findsOneWidget);
@@ -1376,9 +1422,7 @@ void main() {
     );
     expect(container.read(pictureStoryCatalogProvider), isEmpty);
     expect(container.read(pictureStoryPromptCountProvider), 0);
-    expect(find.byType(PictureStoryImageView), findsNothing);
-    await tester.tap(find.byTooltip('查看题目'));
-    await tester.pumpAndSettle();
+    expect(find.byType(PictureStoryImageView), findsOneWidget);
     expect(find.text(prompt.title), findsOneWidget);
     expect(find.text(prompt.reference), findsOneWidget);
     expect(find.text('风筝飞到了天空中。'), findsOneWidget);
