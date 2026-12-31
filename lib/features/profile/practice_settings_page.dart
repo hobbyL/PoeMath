@@ -35,6 +35,7 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
   late int _mathGroupGoal;
   late int _wordProblemGoal;
   late int _pictureStoryGoal;
+  late bool _pictureStoryAiReviewEnabled;
   late Set<DailyGoalActivity> _dailyGoalTypes;
   bool _saving = false;
   bool _initialized = false;
@@ -48,6 +49,7 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
     _mathGroupGoal = settings.dailyMathGroupGoal;
     _wordProblemGoal = settings.dailyWordProblemGoal;
     _pictureStoryGoal = settings.dailyPictureStoryGoal;
+    _pictureStoryAiReviewEnabled = settings.pictureStoryAiReviewEnabled;
     _dailyGoalTypes = Set.of(settings.dailyGoalTypes);
     _initialized = true;
   }
@@ -61,6 +63,9 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
       await settings.setDailyMathGroupGoal(_mathGroupGoal);
       await settings.setDailyWordProblemGoal(_wordProblemGoal);
       await settings.setDailyPictureStoryGoal(_pictureStoryGoal);
+      await settings.setPictureStoryAiReviewEnabled(
+        _pictureStoryAiReviewEnabled,
+      );
       await settings.setDailyGoalTypes(_dailyGoalTypes);
       if (!mounted) return;
 
@@ -243,7 +248,16 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
         ),
       );
     }
-    if (_dailyGoalTypes.contains(DailyGoalActivity.pictureStoryExpression)) {
+    final hasPictureStoryGoal = _dailyGoalTypes.contains(
+      DailyGoalActivity.pictureStoryExpression,
+    );
+    final inlineReviewControlFits =
+        MediaQuery.sizeOf(context).width >= 400 &&
+        MediaQuery.textScalerOf(context).scale(1) <= 1.5;
+    if (hasPictureStoryGoal) {
+      if (!inlineReviewControlFits) {
+        add(_buildPictureStoryAiReviewControl(theme));
+      }
       add(
         _buildGoalControl(
           theme: theme,
@@ -255,11 +269,54 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
           unit: '次',
           valueKey: const ValueKey('daily-picture-story-goal'),
           onChanged: (value) => setState(() => _pictureStoryGoal = value),
+          countPrefix: inlineReviewControlFits
+              ? _buildPictureStoryAiReviewInlineControl(theme)
+              : null,
         ),
       );
     }
+    if (!hasPictureStoryGoal) {
+      add(_buildPictureStoryAiReviewControl(theme));
+    }
     return controls;
   }
+
+  Widget _buildPictureStoryAiReviewSwitch() => Semantics(
+    key: const ValueKey('picture-story-ai-review-setting'),
+    label: '看图说话完成练习需要 AI 评审',
+    hint: '开启后，完成看图说话练习时请求 AI 点评',
+    child: Switch(
+      value: _pictureStoryAiReviewEnabled,
+      onChanged: (value) =>
+          setState(() => _pictureStoryAiReviewEnabled = value),
+    ),
+  );
+
+  Widget _buildPictureStoryAiReviewInlineControl(ThemeData theme) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(
+        '看图说话评审',
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+      _buildPictureStoryAiReviewSwitch(),
+    ],
+  );
+
+  Widget _buildPictureStoryAiReviewControl(ThemeData theme) => AppTile(
+    flat: true,
+    icon: Icons.rate_review_outlined,
+    iconColor: theme.colorScheme.primary,
+    title: '看图说话完成需要 AI 评审',
+    subtitle: '开启后完成练习时使用看图说话点评模型，关闭后直接完成',
+    trailing: _buildPictureStoryAiReviewSwitch(),
+    allowTapWithTrailing: true,
+    onTap: () => setState(
+      () => _pictureStoryAiReviewEnabled = !_pictureStoryAiReviewEnabled,
+    ),
+  );
 
   Widget _buildGoalControl({
     required ThemeData theme,
@@ -271,6 +328,7 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
     required String unit,
     required Key valueKey,
     required ValueChanged<int> onChanged,
+    Widget? countPrefix,
   }) {
     final color = theme.colorScheme.primary;
     const buttonConstraints = BoxConstraints.tightFor(
@@ -298,10 +356,11 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
             ],
           ),
         ),
-        const SizedBox(width: SpacingTokens.xs),
+        if (countPrefix == null) const SizedBox(width: SpacingTokens.xs),
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (countPrefix != null) countPrefix,
             IconButton.filled(
               tooltip: '减少$title目标',
               onPressed: value > min ? () => onChanged(value - 1) : null,

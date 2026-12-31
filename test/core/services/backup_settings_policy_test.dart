@@ -115,6 +115,37 @@ void main() {
     );
   });
 
+  test('看图说话评审开关随备份恢复并复用点评模型场景', () {
+    const feedbackProvider = 'feedback-provider';
+    final providers = jsonEncode([
+      {
+        'id': feedbackProvider,
+        'name': '点评服务',
+        'baseUrl': 'https://feedback.example.com/v1',
+        'model': 'feedback-model',
+      },
+    ]);
+    final accepted = BackupSettingsPolicy.acceptedSettings({
+      'picture_story_ai_review_enabled': true,
+      'llm_providers': providers,
+      'llm_provider_picture_story_feedback': feedbackProvider,
+      'llm_model_picture_story_feedback': 'feedback-model',
+    }, readLocalMathBatchSize: _unexpectedLocalRead);
+
+    expect(accepted, {
+      'picture_story_ai_review_enabled': true,
+      'llm_providers': providers,
+      'llm_provider_picture_story_feedback': feedbackProvider,
+      'llm_model_picture_story_feedback': 'feedback-model',
+    });
+    expect(
+      BackupSettingsPolicy.acceptedSettings({
+        'picture_story_ai_review_enabled': 'true',
+      }, readLocalMathBatchSize: _unexpectedLocalRead),
+      isEmpty,
+    );
+  });
+
   test('旧口算目标只在必要时读取本机题数，不缓存读值且不替代显式坏新键', () {
     var reads = 0;
     var localBatchSize = 20;

@@ -478,16 +478,18 @@ class PictureStoryRepository {
   /// 找回当前孩子在同一道题上已有内容的未完成练习。
   /// 空白入口草稿不参与恢复，避免打开题目后退出影响后续题目版本入口。
   PictureStoryPracticeRecord? findDraft(String promptId) {
-    final drafts = _records.values
-        .where(
-          (record) =>
-              record.profileId == ProfileScope.currentId &&
-              record.promptId == promptId &&
-              record.status == 'draft' &&
-              (record.segments.isNotEmpty || record.answerText.trim().isNotEmpty),
-        )
-        .toList()
-      ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+    final drafts =
+        _records.values
+            .where(
+              (record) =>
+                  record.profileId == ProfileScope.currentId &&
+                  record.promptId == promptId &&
+                  record.status == 'draft' &&
+                  (record.segments.isNotEmpty ||
+                      record.answerText.trim().isNotEmpty),
+            )
+            .toList()
+          ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
     return drafts.firstOrNull;
   }
 
@@ -560,7 +562,7 @@ class PictureStoryRepository {
 
   Future<PictureStoryPracticeRecord> completeRetelling(
     PictureStoryPracticeRecord expected, {
-    required String feedbackJson,
+    required String? feedbackJson,
     required void Function() check,
   }) => _updateFeedback(
     expected,
@@ -570,33 +572,35 @@ class PictureStoryRepository {
       if (draft == null || draft.answerText.trim().isEmpty) {
         throw const FormatException('请先说出或填写本遍表达');
       }
-      final decoded = jsonDecode(feedbackJson);
-      if (decoded is! Map<String, dynamic> ||
-          decoded['source'] != 'vision' ||
-          decoded['answer'] != draft.answerText ||
-          PictureStoryAchievementStatus.fromFeedbackJson(feedbackJson) !=
-              PictureStoryAchievementStatus.met) {
-        throw const FormatException('重讲表达尚未通过看图内容验收');
-      }
-      final prompt = findPrompt(saved.promptId, version: saved.promptVersion);
-      final rawPrompts = decoded['prompts'];
-      if (prompt == null ||
-          rawPrompts is! List ||
-          rawPrompts.length != prompt.questions.length ||
-          List.generate(
-            rawPrompts.length,
-            (index) => rawPrompts[index] == prompt.questions[index],
-          ).any((matches) => !matches)) {
-        throw const FormatException('重讲点评与当前题目不一致');
-      }
-      final evaluation = PictureStoryEvaluation.parse(
-        feedbackJson,
-        answer: draft.answerText,
-        questionCount: prompt.questions.length,
-        requireQuestionCoverage: true,
-      );
-      if (evaluation.achievementStatus != PictureStoryAchievementStatus.met) {
-        throw const FormatException('重讲表达尚未通过看图内容验收');
+      if (feedbackJson != null) {
+        final decoded = jsonDecode(feedbackJson);
+        if (decoded is! Map<String, dynamic> ||
+            !const ['vision', 'local'].contains(decoded['source']) ||
+            decoded['answer'] != draft.answerText ||
+            PictureStoryAchievementStatus.fromFeedbackJson(feedbackJson) !=
+                PictureStoryAchievementStatus.met) {
+          throw const FormatException('重讲表达尚未通过看图内容验收');
+        }
+        final prompt = findPrompt(saved.promptId, version: saved.promptVersion);
+        final rawPrompts = decoded['prompts'];
+        if (prompt == null ||
+            rawPrompts is! List ||
+            rawPrompts.length != prompt.questions.length ||
+            List.generate(
+              rawPrompts.length,
+              (index) => rawPrompts[index] == prompt.questions[index],
+            ).any((matches) => !matches)) {
+          throw const FormatException('重讲点评与当前题目不一致');
+        }
+        final evaluation = PictureStoryEvaluation.parse(
+          feedbackJson,
+          answer: draft.answerText,
+          questionCount: prompt.questions.length,
+          requireQuestionCoverage: true,
+        );
+        if (evaluation.achievementStatus != PictureStoryAchievementStatus.met) {
+          throw const FormatException('重讲表达尚未通过看图内容验收');
+        }
       }
       final previous = saved.takes;
       saved.retellingStateJson = jsonEncode(
@@ -609,7 +613,7 @@ class PictureStoryRepository {
       );
       saved.setSegments(draft.segments);
       saved.usedHints = draft.usedHints;
-      saved.feedbackJson = feedbackJson;
+      saved.feedbackJson = feedbackJson ?? '';
       saved.revisionsJson = '[]';
       saved.revisionDraft = null;
       saved.retellingDraftJson = null;
@@ -629,7 +633,7 @@ class PictureStoryRepository {
       if (feedback is! Map<String, dynamic>) {
         throw const FormatException('点评内容无效');
       }
-      if (feedback['source'] == 'vision') {
+      if (const ['vision', 'local'].contains(feedback['source'])) {
         if (feedback['answer'] != saved.answerText ||
             feedback['prompts'] is! List) {
           throw const FormatException('点评与本遍表达不一致');
@@ -674,7 +678,7 @@ class PictureStoryRepository {
       }
       final feedback = jsonDecode(feedbackJson);
       if (feedback is! Map<String, dynamic> ||
-          feedback['source'] != 'vision' ||
+          !const ['vision', 'local'].contains(feedback['source']) ||
           feedback['answer'] != answer ||
           feedback['prompts'] is! List ||
           (feedback['prompts'] as List).any((p) => p is! String)) {

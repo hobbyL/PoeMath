@@ -78,6 +78,22 @@ void main() {
       await expectLater(repo.setDailyPictureStoryGoal(11), throwsArgumentError);
     });
 
+    test('看图说话完成 AI 评审默认关闭且可保存', () async {
+      expect(repo.pictureStoryAiReviewEnabled, isFalse);
+
+      await repo.setPictureStoryAiReviewEnabled(true);
+      expect(repo.pictureStoryAiReviewEnabled, isTrue);
+      expect(
+        HiveBoxes.settings.get(
+          SettingsRepository.pictureStoryAiReviewEnabledKey,
+        ),
+        isTrue,
+      );
+
+      await repo.setPictureStoryAiReviewEnabled(false);
+      expect(repo.pictureStoryAiReviewEnabled, isFalse);
+    });
+
     group('chineseSection', () {
       test('首次课本，每个档案独立，关闭重开后记住栏目', () async {
         expect(repo.chineseSection, 'textbook');

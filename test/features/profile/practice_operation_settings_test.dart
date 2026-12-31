@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:poemath/core/theme/app_theme.dart';
 import 'package:poemath/core/theme/design_tokens.dart';
+import 'package:poemath/core/widgets/app_tile.dart';
 import 'package:poemath/core/widgets/app_scaffold.dart';
 import 'package:poemath/core/widgets/page_animation_scope.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/data/repositories/practice_draft_repository.dart';
+import 'package:poemath/domain/daily_goal_activity.dart';
 import 'package:poemath/features/math/math_practice_page.dart';
 import 'package:poemath/features/math/math_practice_request.dart';
 import 'package:poemath/features/math/widgets/math_text.dart';
@@ -40,6 +42,37 @@ void main() {
     expect(find.text('这里只显示已选练习项的目标量；勾选其他类型即可设置对应目标。'), findsNothing);
     expect(find.text('每组题数'), findsNothing);
     expect(find.byTooltip('口算设置'), findsOneWidget);
+    final reviewTile = find.byKey(
+      const ValueKey('picture-story-ai-review-setting'),
+    );
+    expect(reviewTile, findsOneWidget);
+    final dailyPracticeCard = find.byKey(
+      const ValueKey('daily-practice-goals'),
+    );
+    expect(
+      find.descendant(of: dailyPracticeCard, matching: reviewTile),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<Switch>(
+            find.descendant(of: reviewTile, matching: find.byType(Switch)),
+          )
+          .value,
+      isFalse,
+    );
+    await tester.tap(
+      find.descendant(of: reviewTile, matching: find.byType(Switch)),
+    );
+    await tester.pump();
+    expect(
+      tester
+          .widget<Switch>(
+            find.descendant(of: reviewTile, matching: find.byType(Switch)),
+          )
+          .value,
+      isTrue,
+    );
     final pageScaffold = tester.widget<AppScaffold>(find.byType(AppScaffold));
     final saveButton = find.widgetWithText(FilledButton, '保存');
     expect(
@@ -107,6 +140,41 @@ void main() {
     expect(card, findsOneWidget);
     expect(find.text('2 次'), findsOneWidget);
 
+    final pictureStoryChip = find.widgetWithText(FilterChip, '看图表达');
+    await tester.ensureVisible(pictureStoryChip);
+    await tester.tap(pictureStoryChip);
+    await tester.pumpAndSettle();
+    final pictureStoryGoal = find.byKey(
+      const ValueKey('daily-picture-story-goal'),
+    );
+    await tester.ensureVisible(pictureStoryGoal);
+    final pictureStoryAmount = find.descendant(
+      of: pictureStoryGoal,
+      matching: find.text('1 次'),
+    );
+    final reviewDescription = find.descendant(
+      of: pictureStoryGoal,
+      matching: find.text('看图说话评审'),
+    );
+    expect(reviewDescription, findsOneWidget);
+    final reviewSwitch = find.descendant(
+      of: reviewTile,
+      matching: find.byType(Switch),
+    );
+    expect(
+      tester.getRect(reviewDescription).right,
+      lessThanOrEqualTo(tester.getRect(reviewSwitch).left),
+    );
+    expect(
+      tester.getRect(reviewSwitch).left -
+          tester.getRect(reviewDescription).right,
+      lessThan(SpacingTokens.lg),
+    );
+    expect(
+      tester.getRect(reviewSwitch).right,
+      lessThan(tester.getRect(pictureStoryAmount).left),
+    );
+
     final save = find.widgetWithText(FilledButton, '保存');
     await tester.ensureVisible(save);
     final onSave = tester.widget<FilledButton>(save).onPressed!;
@@ -116,6 +184,7 @@ void main() {
     expect(settings.dailyMathGroupGoal, 1);
     expect(settings.dailyWordProblemGoal, 2);
     expect(settings.dailyPictureStoryGoal, 1);
+    expect(settings.pictureStoryAiReviewEnabled, isTrue);
     expect(
       settings.dailyGoalTypes.map((activity) => activity.name),
       contains('wordProblem'),
@@ -130,7 +199,13 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final settings = SettingsRepository();
-    await tester.runAsync(() => settings.setDailyMathGroupGoal(100));
+    await tester.runAsync(() async {
+      await settings.setDailyMathGroupGoal(100);
+      await settings.setDailyGoalTypes({
+        DailyGoalActivity.math,
+        DailyGoalActivity.pictureStoryExpression,
+      });
+    });
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
@@ -200,6 +275,20 @@ void main() {
     );
     expect(tester.widget<Text>(value).maxLines, 1);
     expect(tester.getCenter(minus).dy, closeTo(tester.getCenter(plus).dy, 1));
+    final pictureStoryGoal = find.byKey(
+      const ValueKey('daily-picture-story-goal'),
+    );
+    final reviewSwitch = find.byKey(
+      const ValueKey('picture-story-ai-review-setting'),
+    );
+    expect(pictureStoryGoal, findsOneWidget);
+    expect(reviewSwitch, findsOneWidget);
+    final fallbackReviewTile = find.widgetWithText(AppTile, '看图说话完成需要 AI 评审');
+    expect(fallbackReviewTile, findsOneWidget);
+    expect(
+      find.descendant(of: fallbackReviewTile, matching: reviewSwitch),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));

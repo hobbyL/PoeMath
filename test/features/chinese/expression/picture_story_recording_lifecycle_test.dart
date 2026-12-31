@@ -12,7 +12,6 @@ import 'package:http/testing.dart';
 import 'package:poemath/core/services/llm/llm_explain_providers.dart';
 import 'package:poemath/core/services/llm/llm_config.dart';
 import 'package:poemath/core/services/llm/llm_scenario.dart';
-import 'package:poemath/core/services/parent_access_service.dart';
 import 'package:poemath/core/services/speech/preferred_speech_recognition_service.dart';
 import 'package:poemath/core/services/speech/speech_recognition_models.dart';
 import 'package:poemath/core/services/speech/tencent_speech_recognition_service.dart';
@@ -21,7 +20,6 @@ import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/picture_story_evaluation.dart';
 import 'package:poemath/data/models/picture_story_practice_record.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
-import 'package:poemath/data/providers/llm_runtime_providers.dart';
 import 'package:poemath/data/repositories/picture_story_repository.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/data/repositories/pet_collection_repository.dart';
@@ -40,11 +38,15 @@ import '../../../helpers/picture_story_feedback_fixture.dart';
 import '../../../helpers/recording_learning_activity_repository.dart';
 import '../../../helpers/app_feedback_test_host.dart';
 
-String _feedbackResponseFor(String answer, {bool met = true}) {
+String _feedbackResponseFor(
+  String answer, {
+  bool met = true,
+  String? pictureStatus,
+}) {
   final evaluation = pictureStoryFeedbackFixture(answer: answer);
-  if (!met) {
+  if (!met || pictureStatus != null) {
     final picture = (evaluation['dimensions'] as List).first as Map;
-    picture['status'] = 'developing';
+    picture['status'] = pictureStatus ?? 'developing';
     picture['evidence'] = '';
   }
   return jsonEncode({
@@ -173,7 +175,9 @@ class _Repository extends PictureStoryRepository {
   _Repository(this.ioZone);
   final Zone ioZone;
   Completer<void>? nextSave;
+  Completer<void>? nextCompletedSave;
   bool failHeldSave = false;
+  bool failCompletedSave = false;
   int completedSaves = 0;
   final held = <Completer<void>>[];
   final writes = <Future<void>>[];
@@ -184,10 +188,18 @@ class _Repository extends PictureStoryRepository {
   }) {
     final completion = Completer<void>();
     final snapshot = record.copy();
-    if (snapshot.status == 'completed') completedSaves++;
-    final pending = nextSave;
-    nextSave = null;
-    final fail = pending != null && failHeldSave;
+    final isCompleted = snapshot.status == 'completed';
+    if (isCompleted) completedSaves++;
+    final completedPending = isCompleted ? nextCompletedSave : null;
+    final pending = completedPending ?? nextSave;
+    if (completedPending != null) {
+      nextCompletedSave = null;
+    } else {
+      nextSave = null;
+    }
+    final fail = completedPending != null
+        ? failCompletedSave
+        : pending != null && failHeldSave;
     if (pending != null) held.add(pending);
     final saving = ioZone.run<Future<void>>(() async {
       try {
@@ -301,6 +313,7 @@ void main() {
     changeLifecycle(AppLifecycleState.resumed);
     await setUpHiveForTesting();
     await HiveBoxes.settings.putAll({
+      SettingsRepository.pictureStoryAiReviewEnabledKey: false,
       for (final mode in SpeechRecognitionMode.values)
         '${SettingsRepository.speechRecognitionConsentPrefix}${mode.name}':
             SettingsRepository.speechRecognitionConsentVersion,
@@ -493,7 +506,10 @@ void main() {
     expect(find.textContaining('对应问题'), findsNothing);
     expect(find.textContaining(' 秒'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(ExpansionTile, '小猫在哪里？'));
+    final firstQuestionTile = find.widgetWithText(ExpansionTile, '小猫在哪里？');
+    await tester.ensureVisible(firstQuestionTile);
+    await tester.pumpAndSettle();
+    await tester.tap(firstQuestionTile);
     await tester.pumpAndSettle();
     expect(find.byType(PictureStoryTextArea), findsOneWidget);
     final firstSection = tester.widget<ExpansionTile>(
@@ -558,6 +574,8 @@ void main() {
     expect(find.widgetWithText(ExpansionTile, '小猫在哪里？'), findsOneWidget);
     expect(find.widgetWithText(ExpansionTile, '它在做什么？'), findsOneWidget);
 
+    await tester.ensureVisible(find.widgetWithText(ExpansionTile, '小猫在哪里？'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ExpansionTile, '小猫在哪里？'));
     await tester.pumpAndSettle();
     expect(find.byType(PictureStoryTextArea), findsOneWidget);
@@ -847,6 +865,9 @@ void main() {
   });
 
   Future<void> expandFirstAnswer(WidgetTester tester) async {
+    // Recording now expands the active answer automatically. Avoid toggling
+    // that tile closed when the helper is used to prepare an edit assertion.
+    if (find.byType(TextField).evaluate().isNotEmpty) return;
     final freeNarration = find.widgetWithText(ExpansionTile, '自由讲述');
     final guidedQuestion = find.widgetWithText(ExpansionTile, '小猫在哪里？');
     final tile = freeNarration.evaluate().isNotEmpty
@@ -863,13 +884,25 @@ void main() {
     http.Client? client,
     SettingsRepository? settings,
     bool guided = false,
+    bool reviewEnabled = false,
+    String transcript = '小猫坐在窗前。',
   }) async {
+    if (reviewEnabled) {
+      await tester.runAsync(
+        () => HiveBoxes.settings.put(
+          SettingsRepository.pictureStoryAiReviewEnabledKey,
+          true,
+        ),
+      );
+    }
     await mount(tester, client: client, settings: settings);
     if (!guided) {
       await tester.tap(find.text('自由讲述'));
       await tester.pumpAndSettle();
     }
     await tap(tester, '说一说');
+    speeches.last.stopping = Completer<SpeechRecognitionResult>()
+      ..complete(SpeechRecognitionResult(text: transcript));
     await tap(tester, '说好了');
     await waitUntil(
       tester,
@@ -884,6 +917,62 @@ void main() {
     );
     await expandFirstAnswer(tester);
   }
+
+  testWidgets('竖屏完成结果默认显示题图', (tester) async {
+    await recordSegment(tester);
+    await tester.runAsync(() => tester.tap(find.byTooltip('完成练习').first));
+    await waitUntil(tester, () => find.text('练习已完成').evaluate().isNotEmpty);
+
+    final image = find.byWidgetPredicate(
+      (widget) => widget is PictureStoryImageView && !widget.preview,
+    );
+    expect(image, findsOneWidget);
+    expect(find.text('本次表达'), findsOneWidget);
+    expect(find.text('完成'), findsNothing);
+    expect(find.text('再讲一遍'), findsOneWidget);
+    expect(find.text('修改表达并重新点评'), findsOneWidget);
+    expect(
+      tester.getRect(image).top,
+      lessThan(tester.getRect(find.text('练习已完成')).top),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('横屏完成结果左侧固定题图，右侧滚动且底部操作固定', (tester) async {
+    final longAnswer =
+        '小猫坐在窗前。${List.generate(24, (index) => '窗外第${index + 1}只小鸟从树枝上飞过。').join()}';
+    await recordSegment(tester, transcript: longAnswer);
+    tester.view.physicalSize = const Size(900, 520);
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => tester.tap(find.byTooltip('完成练习').first));
+    await waitUntil(tester, () => find.text('练习已完成').evaluate().isNotEmpty);
+
+    final image = find.byWidgetPredicate(
+      (widget) => widget is PictureStoryImageView && !widget.preview,
+    );
+    final imageRect = tester.getRect(image);
+    final retell = find.text('再讲一遍');
+    final review = find.text('修改表达并重新点评');
+    final retellRect = tester.getRect(retell);
+    final reviewRect = tester.getRect(review);
+    expect(image, findsOneWidget);
+    expect(find.text('完成'), findsNothing);
+    expect(retell, findsOneWidget);
+    expect(review, findsOneWidget);
+    expect(retellRect.left, greaterThan(imageRect.right));
+    expect(reviewRect.left, greaterThan(imageRect.right));
+    expect(
+      retellRect.bottom,
+      greaterThan(tester.view.physicalSize.height * .85),
+    );
+    expect(reviewRect.bottom, closeTo(retellRect.bottom, 1));
+
+    await tester.drag(find.byType(ListView).first, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(image), imageRect);
+    expect(tester.getRect(retell).bottom, closeTo(retellRect.bottom, 1));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('自由讲述录音后自动展开唯一回答区域', (tester) async {
     await mount(tester);
@@ -919,7 +1008,7 @@ void main() {
   });
 
   testWidgets('逐题漏答仍按整体内容验收，不要求逐题全部回应', (tester) async {
-    final answer = '孩子的表达';
+    final answer = '小猫坐在窗前。';
     final fixture = pictureStoryFeedbackFixture(answer: answer);
     final questions = fixture['questions'] as List;
     (questions.first as Map<String, Object?>)
@@ -944,7 +1033,13 @@ void main() {
       );
     });
     addTearDown(client.close);
-    await recordSegment(tester, guided: true, client: client);
+    await recordSegment(
+      tester,
+      guided: true,
+      client: client,
+      reviewEnabled: true,
+      transcript: answer,
+    );
     final saved = HiveBoxes.pictureStoryPractice.values.single;
     expect(saved.segments.single.questionIndex, 0);
     expect(find.text('已单独回答 1/2 题'), findsOneWidget);
@@ -959,7 +1054,7 @@ void main() {
       PictureStoryAchievementStatus.fromFeedbackJson(completed.feedbackJson),
       PictureStoryAchievementStatus.met,
     );
-    expect(find.text('问题回应：未回应'), findsOneWidget);
+    expect(find.text('AI 表达点评'), findsOneWidget);
     expect(completed.segments.single.questionIndex, 0);
     expect(repository.completedSaves, 1);
   });
@@ -1018,13 +1113,13 @@ void main() {
     );
     final client = MockClient((_) async {
       return http.Response(
-        pictureStoryFeedbackResponse(),
+        pictureStoryFeedbackResponse(answer: '小猫坐在窗前。'),
         200,
         headers: {'content-type': 'application/json'},
       );
     });
     addTearDown(client.close);
-    await recordSegment(tester, client: client);
+    await recordSegment(tester, client: client, reviewEnabled: true);
     final complete = tester
         .widget<FilledButton>(
           find.widgetWithIcon(FilledButton, Icons.done_all_outlined),
@@ -1056,7 +1151,7 @@ void main() {
     expect(feedback['achievementStatus'], 'met');
     expect(find.text('达标'), findsOneWidget);
     expect(find.text('AI 表达点评'), findsOneWidget);
-    expect(find.text('孩子的表达'), findsOneWidget);
+    expect(find.text('小猫坐在窗前。'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
     await tester.tap(find.text('第 1 段录音'));
     await waitUntil(
@@ -1069,21 +1164,21 @@ void main() {
     expect(repository.completedSaves, 1);
   });
 
-  testWidgets('主动清空转写文字后不能完成或请求点评，录音仍保留', (tester) async {
+  testWidgets('主动清空转写文字后不能完成或本地验收，录音仍保留', (tester) async {
     var requests = 0;
     final client = MockClient((_) async {
       requests++;
       return http.Response('', 500);
     });
     addTearDown(client.close);
-    await recordSegment(tester, client: client);
-    expect(find.text('5 字'), findsOneWidget);
+    await recordSegment(tester, client: client, transcript: '孩子的表达');
+    expect(find.text('5 字'), findsAtLeastNWidgets(1));
     await tester.enterText(find.byType(TextField), '');
     await waitUntil(
       tester,
       () => HiveBoxes.pictureStoryPractice.values.single.answerText.isEmpty,
     );
-    expect(find.text('0 字'), findsOneWidget);
+    expect(find.text('0 字'), findsAtLeastNWidgets(1));
     await tester.tap(find.byTooltip('完成练习').first);
     await tester.pump();
     await tester.scrollUntilVisible(
@@ -1100,7 +1195,7 @@ void main() {
     expect(requests, 0);
   });
 
-  testWidgets('短答案由视觉内容验收，不因有效字数少而出现绕过确认', (tester) async {
+  testWidgets('短答案按具体画面内容验收，不因有效字数少而出现绕过确认', (tester) async {
     var requests = 0;
     final client = MockClient((_) async {
       requests++;
@@ -1111,11 +1206,11 @@ void main() {
       );
     });
     addTearDown(client.close);
-    await recordSegment(tester, client: client);
-    await tester.enterText(find.byType(TextField), '猫');
+    await recordSegment(tester, client: client, reviewEnabled: true);
+    await tester.enterText(find.byType(TextField), '小猫');
     await waitUntil(
       tester,
-      () => HiveBoxes.pictureStoryPractice.values.single.answerText == '猫',
+      () => HiveBoxes.pictureStoryPractice.values.single.answerText == '小猫',
     );
     await tester.runAsync(() => tester.tap(find.byTooltip('完成练习').first));
     await waitUntil(tester, () => find.text('练习已完成').evaluate().isNotEmpty);
@@ -1135,7 +1230,7 @@ void main() {
       requests++;
       final response = requests == 1
           ? _feedbackResponseFor('哈哈哈哈', met: false)
-          : _feedbackResponseFor('小猫在窗前。');
+          : _feedbackResponseFor('小猫坐在窗前。');
       return http.Response(
         response,
         200,
@@ -1143,7 +1238,7 @@ void main() {
       );
     });
     addTearDown(client.close);
-    await recordSegment(tester, client: client);
+    await recordSegment(tester, client: client, reviewEnabled: true);
     await tester.enterText(find.byType(TextField), '哈哈哈哈');
     await waitUntil(
       tester,
@@ -1158,10 +1253,11 @@ void main() {
     expect(repository.completedSaves, 0);
     expect(activityRepository.records, isEmpty);
 
-    await tester.enterText(find.byType(TextField), '小猫在窗前。');
+    await tester.enterText(find.byType(TextField), '小猫坐在窗前。');
     await waitUntil(
       tester,
-      () => HiveBoxes.pictureStoryPractice.values.single.answerText == '小猫在窗前。',
+      () =>
+          HiveBoxes.pictureStoryPractice.values.single.answerText == '小猫坐在窗前。',
     );
     await tester.runAsync(() => tester.tap(find.byTooltip('完成练习').first));
     await waitUntil(tester, () => find.text('练习已完成').evaluate().isNotEmpty);
@@ -1170,45 +1266,79 @@ void main() {
     expect(activityRepository.records, hasLength(1));
   });
 
-  testWidgets('模型暂不可用时保留草稿，恢复后可重试并完成', (tester) async {
+  testWidgets('未配置点评模型时本地验收仍可完成练习', (tester) async {
+    await recordSegment(tester, reviewEnabled: true);
+    await tester.runAsync(() => tester.tap(find.byTooltip('完成练习').first));
+    await waitUntil(tester, () => find.text('练习已完成').evaluate().isNotEmpty);
+
+    final saved = HiveBoxes.pictureStoryPractice.values.single;
+    expect(saved.status, 'completed');
+    expect(
+      PictureStoryAchievementStatus.fromFeedbackJson(saved.feedbackJson),
+      PictureStoryAchievementStatus.met,
+    );
+    expect(jsonDecode(saved.feedbackJson)['source'], 'local');
+    expect(activityRepository.records, hasLength(1));
+  });
+
+  testWidgets('关闭 AI 评审时直接完成，不调用 AI 或本地验收', (tester) async {
     var requests = 0;
     final client = MockClient((_) async {
       requests++;
-      return requests == 1
-          ? http.Response('', 503)
-          : http.Response(
-              pictureStoryFeedbackResponse(),
-              200,
-              headers: {'content-type': 'application/json'},
-            );
+      return http.Response('', 503);
     });
     addTearDown(client.close);
-    await recordSegment(tester, client: client);
-
-    await tester.runAsync(() => tester.tap(find.byTooltip('完成练习').first));
-    await waitUntil(
-      tester,
-      () => find.textContaining('现在无法确认表达是否达标').evaluate().isNotEmpty,
-    );
-    expect(HiveBoxes.pictureStoryPractice.values.single.status, 'draft');
-    expect(repository.completedSaves, 0);
-    expect(activityRepository.records, isEmpty);
-    expect(
-      HiveBoxes.pictureStoryPractice.values.single.petRewardIntentJson,
-      isNull,
-    );
+    await recordSegment(tester, client: client, transcript: '今天天气很好，我们一起出门。');
 
     await tester.runAsync(() => tester.tap(find.byTooltip('完成练习').first));
     await waitUntil(tester, () => find.text('练习已完成').evaluate().isNotEmpty);
-    expect(requests, 2);
-    expect(HiveBoxes.pictureStoryPractice.values.single.status, 'completed');
-    expect(
-      PictureStoryAchievementStatus.fromFeedbackJson(
-        HiveBoxes.pictureStoryPractice.values.single.feedbackJson,
-      ),
-      PictureStoryAchievementStatus.met,
-    );
+
+    final saved = HiveBoxes.pictureStoryPractice.values.single;
+    expect(requests, 0);
+    expect(saved.status, 'completed');
+    expect(saved.feedbackJson, isEmpty);
+    expect(find.text('达标情况'), findsNothing);
+    expect(find.text('正在 AI 评审这段表达…'), findsNothing);
     expect(activityRepository.records, hasLength(1));
+  });
+
+  testWidgets('AI 点评请求失败时回退本地验收，不丢失完成能力', (tester) async {
+    var requests = 0;
+    final client = MockClient((_) async {
+      requests++;
+      return http.Response('', 503);
+    });
+    addTearDown(client.close);
+    await recordSegment(tester, client: client, reviewEnabled: true);
+    await tester.runAsync(() => tester.tap(find.byTooltip('完成练习').first));
+    await waitUntil(tester, () => find.text('练习已完成').evaluate().isNotEmpty);
+
+    final saved = HiveBoxes.pictureStoryPractice.values.single;
+    expect(requests, 1);
+    expect(saved.status, 'completed');
+    expect(jsonDecode(saved.feedbackJson)['source'], 'local');
+    expect(activityRepository.records, hasLength(1));
+  });
+
+  testWidgets('AI 暂无法判断时回退本地验收', (tester) async {
+    var requests = 0;
+    final client = MockClient((_) async {
+      requests++;
+      return http.Response(
+        _feedbackResponseFor('小猫坐在窗前。', pictureStatus: 'uncertain'),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+    addTearDown(client.close);
+    await recordSegment(tester, client: client, reviewEnabled: true);
+    await tester.runAsync(() => tester.tap(find.byTooltip('完成练习').first));
+    await waitUntil(tester, () => find.text('练习已完成').evaluate().isNotEmpty);
+
+    final saved = HiveBoxes.pictureStoryPractice.values.single;
+    expect(requests, 1);
+    expect(saved.status, 'completed');
+    expect(jsonDecode(saved.feedbackJson)['source'], 'local');
   });
 
   testWidgets('实时识别、最终转写和手动修改同步更新字数，保存原转写', (tester) async {
@@ -1239,26 +1369,11 @@ void main() {
   });
 
   testWidgets('完成保存失败保留草稿及重试，成功后才显示结果', (tester) async {
-    final response = Completer<http.Response>();
-    final requestStarted = Completer<void>();
-    final client = MockClient((_) {
-      if (!requestStarted.isCompleted) requestStarted.complete();
-      return response.future;
-    });
-    addTearDown(client.close);
-    await recordSegment(tester, client: client);
-    await tester.runAsync(() => tester.tap(find.byTooltip('完成练习').first));
-    await waitUntil(tester, () => requestStarted.isCompleted);
     final pending = Completer<void>();
-    repository.nextSave = pending;
-    repository.failHeldSave = true;
-    response.complete(
-      http.Response(
-        pictureStoryFeedbackResponse(),
-        200,
-        headers: {'content-type': 'application/json'},
-      ),
-    );
+    repository.nextCompletedSave = pending;
+    repository.failCompletedSave = true;
+    await recordSegment(tester);
+    await tester.runAsync(() => tester.tap(find.byTooltip('完成练习').first));
     await waitUntil(tester, () => repository.held.isNotEmpty);
     expect(tester.widget<TextField>(find.byType(TextField)).readOnly, isTrue);
     pending.complete();
@@ -1274,25 +1389,10 @@ void main() {
   });
 
   testWidgets('完成写入前退后台取消旧结果，回来可重新完成', (tester) async {
-    final response = Completer<http.Response>();
-    final requestStarted = Completer<void>();
-    final client = MockClient((_) {
-      if (!requestStarted.isCompleted) requestStarted.complete();
-      return response.future;
-    });
-    addTearDown(client.close);
-    await recordSegment(tester, client: client);
     final pending = Completer<void>();
+    repository.nextCompletedSave = pending;
+    await recordSegment(tester);
     await tester.runAsync(() => tester.tap(find.byTooltip('完成练习').first));
-    await waitUntil(tester, () => requestStarted.isCompleted);
-    repository.nextSave = pending;
-    response.complete(
-      http.Response(
-        pictureStoryFeedbackResponse(),
-        200,
-        headers: {'content-type': 'application/json'},
-      ),
-    );
     await waitUntil(tester, () => repository.held.isNotEmpty);
     await background(tester);
     pending.complete();
@@ -1305,90 +1405,24 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('家长锁定时练习反馈仍保存成功备用模型，下次直接读取已成功的选择', (tester) async {
-    final settings = SettingsRepository();
-    await tester.runAsync(() async {
-      await unlockParentForTesting();
-      for (final (id, model) in [
-        ('bad', 'gpt-4o-bad'),
-        ('good', 'gpt-4o-mini'),
-      ]) {
-        await settings.saveLlmProviderConfig(
-          id: id,
-          name: id,
-          baseUrl: 'https://$id.example.com/v1',
-          model: model,
-          apiKey: 'synthetic-$id-key',
-        );
-      }
-      await settings.setScenarioSelection(
-        LlmScenario.assistant,
-        providerId: 'bad',
-        model: 'gpt-4o-bad',
-      );
-      await settings.setScenarioSelection(
-        LlmScenario.pictureStoryFeedback,
-        providerId: 'bad',
-        model: 'gpt-4o-bad',
-      );
-      lockParentForTesting();
-    });
-    final requests = <(String, String)>[];
-    final client = MockClient((request) async {
-      final body = jsonDecode(request.body) as Map<String, dynamic>;
-      requests.add((request.url.host, body['model'] as String));
-      if (request.url.host == 'bad.example.com') return http.Response('', 503);
-      return http.Response.bytes(
-        utf8.encode(pictureStoryFeedbackResponse()),
-        200,
-      );
-    });
-    addTearDown(client.close);
-    await recordSegment(tester, client: client, settings: settings);
-    await tester.runAsync(() => tester.tap(find.byTooltip('完成练习').first));
-    await waitUntil(
-      tester,
-      () => find.text('你说清了地点。再补充一个动作。').evaluate().isNotEmpty,
-    );
-    expect(find.text('你说清了地点。再补充一个动作。'), findsOneWidget);
-    expect(ParentAccessService.instance.isUnlocked, isFalse);
-    expect(requests, [
-      ('bad.example.com', 'gpt-4o-bad'),
-      ('good.example.com', 'gpt-4o-mini'),
-    ]);
-    expect(settings.llmActiveProviderId, 'bad');
-    expect(settings.providerIdForScenario(LlmScenario.assistant), 'bad');
-    expect(
-      settings.providerIdForScenario(LlmScenario.pictureStoryFeedback),
-      'good',
-    );
-    expect(
-      settings.modelForScenario(LlmScenario.pictureStoryFeedback),
-      'gpt-4o-mini',
-    );
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(PictureStoryPracticePage)),
-    );
-    expect(container.read(llmSelectionVersionProvider), 1);
-    final next = await tester.runAsync(
-      () => settings.readLlmConfigForScenario(LlmScenario.pictureStoryFeedback),
-    );
-    expect(next!.selection!.providerId, 'good');
-    expect(next.model, 'gpt-4o-mini');
-  });
-
-  testWidgets('验收通过后将同一份视觉反馈与完成记录一起保存', (tester) async {
+  testWidgets('AI 验收可接受本地规则未匹配的自然表达并保存同一份反馈', (tester) async {
+    const dynamicAnswer = '她在窗边观察外面。';
     var requests = 0;
     final client = MockClient((request) async {
       requests++;
       return http.Response(
-        pictureStoryFeedbackResponse(),
+        pictureStoryFeedbackResponse(answer: dynamicAnswer),
         200,
         headers: {'content-type': 'application/json'},
       );
     });
     addTearDown(client.close);
-    await recordSegment(tester, client: client);
+    await recordSegment(
+      tester,
+      client: client,
+      reviewEnabled: true,
+      transcript: dynamicAnswer,
+    );
     await tester.runAsync(() => tester.tap(find.byTooltip('完成练习').first));
     await waitUntil(
       tester,
@@ -1403,7 +1437,7 @@ void main() {
     expect(feedback['source'], 'vision');
     expect(feedback['achievementStatus'], 'met');
     expect(feedback['answer'], saved.answerText);
-    expect(find.text('你说清了地点。再补充一个动作。'), findsOneWidget);
+    expect(find.text('AI 表达点评'), findsOneWidget);
     expect(activityRepository.records, hasLength(1));
   });
   testWidgets('删除片段保存失败保留文本和音频，重试成功才删除', (tester) async {
@@ -1412,30 +1446,26 @@ void main() {
     final held = Completer<void>();
     repository.nextSave = held;
     repository.failHeldSave = true;
-    final button = find.byTooltip('删除这段');
+    final button = find.widgetWithIcon(IconButton, Icons.delete_outline);
     await tester.ensureVisible(button);
-    await tester.tap(button);
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(
       tester
           .widget<IconButton>(
-            find.ancestor(of: button, matching: find.byType(IconButton)),
+            find.widgetWithIcon(IconButton, Icons.delete_outline),
           )
           .onPressed,
-      isNull,
+      isNotNull,
     );
+    await tester.tap(button);
+    await tester.pump();
+    expect(tester.widget<IconButton>(button).onPressed, isNull);
     expect(tester.widget<TextField>(find.byType(TextField)).readOnly, isTrue);
     expect(audio.deleted, isEmpty);
     held.complete();
     await waitUntil(
       tester,
-      () =>
-          tester
-              .widget<IconButton>(
-                find.ancestor(of: button, matching: find.byType(IconButton)),
-              )
-              .onPressed !=
-          null,
+      () => tester.widget<IconButton>(button).onPressed != null,
     );
     expect(
       HiveBoxes.pictureStoryPractice.values.single.segmentsJson,
@@ -1443,7 +1473,7 @@ void main() {
     );
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      '孩子的表达',
+      '小猫坐在窗前。',
     );
     expect(audio.deleted, isEmpty);
     expect(find.text('已删除这一段录音'), findsNothing);
@@ -1473,14 +1503,24 @@ void main() {
           prepareAudio!.complete();
         }
       });
-      await tester.ensureVisible(find.byIcon(Icons.play_circle_outline));
-      await tester.tap(find.byIcon(Icons.play_circle_outline));
+      final playButton = find.widgetWithIcon(
+        IconButton,
+        Icons.play_circle_outline,
+      );
+      await tester.ensureVisible(playButton);
+      await tester.pumpAndSettle();
+      await tester.tap(playButton);
       await waitUntil(
         tester,
         () => playerCalls.contains(preparing ? 'setSourceUrl' : 'resume'),
       );
       final stops = playerCalls.where((call) => call == 'stop').length;
-      await tester.tap(find.byTooltip('删除这段'));
+      final deleteButton = find.widgetWithIcon(
+        IconButton,
+        Icons.delete_outline,
+      );
+      await tester.ensureVisible(deleteButton);
+      await tester.tap(deleteButton);
       await waitUntil(tester, () => audio.deleted.isNotEmpty);
       expect(
         playerCalls.where((call) => call == 'stop').length,
@@ -1518,19 +1558,18 @@ void main() {
       final original = HiveBoxes.pictureStoryPractice.values.single.segments;
       final recordId = HiveBoxes.pictureStoryPractice.values.single.id;
       final answerSection = find.byKey(
-        ValueKey(
-          'picture-story-practice-answer-$recordId-${original[removedIndex].id}',
-        ),
+        ValueKey('picture-story-practice-answer-$recordId-free-narration'),
       );
       await tester.ensureVisible(answerSection);
-      await tester.tap(answerSection);
       await tester.pumpAndSettle();
-      final button = find.descendant(
-        of: answerSection,
-        matching: find.byTooltip('删除这段'),
-      );
+      final button = find
+          .descendant(
+            of: answerSection,
+            matching: find.widgetWithIcon(IconButton, Icons.delete_outline),
+          )
+          .at(removedIndex);
       await tester.ensureVisible(button);
-      await tester.pump();
+      await tester.pumpAndSettle();
       await tester.tap(button);
       await waitUntil(tester, () => audio.deleted.length == 1);
       await tester.ensureVisible(find.widgetWithText(FilledButton, '说一说'));
@@ -1556,8 +1595,10 @@ void main() {
         HiveBoxes.pictureStoryPractice.values.single.segments.single.audioPath;
     final held = Completer<void>();
     repository.nextSave = held;
-    await tester.ensureVisible(find.byTooltip('删除这段'));
-    await tester.tap(find.byTooltip('删除这段'));
+    final button = find.widgetWithIcon(IconButton, Icons.delete_outline);
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
     await tester.pump();
     await background(tester);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -1571,8 +1612,10 @@ void main() {
   testWidgets('记录删除成功但音频清理失败时不恢复错误引用', (tester) async {
     await recordSegment(tester);
     audio.failDelete = true;
-    await tester.ensureVisible(find.byTooltip('删除这段'));
-    await tester.tap(find.byTooltip('删除这段'));
+    final button = find.widgetWithIcon(IconButton, Icons.delete_outline);
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
     await waitUntil(
       tester,
       () => find.text('片段已删除，但录音文件清理失败').evaluate().isNotEmpty,

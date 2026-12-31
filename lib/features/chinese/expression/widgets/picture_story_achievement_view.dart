@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:poemath/core/theme/spacing_tokens.dart';
 import 'package:poemath/data/models/picture_story_evaluation.dart';
 
-/// 达标状态与 AI 文字点评分开呈现，旧结果缺少状态时保留未评估语义。
+/// 达标状态与文字点评分开呈现，旧结果缺少状态时保留未评估语义。
 class PictureStoryAchievementView extends StatelessWidget {
   const PictureStoryAchievementView({super.key, required this.feedbackJson});
 
@@ -10,6 +10,7 @@ class PictureStoryAchievementView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (feedbackJson.trim().isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final status = PictureStoryAchievementStatus.fromFeedbackJson(feedbackJson);
     final (icon, color, description) = switch (status) {
@@ -26,7 +27,7 @@ class PictureStoryAchievementView extends StatelessWidget {
       PictureStoryAchievementStatus.pending => (
         Icons.hourglass_empty,
         theme.colorScheme.onSurfaceVariant,
-        '本次暂未获得明确结论，可以修改表达后重新点评。',
+        '本次暂时无法确认，可以修改表达后重新检查。',
       ),
       PictureStoryAchievementStatus.unassessed => (
         Icons.history_outlined,

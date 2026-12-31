@@ -172,6 +172,8 @@ class SettingsRepository {
   static const String _keySoundEnabled = 'sound_enabled';
   static const String _keyHapticEnabled = 'haptic_enabled';
   static const String pageAnimationsEnabledKey = 'page_animations_enabled';
+  static const String pictureStoryAiReviewEnabledKey =
+      'picture_story_ai_review_enabled';
   static const String speechRecognitionModeKey =
       SpeechRecognitionSettings.speechRecognitionModeKey;
   static const String speechRecognitionConsentPrefix =
@@ -656,6 +658,16 @@ class SettingsRepository {
       _aiPromptSettings.resetAssistantPrompt();
 
   // ============ 每日目标 ============
+
+  /// 看图说话完成时是否使用 AI 评审；旧设置默认关闭评审。
+  bool get pictureStoryAiReviewEnabled {
+    final value = HiveBoxes.settings.get(pictureStoryAiReviewEnabledKey);
+    return value is bool ? value : false;
+  }
+
+  Future<void> setPictureStoryAiReviewEnabled(bool enabled) async {
+    await HiveBoxes.settings.put(pictureStoryAiReviewEnabledKey, enabled);
+  }
 
   /// 每日诗词背诵目标（默认 1 首）
   int get dailyPoemGoal => _boundedInt(_keyDailyPoemGoal, 1);

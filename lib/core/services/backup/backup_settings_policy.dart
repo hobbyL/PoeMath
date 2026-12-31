@@ -64,6 +64,7 @@ class BackupSettingsPolicy {
     'theme_mode': 'string', // 外观模式 system/light/dark
     'active_subject': 'string', // AppSubject.name，由 SettingsConstraints 校验
     SettingsRepository.pageAnimationsEnabledKey: 'bool', // 页面动画开关，跨设备用户偏好
+    SettingsRepository.pictureStoryAiReviewEnabledKey: 'bool', // 看图说话完成 AI 评审开关
     'sound_enabled': 'bool', // 音效开关
     CompletionSound.settingsKey: 'string', // 练习完成提示音，跨设备用户偏好
     AnswerFeedbackSound.settingsKey: 'string', // 答题反馈音，跨设备用户偏好

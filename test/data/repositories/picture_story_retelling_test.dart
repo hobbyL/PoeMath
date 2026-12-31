@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:poemath/core/services/backup_service.dart';
+import 'package:poemath/core/services/picture_story_local_evaluator.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/models/picture_story_evaluation.dart';
@@ -171,6 +172,25 @@ void main() {
     expect(current.takes.first.feedbackJson, original.feedbackJson);
   });
 
+  test('关闭评审时重讲仍可保存完成口述，点评为空', () async {
+    final savedDraft = await repo.saveRetellingDraft(
+      original,
+      draft(),
+      check: () {},
+    );
+
+    final completed = await repo.completeRetelling(
+      savedDraft,
+      feedbackJson: null,
+      check: () {},
+    );
+
+    expect(completed.status, 'completed');
+    expect(completed.feedbackJson, isEmpty);
+    expect(completed.retellingDraftJson, isNull);
+    expect(completed.takes.last.answerText, '第二遍完整口述');
+  });
+
   test('重讲只有对应原话的达标视觉反馈才能完成归档', () async {
     final saved = await repo.saveRetellingDraft(
       original,
@@ -210,6 +230,53 @@ void main() {
     expect(completed.answerText, '第二遍完整口述');
     expect(
       PictureStoryAchievementStatus.fromFeedbackJson(completed.feedbackJson),
+      PictureStoryAchievementStatus.met,
+    );
+  });
+
+  test('重讲本地事实匹配反馈绑定当前答案后可以完成归档', () async {
+    var saved = await repo.saveRetellingDraft(original, draft(), check: () {});
+    final storedPrompt = repo.findPrompt(
+      saved.promptId,
+      version: saved.promptVersion,
+    )!;
+    final fact = storedPrompt.sceneFacts.first;
+    final evaluablePrompt = storedPrompt.copyWith(
+      localEvaluationFacts: [
+        PictureStoryLocalEvaluationFact(fact: fact, phrases: [fact]),
+      ],
+    );
+    final answer = fact;
+    saved = await repo.saveRetellingDraft(
+      saved,
+      saved.retellingDraft!.copyWith(
+        segments: [segment('second-audio', answer)],
+      ),
+      check: () {},
+    );
+    final localFeedback = PictureStoryLocalEvaluator.evaluate(
+      prompt: evaluablePrompt,
+      answer: answer,
+    );
+
+    expect(jsonDecode(localFeedback)['source'], 'local');
+    expect(
+      PictureStoryAchievementStatus.fromFeedbackJson(localFeedback),
+      PictureStoryAchievementStatus.met,
+    );
+    final completed = await repo.completeRetelling(
+      saved,
+      feedbackJson: localFeedback,
+      check: () {},
+    );
+
+    expect(completed.answerText, answer);
+    expect(completed.takes.last.answerText, answer);
+    expect(completed.takes.last.feedbackJson, localFeedback);
+    expect(
+      PictureStoryAchievementStatus.fromFeedbackJson(
+        completed.takes.last.feedbackJson,
+      ),
       PictureStoryAchievementStatus.met,
     );
   });

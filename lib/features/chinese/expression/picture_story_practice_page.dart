@@ -1,8 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ui' as ui;
+import 'dart:typed_data';
 
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
@@ -11,11 +12,12 @@ import 'package:go_router/go_router.dart';
 import 'package:poemath/core/routing/app_routes.dart';
 import 'package:poemath/core/routing/page_transitions.dart';
 
+import 'package:poemath/core/services/llm/llm_explain_providers.dart';
 import 'package:poemath/core/services/speech/preferred_speech_recognition_service.dart';
 import 'package:poemath/core/services/speech/speech_recognition_models.dart';
 import 'package:poemath/core/services/speech/tencent_speech_recognition_service.dart';
-import 'package:poemath/core/services/llm/llm_explain_providers.dart';
 import 'package:poemath/core/services/picture_story_feedback_service.dart';
+import 'package:poemath/core/services/picture_story_local_evaluator.dart';
 import 'package:poemath/data/models/picture_story_evaluation.dart';
 import 'package:poemath/core/theme/spacing_tokens.dart';
 import 'package:poemath/core/theme/typography_tokens.dart';
@@ -34,10 +36,10 @@ import 'package:poemath/data/repositories/picture_story_repository.dart';
 import 'package:poemath/features/chinese/expression/picture_story_audio_service.dart';
 import 'package:poemath/features/chinese/expression/picture_story_review_page.dart';
 import 'package:poemath/features/chinese/expression/providers/picture_story_providers.dart';
-import 'package:poemath/features/chinese/expression/widgets/picture_story_illustration.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_guidance.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_feedback.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_image_view.dart';
+import 'package:poemath/features/chinese/expression/widgets/picture_story_illustration.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_takes_view.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_text_area.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_scene_scaffold.dart';
@@ -73,7 +75,7 @@ class _PictureStoryPracticePageState
   StreamSubscription<String>? _transcriptSubscription;
   StreamSubscription<void>? _playbackSubscription;
   SpeechRecognitionService? _speech;
-  PictureStoryFeedbackService? _feedbackService;
+  PictureStoryFeedbackService? _feedback;
   PictureStoryPracticeRecord? _record;
   PictureStoryPracticeRecord? _savedRecord;
   bool get _completed =>
@@ -100,6 +102,7 @@ class _PictureStoryPracticePageState
   bool _processing = false;
   int? _recordingQuestionIndex;
   bool _finishing = false;
+  bool _evaluating = false;
   bool _deleting = false;
   bool _showHints = true;
   bool _usedHints = false;
@@ -310,8 +313,9 @@ class _PictureStoryPracticePageState
 
   void _invalidateRecording() {
     ++_generation;
+    _feedback?.cancel();
+    _feedback = null;
     _recordingQuestionIndex = null;
-    _feedbackService?.cancel();
     _timer?.cancel();
     _timer = null;
     final subscription = _transcriptSubscription;
@@ -639,17 +643,137 @@ class _PictureStoryPracticePageState
 
   void _showAcceptanceFeedback(String feedbackJson) {
     final status = PictureStoryAchievementStatus.fromFeedbackJson(feedbackJson);
+    final source = _feedbackSource(feedbackJson);
     setState(() {
       _acceptanceFeedbackJson = feedbackJson;
       _message = switch (status) {
         PictureStoryAchievementStatus.notMet =>
-          '整体表达还需要补充或调整。请参考下面的点评修改后，再点“完成练习”重新验收。漏答引导题本身不会导致失败。',
+          source == 'vision'
+              ? 'AI 点评认为整体表达还需要补充或调整。请参考下面的点评修改后，再点“完成练习”重新验收。漏答引导题本身不会导致失败。'
+              : '整体表达还需要补充或调整。请参考下面的点评修改后，再点“完成练习”重新验收。漏答引导题本身不会导致失败。',
         PictureStoryAchievementStatus.pending ||
         PictureStoryAchievementStatus.unassessed =>
-          '现在无法确认表达是否达标。录音和文字已保留，请检查网络或看图点评模型，恢复后再点“完成练习”重试。',
+          source == 'vision'
+              ? 'AI 暂时无法确认这段表达是否贴合题图。录音和文字已保留，请参考点评修改后重试。'
+              : '题目缺少可用的画面事实，暂时无法本地验收。录音和文字已保留，请补充题目观察提示后重试。',
         PictureStoryAchievementStatus.met => '',
       };
     });
+  }
+
+  String? _feedbackSource(String feedbackJson) {
+    try {
+      final decoded = jsonDecode(feedbackJson);
+      return decoded is Map<String, dynamic>
+          ? decoded['source'] as String?
+          : null;
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<Uint8List?> _visionImage() async {
+    final prompt = _prompt;
+    if (prompt == null) return null;
+    if (prompt.image.isLocal) {
+      return ref
+          .read(pictureStoryImageServiceProvider)
+          .readForVision(prompt.image.value);
+    }
+    return PictureStoryIllustration.renderForVision(
+      kind: prompt.image.value,
+      scheme: Theme.of(context).colorScheme,
+    );
+  }
+
+  ({Map<String, String> answersByQuestion, String unassignedAnswer})
+  _answersForFeedback() {
+    final prompt = _prompt;
+    if (prompt == null) {
+      return (
+        answersByQuestion: const {},
+        unassignedAnswer: _record?.answerText ?? '',
+      );
+    }
+    final grouped = <String, List<String>>{
+      for (var index = 0; index < prompt.questions.length; index++)
+        '${index + 1}': <String>[],
+    };
+    final unassigned = <String>[];
+    for (final segment in _segments) {
+      final text = segment.answerText.trim();
+      if (text.isEmpty) continue;
+      final index = segment.questionIndex;
+      if (index != null && index >= 0 && index < prompt.questions.length) {
+        grouped['${index + 1}']!.add(text);
+      } else {
+        unassigned.add(text);
+      }
+    }
+    return (
+      answersByQuestion: {
+        for (final entry in grouped.entries) entry.key: entry.value.join('\n'),
+      },
+      unassignedAnswer: unassigned.join('\n'),
+    );
+  }
+
+  Future<String> _evaluateCompletionFeedback({required int generation}) async {
+    final prompt = _prompt!;
+    final answer = _record!.answerText;
+    final localFeedback = PictureStoryLocalEvaluator.evaluate(
+      prompt: prompt,
+      answer: answer,
+    );
+    if (!_current(generation)) return localFeedback;
+
+    final answers = _answersForFeedback();
+    final service = _feedback = PictureStoryFeedbackService(
+      settings: ref.read(settingsRepositoryProvider),
+      httpClient: ref.read(llmExplainHttpClientProvider),
+      onSelectionChanged: () {
+        if (_current(generation)) {
+          ref.read(llmSelectionVersionProvider.notifier).state++;
+        }
+      },
+    );
+    try {
+      Uint8List? image;
+      try {
+        image = await _visionImage();
+      } on Object {
+        // 题图读取失败时继续走本地兜底，表达仍可完成或保留重试状态。
+      }
+      if (!_current(generation)) return localFeedback;
+      final aiFeedback = await service.evaluate(
+        prompt: prompt,
+        answer: answer,
+        image: image,
+        answersByQuestion: answers.answersByQuestion,
+        unassignedAnswer: answers.unassignedAnswer,
+        isActive: () => _current(generation),
+      );
+      if (!_current(generation)) return localFeedback;
+      if (_feedbackSource(aiFeedback) == 'vision') {
+        final status = PictureStoryAchievementStatus.fromFeedbackJson(
+          aiFeedback,
+        );
+        // 模型明确给出结论时采用动态点评。模型只说“暂无法判断”时，
+        // 交回本地规则，避免一次不确定响应阻断完成流程。
+        if (status == PictureStoryAchievementStatus.met ||
+            status == PictureStoryAchievementStatus.notMet) {
+          return aiFeedback;
+        }
+      }
+    } on Object {
+      // AI 服务失败时不丢失本地可验收能力。
+    } finally {
+      if (identical(_feedback, service)) {
+        service.cancel();
+        _feedback = null;
+      }
+    }
+    return localFeedback;
   }
 
   Future<void> _complete() async {
@@ -665,29 +789,30 @@ class _PictureStoryPracticePageState
       await _completeRetelling();
       return;
     }
+    final useAiReview = ref
+        .read(settingsRepositoryProvider)
+        .pictureStoryAiReviewEnabled;
     setState(() {
       _finishing = true;
+      _evaluating = useAiReview;
       _message = null;
       _acceptanceFeedbackJson = null;
     });
     try {
-      // Persist the current answer before the network request so an unavailable
-      // evaluator can never leave the user's only copy in page memory.
+      // Persist the current answer before review so a failed completion write
+      // cannot leave the user's only copy in page memory.
       if (!await _saveDraft(generation: generation) || !_current(generation)) {
         return;
       }
-      final image = await _captureIllustration();
-      if (!_current(generation)) return;
-      final aiFeedback = await _generateAiFeedback(
-        prompt: _prompt!,
-        generation: generation,
-        image: image,
-      );
-      if (!_current(generation) || aiFeedback == null) return;
-      if (PictureStoryAchievementStatus.fromFeedbackJson(aiFeedback) !=
-          PictureStoryAchievementStatus.met) {
-        _showAcceptanceFeedback(aiFeedback);
-        return;
+      String? feedback;
+      if (useAiReview) {
+        feedback = await _evaluateCompletionFeedback(generation: generation);
+        if (!_current(generation)) return;
+        if (PictureStoryAchievementStatus.fromFeedbackJson(feedback) !=
+            PictureStoryAchievementStatus.met) {
+          _showAcceptanceFeedback(feedback);
+          return;
+        }
       }
 
       final completed = _record!.copy();
@@ -695,8 +820,7 @@ class _PictureStoryPracticePageState
       completed.status = 'completed';
       completed.completedAt = DateTime.now();
       completed.usedHints = _usedHints;
-      // The successful acceptance result is also the saved AI feedback.
-      completed.feedbackJson = aiFeedback;
+      completed.feedbackJson = feedback ?? '';
       completed.petRewardIntentJson ??= ref
           .read(learningActivityRepositoryProvider)
           .capturePetReward(
@@ -719,14 +843,23 @@ class _PictureStoryPracticePageState
       _record = completed;
       await _recordExpressionActivity(completed);
     } finally {
-      if (_current(generation)) setState(() => _finishing = false);
+      if (_current(generation)) {
+        setState(() {
+          _finishing = false;
+          _evaluating = false;
+        });
+      }
     }
   }
 
   Future<void> _completeRetelling() async {
     final generation = _generation;
+    final useAiReview = ref
+        .read(settingsRepositoryProvider)
+        .pictureStoryAiReviewEnabled;
     setState(() {
       _finishing = true;
+      _evaluating = useAiReview;
       _message = null;
       _acceptanceFeedbackJson = null;
     });
@@ -734,19 +867,15 @@ class _PictureStoryPracticePageState
       if (!await _saveDraft(generation: generation) || !_current(generation)) {
         return;
       }
-      if (!_current(generation)) return;
-      final image = await _captureIllustration();
-      if (!_current(generation)) return;
-      final feedback = await _generateAiFeedback(
-        prompt: _prompt!,
-        generation: generation,
-        image: image,
-      );
-      if (!_current(generation) || feedback == null) return;
-      if (PictureStoryAchievementStatus.fromFeedbackJson(feedback) !=
-          PictureStoryAchievementStatus.met) {
-        _showAcceptanceFeedback(feedback);
-        return;
+      String? feedback;
+      if (useAiReview) {
+        feedback = await _evaluateCompletionFeedback(generation: generation);
+        if (!_current(generation)) return;
+        if (PictureStoryAchievementStatus.fromFeedbackJson(feedback) !=
+            PictureStoryAchievementStatus.met) {
+          _showAcceptanceFeedback(feedback);
+          return;
+        }
       }
       final completed = await _repository.completeRetelling(
         _parentRecord!,
@@ -773,12 +902,17 @@ class _PictureStoryPracticePageState
       if (_current(generation)) {
         setState(
           () => _message = _retellingDraft == null
-              ? '这遍表达已保存，点评未能保存，可稍后重试。'
+              ? '这遍表达已保存，完成记录未能保存，可稍后重试。'
               : '这遍表达暂未完成保存，已录内容保留，请重试。',
         );
       }
     } finally {
-      if (_current(generation)) setState(() => _finishing = false);
+      if (_current(generation)) {
+        setState(() {
+          _finishing = false;
+          _evaluating = false;
+        });
+      }
     }
   }
 
@@ -889,88 +1023,6 @@ class _PictureStoryPracticePageState
     } finally {
       if (identical(_exitDraftSave, tracked)) _exitDraftSave = null;
     }
-  }
-
-  Future<Uint8List?> _captureIllustration() async {
-    final prompt = _prompt;
-    if (!mounted || prompt == null) return null;
-    if (prompt.image.isLocal) {
-      try {
-        // AI 使用完整的永久图片，不采集列表裁切或图片加载占位。
-        return await ref
-            .read(pictureStoryImageServiceProvider)
-            .readForVision(prompt.image.value);
-      } on Object catch (error, stackTrace) {
-        AppLogger.e(
-          '读取评价题图失败',
-          tag: 'PictureStory',
-          error: error,
-          stackTrace: stackTrace,
-        );
-        return null;
-      }
-    }
-    try {
-      return await PictureStoryIllustration.renderForVision(
-        kind: prompt.image.value,
-        scheme: Theme.of(context).colorScheme,
-      );
-    } on Object catch (error, stackTrace) {
-      AppLogger.e(
-        '看图说话图片采集失败',
-        tag: 'PictureStory',
-        error: error,
-        stackTrace: stackTrace,
-      );
-      return null;
-    }
-  }
-
-  Future<String?> _generateAiFeedback({
-    required PictureStoryPrompt prompt,
-    required int generation,
-    required Uint8List? image,
-  }) async {
-    final service = _feedbackService = PictureStoryFeedbackService(
-      settings: ref.read(settingsRepositoryProvider),
-      httpClient: ref.read(llmExplainHttpClientProvider),
-      onSelectionChanged: () {
-        if (_current(generation)) {
-          ref.read(llmSelectionVersionProvider.notifier).state++;
-        }
-      },
-    );
-    final answer = _record!.answerText;
-    Map<String, String>? answersByQuestion;
-    String? unassignedAnswer;
-    if (_guided) {
-      final grouped = List.generate(prompt.questions.length, (_) => <String>[]);
-      final unassigned = <String>[];
-      for (final segment in _segments) {
-        final text = segment.answerText.trim();
-        if (text.isEmpty) continue;
-        final index = segment.questionIndex;
-        if (index == null || index < 0 || index >= grouped.length) {
-          unassigned.add(text);
-        } else {
-          grouped[index].add(text);
-        }
-      }
-      answersByQuestion = {
-        for (var index = 0; index < grouped.length; index++)
-          '${index + 1}': grouped[index].join('\n'),
-      };
-      unassignedAnswer = unassigned.join('\n');
-    }
-    if (!_current(generation)) return null;
-    return service.evaluate(
-      prompt: prompt,
-      answer: answer,
-      image: image,
-      isActive: () => _current(generation),
-      answersByQuestion: answersByQuestion,
-      unassignedAnswer: unassignedAnswer,
-    );
   }
 
   Future<void> _play(PictureStorySegment segment) async {
@@ -1335,114 +1387,185 @@ class _PictureStoryPracticePageState
       minimumSize: const Size(0, SpacingTokens.minTapTarget),
       padding: const EdgeInsets.all(SpacingTokens.sm),
     );
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
     return AppScaffold(
       backgroundScene: PineInkScene.study,
       appBar: AppBar(title: const Text('本次表达')),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(SpacingTokens.md),
-          children: [
-            ColoredCard(
-              color: theme.colorScheme.primary,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        child: landscape
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('练习已完成', style: theme.textTheme.titleLarge),
-                  Text(prompt.title, style: theme.textTheme.titleMedium),
-                  const SizedBox(height: SpacingTokens.sm),
-                  PictureStoryTakesView(
-                    record: record,
-                    playingId: _playingId,
-                    onPlay: (segment) => _play(segment),
-                    onSelectionChanged: () => unawaited(_stopPlayback()),
+                  Expanded(
+                    flex: 2,
+                    child: Padding(
+                      padding: const EdgeInsets.all(SpacingTokens.md),
+                      child: _resultImage(theme, prompt),
+                    ),
                   ),
-                  if (_finishing) ...[
-                    const SizedBox(height: SpacingTokens.sm),
-                    const LinearProgressIndicator(semanticsLabel: '正在保存完成记录'),
-                    const Text('验收通过，正在记录本次练习…'),
-                  ],
-                  const SizedBox(height: SpacingTokens.md),
-                  IntrinsicHeight(
-                    child: Row(
+                  const VerticalDivider(width: SpacingTokens.md),
+                  Expanded(
+                    flex: 3,
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Expanded(
-                          child: FilledButton.icon(
-                            style: actionButtonStyle,
-                            onPressed: _finishing
-                                ? null
-                                : () => _retell(record),
-                            icon: const Icon(Icons.mic_none_outlined),
-                            label: Text(
-                              record.retellingDraftJson == null
-                                  ? '再讲一遍'
-                                  : '继续未完成的重讲',
-                              textAlign: TextAlign.center,
-                            ),
+                          child: ListView(
+                            padding: const EdgeInsets.all(SpacingTokens.md),
+                            children: [_resultSummary(theme, prompt, record)],
                           ),
                         ),
-                        const SizedBox(width: SpacingTokens.sm),
-                        Expanded(
-                          child: FilledButton.tonalIcon(
-                            style: actionButtonStyle,
-                            onPressed: _finishing
-                                ? null
-                                : () async {
-                                    await _player.stop();
-                                    if (!mounted) return;
-                                    await Navigator.of(context).push(
-                                      fadeSlideRoute<void>(
-                                        builder: (_) => PictureStoryReviewPage(
-                                          recordId: record.id,
-                                        ),
-                                      ),
-                                    );
-                                    if (!mounted ||
-                                        ProfileScope.currentId != _profile ||
-                                        ProfileScope.revision !=
-                                            _profileRevision) {
-                                      return;
-                                    }
-                                    setState(() {
-                                      _savedRecord = _repository
-                                          .find(record.id)
-                                          ?.copy();
-                                      _record = _savedRecord?.copy();
-                                      _playingId = null;
-                                    });
-                                  },
-                            icon: const Icon(Icons.edit_outlined),
-                            label: const Text(
-                              '修改表达并重新点评',
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
+                        Padding(
+                          padding: const EdgeInsets.all(SpacingTokens.md),
+                          child: _resultActions(record, actionButtonStyle),
                         ),
                       ],
                     ),
                   ),
-                  if (_message != null) ...[
-                    const SizedBox(height: SpacingTokens.sm),
-                    Text(_message!),
-                  ],
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.all(SpacingTokens.md),
+                      children: [
+                        AspectRatio(
+                          aspectRatio: 4 / 3,
+                          child: _resultImage(theme, prompt),
+                        ),
+                        const SizedBox(height: SpacingTokens.md),
+                        _resultSummary(theme, prompt, record),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(SpacingTokens.md),
+                    child: _resultActions(record, actionButtonStyle),
+                  ),
                 ],
               ),
-            ),
-            const SizedBox(height: SpacingTokens.md),
-            FilledButton(
-              onPressed: () {
-                if (context.canPop()) {
-                  context.pop();
-                } else {
-                  context.go(AppRoutes.chineseSectionOf('expression'));
-                }
-              },
-              child: const Text('完成'),
-            ),
-          ],
-        ),
       ),
     );
+  }
+
+  Widget _resultImage(ThemeData theme, PictureStoryPrompt prompt) {
+    return ColoredCard(
+      color: theme.colorScheme.primary,
+      padding: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ExcludeSemantics(
+            child: IgnorePointer(
+              child: ImageFiltered(
+                imageFilter: ui.ImageFilter.blur(
+                  sigmaX: SpacingTokens.imageBackdropBlur,
+                  sigmaY: SpacingTokens.imageBackdropBlur,
+                  tileMode: TileMode.clamp,
+                ),
+                child: PictureStoryImageView(
+                  image: prompt.image,
+                  preview: true,
+                  fit: BoxFit.cover,
+                  borderRadius: BorderRadius.zero,
+                ),
+              ),
+            ),
+          ),
+          Center(child: PictureStoryImageView(image: prompt.image)),
+        ],
+      ),
+    );
+  }
+
+  Widget _resultSummary(
+    ThemeData theme,
+    PictureStoryPrompt prompt,
+    PictureStoryPracticeRecord record,
+  ) {
+    return ColoredCard(
+      color: theme.colorScheme.primary,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('练习已完成', style: theme.textTheme.titleLarge),
+          Text(prompt.title, style: theme.textTheme.titleMedium),
+          const SizedBox(height: SpacingTokens.sm),
+          PictureStoryTakesView(
+            record: record,
+            playingId: _playingId,
+            onPlay: (segment) => _play(segment),
+            onSelectionChanged: () => unawaited(_stopPlayback()),
+          ),
+          if (_finishing) ...[
+            const SizedBox(height: SpacingTokens.sm),
+            const LinearProgressIndicator(semanticsLabel: '正在保存完成记录'),
+            const Text('验收通过，正在记录本次练习…'),
+          ],
+          if (_message != null) ...[
+            const SizedBox(height: SpacingTokens.sm),
+            Text(_message!),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _resultActions(
+    PictureStoryPracticeRecord record,
+    ButtonStyle actionButtonStyle,
+  ) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: FilledButton.icon(
+              style: actionButtonStyle,
+              onPressed: _finishing ? null : () => _retell(record),
+              icon: const Icon(Icons.mic_none_outlined),
+              label: Text(
+                record.retellingDraftJson == null ? '再讲一遍' : '继续未完成的重讲',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+          const SizedBox(width: SpacingTokens.sm),
+          Expanded(
+            child: FilledButton.tonalIcon(
+              style: actionButtonStyle,
+              onPressed: _finishing ? null : () => _reviewRecord(record),
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('修改表达并重新点评', textAlign: TextAlign.center),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _reviewRecord(PictureStoryPracticeRecord record) async {
+    await _player.stop();
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      fadeSlideRoute<void>(
+        builder: (_) => PictureStoryReviewPage(recordId: record.id),
+      ),
+    );
+    if (!mounted ||
+        ProfileScope.currentId != _profile ||
+        ProfileScope.revision != _profileRevision) {
+      return;
+    }
+    setState(() {
+      _savedRecord = _repository.find(record.id)?.copy();
+      _record = _savedRecord?.copy();
+      _playingId = null;
+    });
   }
 
   List<Widget> _buildContent(ThemeData theme, PictureStoryPrompt prompt) {
@@ -1562,7 +1685,7 @@ class _PictureStoryPracticePageState
             ),
           if (_starting || _processing || _finishing || _deleting)
             const LinearProgressIndicator(),
-          if (_finishing) const Text('正在检查这段表达是否符合看图说话要求…'),
+          if (_finishing) Text(_evaluating ? '正在 AI 评审这段表达…' : '正在保存完成记录…'),
           if (_message != null) ...[
             const SizedBox(height: SpacingTokens.sm),
             Text(
