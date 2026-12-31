@@ -369,10 +369,11 @@ class PictureStoryGenerationService {
           final current = readDraft(profile);
           return current?.id == saved.id &&
               current?.candidates.any(
-                (candidate) =>
-                    candidate.id == item.id && candidate.requestId == requestId,
-              ) ==
-              true;
+                    (candidate) =>
+                        candidate.id == item.id &&
+                        candidate.requestId == requestId,
+                  ) ==
+                  true;
         }
 
         void candidateCheck() {
@@ -502,7 +503,9 @@ class PictureStoryGenerationService {
         }
       }
 
-      await Future.wait([for (final original in pending) processCandidate(original)]);
+      await Future.wait([
+        for (final original in pending) processCandidate(original),
+      ]);
     } finally {
       run.cancel();
       if (identical(_runs[profile], run)) _runs.remove(profile);
@@ -826,18 +829,34 @@ class PictureStoryGenerationService {
       return raw.cast<String>();
     }
 
+    List<PictureStoryLocalEvaluationFact> localFacts() {
+      final raw = value['localEvaluationFacts'];
+      if (raw is! List || raw.isEmpty || raw.length > 8) {
+        throw const FormatException('看图出题缺少本地验收事实');
+      }
+      return raw
+          .map(PictureStoryLocalEvaluationFact.fromJson)
+          .toList(growable: false);
+    }
+
     final prompt = PictureStoryPrompt(
       id: item.id,
       title: string('title'),
       level: level,
       theme: string('theme', optional: true),
-      sceneFacts: lines('sceneFacts', optional: true),
+      sceneFacts: lines('sceneFacts'),
       questions: lines('questions'),
       goals: lines('goals', optional: true),
       reference: string('reference', optional: true),
+      localEvaluationFacts: localFacts(),
       illustration: '',
       imageId: item.edit.image!.value,
     ).normalized();
+    if (prompt.sceneFacts.length < 3 ||
+        prompt.localEvaluationFacts.length != prompt.sceneFacts.length ||
+        prompt.localEvaluationFacts.isEmpty) {
+      throw const FormatException('看图出题未提供足够的本地验收依据');
+    }
     final populated = PictureStoryEditorDraft.create(
       id: item.id,
       profileId: item.edit.profileId,
@@ -849,6 +868,8 @@ class PictureStoryGenerationService {
       level: prompt.level,
       image: prompt.image,
       fields: populated.fields,
+      localEvaluationSceneFacts: prompt.sceneFacts,
+      localEvaluationFacts: prompt.localEvaluationFacts,
     );
     // 编辑器按换行保存列表，连同最终落盘结构一起校验后才接受模型。
     edit.toPrompt();

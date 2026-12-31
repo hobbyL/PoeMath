@@ -91,6 +91,7 @@ class PictureStoryEvaluation {
     required this.dimensions,
     required this.questions,
     required this.suggestions,
+    this.achievementStatusOverride,
   });
   static const dimensionLabels = {
     'picture': '画面是否符合',
@@ -101,8 +102,11 @@ class PictureStoryEvaluation {
   final List<PictureStoryFeedbackItem> dimensions;
   final List<PictureStoryFeedbackItem> questions;
   final List<PictureStorySuggestion> suggestions;
+  final PictureStoryAchievementStatus? achievementStatusOverride;
 
   PictureStoryAchievementStatus get achievementStatus {
+    final override = achievementStatusOverride;
+    if (override != null) return override;
     if (dimensions.any(
       (item) => item.status == PictureStoryAssessment.developing,
     )) {
@@ -130,6 +134,16 @@ class PictureStoryEvaluation {
     final decoded = jsonDecode(raw);
     if (decoded is! Map<String, dynamic> || decoded['version'] != 1) {
       throw const FormatException('点评格式不完整');
+    }
+    PictureStoryAchievementStatus? localStatus;
+    if (decoded['source'] == 'local') {
+      localStatus = PictureStoryAchievementStatus.values
+          .where((status) => status.name == decoded['achievementStatus'])
+          .firstOrNull;
+      if (localStatus == null ||
+          localStatus == PictureStoryAchievementStatus.unassessed) {
+        throw const FormatException('本地验收状态无效');
+      }
     }
     String text(Object? value, int max, {bool empty = false}) {
       if (value is! String ||
@@ -203,9 +217,24 @@ class PictureStoryEvaluation {
     if (suggestions is! List || suggestions.length > 2) {
       throw const FormatException('修改建议格式无效');
     }
+    final dimensions = items('dimensions', dimensionLabels.keys.toList());
+    if (localStatus != null) {
+      final expectedPictureStatus = switch (localStatus) {
+        PictureStoryAchievementStatus.met => PictureStoryAssessment.met,
+        PictureStoryAchievementStatus.notMet =>
+          PictureStoryAssessment.developing,
+        PictureStoryAchievementStatus.pending =>
+          PictureStoryAssessment.uncertain,
+        PictureStoryAchievementStatus.unassessed => null,
+      };
+      if (dimensions.firstWhere((item) => item.id == 'picture').status !=
+          expectedPictureStatus) {
+        throw const FormatException('本地验收状态与反馈项目不一致');
+      }
+    }
     return PictureStoryEvaluation(
       summary: text(decoded['summary'], 400),
-      dimensions: items('dimensions', dimensionLabels.keys.toList()),
+      dimensions: dimensions,
       questions: items('questions', [
         for (var i = 0; i < questionCount; i++) '${i + 1}',
       ], requireCoverage: requireQuestionCoverage),
@@ -223,6 +252,7 @@ class PictureStoryEvaluation {
           );
         }),
       ),
+      achievementStatusOverride: localStatus,
     );
   }
 
@@ -234,14 +264,18 @@ class PictureStoryEvaluation {
     'suggestions': suggestions.map((s) => s.toJson()).toList(),
   };
 
-  String encode({required String answer, required List<String> prompts}) =>
-      jsonEncode({
-        'source': 'vision',
-        'achievementStatus': achievementStatus.name,
-        ...toJson(),
-        'answer': answer,
-        'prompts': prompts,
-      });
+  String encode({
+    required String answer,
+    required List<String> prompts,
+    String source = 'vision',
+    PictureStoryAchievementStatus? achievementStatus,
+  }) => jsonEncode({
+    'source': source,
+    'achievementStatus': (achievementStatus ?? this.achievementStatus).name,
+    ...toJson(),
+    'answer': answer,
+    'prompts': prompts,
+  });
 }
 
 String unavailablePictureStoryFeedback(String reason) => jsonEncode({

@@ -154,7 +154,21 @@ class PictureStoryGenerationHarness {
     return completion({
       'title': '观察花朵 $captionCalls',
       'questions': ['孩子正在做什么？'],
-      'sceneFacts': ['孩子在花朵旁边'],
+      'sceneFacts': ['孩子在花朵旁边', '孩子正低头观察花朵', '花朵长在绿色草地上'],
+      'localEvaluationFacts': [
+        {
+          'fact': '孩子在花朵旁边',
+          'phrases': ['孩子在花朵旁边', '小朋友站在花旁边'],
+        },
+        {
+          'fact': '孩子正低头观察花朵',
+          'phrases': ['孩子正低头观察花朵', '孩子弯腰看花朵'],
+        },
+        {
+          'fact': '花朵长在绿色草地上',
+          'phrases': ['花朵长在绿色草地上', '草地上开着花'],
+        },
+      ],
       'reference': '孩子正在观察花朵。',
     });
   }

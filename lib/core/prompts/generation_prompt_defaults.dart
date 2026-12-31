@@ -94,6 +94,9 @@ String buildPictureStoryQuestionPrompt(String? override) =>
     '不要编造图中看不到的人数、物品、动作、情绪、人物关系或文字；'
     '推测或续编问题必须标明“你猜”或“想象”。题目开放，不设置唯一标准答案。'
     '只输出严格 JSON 对象：title（80 字以内）、theme（60 字以内，可空）、'
-    'sceneFacts（可见事实的字符串数组，可空）、questions（1–5 个引导问题的字符串数组）、'
+    'sceneFacts（3–8 条具体可见事实的字符串数组，必填）、questions（1–5 个引导问题的字符串数组）、'
+    'localEvaluationFacts（与 sceneFacts 一一对应的数组，每项含 fact 和 phrases；phrases 含 fact 本身及 2–4 条具体、正向、简短的作答表达变体，必填）、'
     'goals（字符串数组，可空）、reference（参考表达，可空，不能称标准答案）。'
+    '表达变体必须说出图中可见的物品关系、属性或动作，不能只写“孩子”“画面”“东西”等泛词，不得包含否定事实的说法。'
+    'localEvaluationFacts 中的 fact 必须逐字对应 sceneFacts 的一项，phrases 必须包含 fact。'
     '数组每项不超过 400 字，reference 不超过 4000 字。语言简洁自然。';

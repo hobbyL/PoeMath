@@ -8,7 +8,7 @@ enum PictureStoryEditorField {
   sceneFacts,
   questions,
   goals,
-  reference
+  reference,
 }
 
 /// 原始表单文字允许暂时不完整；发布时才使用题目的完整校验。
@@ -27,30 +27,31 @@ class PictureStoryEditorDraft {
     this.enableForProfile = true,
     this.pendingRequest,
     this.message,
+    this.localEvaluationSceneFacts = const [],
+    this.localEvaluationFacts = const [],
   }) : fields = Map.unmodifiable(fields);
 
   factory PictureStoryEditorDraft.create({
     required String id,
     required String profileId,
     PictureStoryPrompt? original,
-  }) =>
-      PictureStoryEditorDraft(
-        id: original?.id ?? id,
-        profileId: profileId,
-        original: original?.copyWith(),
-        level: original?.level ?? PictureStoryLevel.starter,
-        image: original?.image,
-        fields: {
-          PictureStoryEditorField.title: original?.title ?? '',
-          PictureStoryEditorField.theme: original?.theme ?? '',
-          PictureStoryEditorField.sceneFacts:
-              original?.sceneFacts.join('\n') ?? '',
-          PictureStoryEditorField.questions:
-              original?.questions.join('\n') ?? '',
-          PictureStoryEditorField.goals: original?.goals.join('\n') ?? '',
-          PictureStoryEditorField.reference: original?.reference ?? '',
-        },
-      );
+  }) => PictureStoryEditorDraft(
+    id: original?.id ?? id,
+    profileId: profileId,
+    original: original?.copyWith(),
+    level: original?.level ?? PictureStoryLevel.starter,
+    image: original?.image,
+    localEvaluationSceneFacts: original?.sceneFacts ?? const [],
+    localEvaluationFacts: original?.localEvaluationFacts ?? const [],
+    fields: {
+      PictureStoryEditorField.title: original?.title ?? '',
+      PictureStoryEditorField.theme: original?.theme ?? '',
+      PictureStoryEditorField.sceneFacts: original?.sceneFacts.join('\n') ?? '',
+      PictureStoryEditorField.questions: original?.questions.join('\n') ?? '',
+      PictureStoryEditorField.goals: original?.goals.join('\n') ?? '',
+      PictureStoryEditorField.reference: original?.reference ?? '',
+    },
+  );
 
   final String id;
   final String profileId;
@@ -61,6 +62,11 @@ class PictureStoryEditorDraft {
   final bool enableForProfile;
   final String? pendingRequest;
   final String? message;
+
+  /// Generation-time facts used to retain local evaluation when no published
+  /// prompt is attached as [original] to this editor draft.
+  final List<String> localEvaluationSceneFacts;
+  final List<PictureStoryLocalEvaluationFact> localEvaluationFacts;
 
   bool matches(String profile, String? promptId) =>
       profileId == profile && original?.id == promptId;
@@ -89,53 +95,79 @@ class PictureStoryEditorDraft {
     bool clearPendingRequest = false,
     String? message,
     bool clearMessage = false,
-  }) =>
-      PictureStoryEditorDraft(
-        id: id,
-        profileId: profileId,
-        original: original,
-        fields: fields ?? this.fields,
-        level: level ?? this.level,
-        image: image ?? this.image,
-        enableForProfile: enableForProfile ?? this.enableForProfile,
-        pendingRequest:
-            clearPendingRequest ? null : pendingRequest ?? this.pendingRequest,
-        message: clearMessage ? null : message ?? this.message,
-      );
+    List<String>? localEvaluationSceneFacts,
+    List<PictureStoryLocalEvaluationFact>? localEvaluationFacts,
+  }) => PictureStoryEditorDraft(
+    id: id,
+    profileId: profileId,
+    original: original,
+    fields: fields ?? this.fields,
+    level: level ?? this.level,
+    image: image ?? this.image,
+    enableForProfile: enableForProfile ?? this.enableForProfile,
+    pendingRequest: clearPendingRequest
+        ? null
+        : pendingRequest ?? this.pendingRequest,
+    message: clearMessage ? null : message ?? this.message,
+    localEvaluationSceneFacts:
+        localEvaluationSceneFacts ?? this.localEvaluationSceneFacts,
+    localEvaluationFacts: localEvaluationFacts ?? this.localEvaluationFacts,
+  );
 
   PictureStoryPrompt toPrompt() {
     final image = this.image;
     if (image == null) throw const FormatException('请选择题目图片');
+    final sceneFactsText = fields[PictureStoryEditorField.sceneFacts] ?? '';
+    final sceneFacts = sceneFactsText
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList(growable: false);
+    final original = this.original;
+    final baselineSceneFacts =
+        original?.sceneFacts ?? localEvaluationSceneFacts;
+    final baselineLocalFacts =
+        original?.localEvaluationFacts ?? localEvaluationFacts;
+    final factsUnchanged =
+        sceneFacts.length == baselineSceneFacts.length &&
+        List.generate(
+          sceneFacts.length,
+          (index) => sceneFacts[index] == baselineSceneFacts[index],
+        ).every((matches) => matches);
     return PictureStoryPrompt(
       id: id,
       version: original?.version ?? 1,
       title: fields[PictureStoryEditorField.title] ?? '',
       level: level,
       theme: fields[PictureStoryEditorField.theme] ?? '',
-      sceneFacts:
-          (fields[PictureStoryEditorField.sceneFacts] ?? '').split('\n'),
+      sceneFacts: sceneFacts,
       questions: (fields[PictureStoryEditorField.questions] ?? '').split('\n'),
       goals: (fields[PictureStoryEditorField.goals] ?? '').split('\n'),
       reference: fields[PictureStoryEditorField.reference] ?? '',
+      localEvaluationFacts: factsUnchanged ? baselineLocalFacts : const [],
       illustration: image.isLocal ? '' : image.value,
       imageId: image.isLocal ? image.value : null,
     ).normalized();
   }
 
   Map<String, Object?> toJson() => {
-        'schemaVersion': 1,
-        'id': id,
-        'profileId': profileId,
-        'original': original?.toJson(),
-        'level': level.name,
-        'image': image?.toJson(),
-        'enableForProfile': enableForProfile,
-        'fields': {
-          for (final entry in fields.entries) entry.key.name: entry.value,
-        },
-        'pendingRequest': pendingRequest,
-        'message': message,
-      };
+    'schemaVersion': 1,
+    'id': id,
+    'profileId': profileId,
+    'original': original?.toJson(),
+    'level': level.name,
+    'image': image?.toJson(),
+    'enableForProfile': enableForProfile,
+    'fields': {for (final entry in fields.entries) entry.key.name: entry.value},
+    'pendingRequest': pendingRequest,
+    'message': message,
+    if (localEvaluationSceneFacts.isNotEmpty)
+      'localEvaluationSceneFacts': localEvaluationSceneFacts,
+    if (localEvaluationFacts.isNotEmpty)
+      'localEvaluationFacts': localEvaluationFacts
+          .map((fact) => fact.toJson())
+          .toList(),
+  };
 
   factory PictureStoryEditorDraft.fromJson(Object? value) {
     if (value is! Map<String, dynamic> || value['schemaVersion'] != 1) {
@@ -147,6 +179,8 @@ class PictureStoryEditorDraft {
     final enabled = value['enableForProfile'];
     final pending = value['pendingRequest'];
     final message = value['message'];
+    final rawLocalSceneFacts = value['localEvaluationSceneFacts'];
+    final rawLocalFacts = value['localEvaluationFacts'];
     if (id is! String ||
         !PictureStoryPrompt.isValidId(id) ||
         profile is! String ||
@@ -156,7 +190,14 @@ class PictureStoryEditorDraft {
         enabled is! bool ||
         (pending != null &&
             (pending is! String || !PictureStoryPrompt.isValidId(pending))) ||
-        (message != null && (message is! String || message.length > 512))) {
+        (message != null && (message is! String || message.length > 512)) ||
+        (rawLocalSceneFacts != null &&
+            (rawLocalSceneFacts is! List ||
+                rawLocalSceneFacts.any((fact) => fact is! String) ||
+                rawLocalSceneFacts.length > PictureStoryPrompt.maxLines)) ||
+        (rawLocalFacts != null &&
+            (rawLocalFacts is! List ||
+                rawLocalFacts.length > PictureStoryPrompt.maxLines))) {
       throw const FormatException('上次编辑内容暂时无法读取');
     }
     final fields = <PictureStoryEditorField, String>{};
@@ -189,6 +230,14 @@ class PictureStoryEditorDraft {
       enableForProfile: enabled,
       pendingRequest: pending as String?,
       message: message as String?,
+      localEvaluationSceneFacts: rawLocalSceneFacts == null
+          ? const []
+          : (rawLocalSceneFacts as List).cast<String>(),
+      localEvaluationFacts: rawLocalFacts == null
+          ? const []
+          : (rawLocalFacts as List)
+                .map(PictureStoryLocalEvaluationFact.fromJson)
+                .toList(growable: false),
     );
   }
 

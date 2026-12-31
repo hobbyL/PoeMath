@@ -9,12 +9,22 @@ PictureStoryPrompt pictureStoryFixture({
   String id = 'local-fixture',
   String title = '窗前的小猫',
   PictureStoryImage image = const PictureStoryImage.builtin('kite'),
+  List<String>? sceneFacts,
+  List<PictureStoryLocalEvaluationFact>? localEvaluationFacts,
 }) => PictureStoryPrompt(
   id: id,
   title: title,
   level: PictureStoryLevel.starter,
   theme: '观察与动作',
-  sceneFacts: const ['小猫坐在窗前'],
+  sceneFacts: sceneFacts ?? const ['小猫坐在窗前'],
+  localEvaluationFacts:
+      localEvaluationFacts ??
+      const [
+        PictureStoryLocalEvaluationFact(
+          fact: '小猫坐在窗前',
+          phrases: ['小猫坐在窗前', '猫咪在窗边看外面', '小猫'],
+        ),
+      ],
   questions: const ['小猫在哪里？', '它在做什么？'],
   goals: const ['说清地点和动作'],
   reference: '一只小猫坐在窗前，看着外面的小鸟。',

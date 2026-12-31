@@ -261,7 +261,21 @@ void main() {
           {
             'title': '观察花朵 $captionCalls',
             'theme': '',
-            'sceneFacts': ['孩子在看花朵'],
+            'sceneFacts': ['孩子在看花朵', '花朵长在绿色草地上', '远处有一棵大树'],
+            'localEvaluationFacts': [
+              {
+                'fact': '孩子在看花朵',
+                'phrases': ['孩子在看花朵', '孩子正观察花朵'],
+              },
+              {
+                'fact': '花朵长在绿色草地上',
+                'phrases': ['花朵长在绿色草地上', '草地上开着花'],
+              },
+              {
+                'fact': '远处有一棵大树',
+                'phrases': ['远处有一棵大树', '背景里有棵树'],
+              },
+            ],
             'questions': ['你看到了什么？', '想象孩子接下来会做什么？'],
             'goals': <String>[],
             'reference': '',
@@ -411,6 +425,13 @@ void main() {
     expect(prompt, contains(options.requirements));
     expect(prompt.runes.length, lessThanOrEqualTo(4000));
     final candidate = saved.candidates.single;
+    final generatedPrompt = candidate.edit.toPrompt();
+    expect(generatedPrompt.sceneFacts, hasLength(3));
+    expect(generatedPrompt.localEvaluationFacts, hasLength(3));
+    expect(
+      generatedPrompt.localEvaluationFacts.first.phrases,
+      contains(generatedPrompt.localEvaluationFacts.first.fact),
+    );
     expect(prompt, contains(candidate.imagePrompt));
     expect(candidate.sceneDirectionId, isNotNull);
     final direction = PictureStorySceneDirections.find(
@@ -454,19 +475,13 @@ void main() {
     service = createService(sse: true);
     final draft = await start(count: 2);
     expect(requestOrder.where((item) => item == '规划'), hasLength(1));
-    expect(
-      requestOrder.where((item) => item.startsWith('生图 ')),
-      hasLength(2),
-    );
-    expect(
-      requestOrder.where((item) => item.startsWith('看图 ')),
-      hasLength(2),
-    );
+    expect(requestOrder.where((item) => item.startsWith('生图 ')), hasLength(2));
+    expect(requestOrder.where((item) => item.startsWith('看图 ')), hasLength(2));
     expect(draft.readyCount, 2);
-    expect(
-      draft.candidates.map((c) => c.edit.toPrompt().title).toSet(),
-      {'观察花朵 1', '观察花朵 2'},
-    );
+    expect(draft.candidates.map((c) => c.edit.toPrompt().title).toSet(), {
+      '观察花朵 1',
+      '观察花朵 2',
+    });
     expect(
       draft.candidates.map((item) => item.sceneDirectionId).toSet(),
       hasLength(2),
@@ -492,7 +507,9 @@ void main() {
       var matched = false;
       for (final candidate in draft.candidates) {
         if (base64Encode(uploaded) ==
-            base64Encode(await images.readForVision(candidate.edit.image!.value))) {
+            base64Encode(
+              await images.readForVision(candidate.edit.image!.value),
+            )) {
           matched = true;
           break;
         }
@@ -500,10 +517,7 @@ void main() {
       expect(matched, isTrue);
     }
     for (final candidate in draft.candidates) {
-      expect(candidate.edit.toPrompt().questions, [
-        '你看到了什么？',
-        '想象孩子接下来会做什么？',
-      ]);
+      expect(candidate.edit.toPrompt().questions, ['你看到了什么？', '想象孩子接下来会做什么？']);
     }
     expect(service.readDraft('default')!.encode(), draft.encode());
     expect(repository.catalogState().versions, isEmpty);
@@ -521,14 +535,8 @@ void main() {
       hasLength(3),
     );
     expect(requestOrder.where((item) => item == '规划'), hasLength(2));
-    expect(
-      requestOrder.where((item) => item.startsWith('生图 ')),
-      hasLength(3),
-    );
-    expect(
-      requestOrder.where((item) => item.startsWith('看图 ')),
-      hasLength(3),
-    );
+    expect(requestOrder.where((item) => item.startsWith('生图 ')), hasLength(3));
+    expect(requestOrder.where((item) => item.startsWith('看图 ')), hasLength(3));
     expect(planRequests.map((request) => request['stream']), [true, null]);
     expect(captionRequests.map((request) => request['stream']), [
       true,
@@ -638,14 +646,8 @@ void main() {
     );
     expect(draft.readyCount, 2);
     expect(requestOrder.where((item) => item == '规划'), hasLength(1));
-    expect(
-      requestOrder.where((item) => item.startsWith('生图 ')),
-      hasLength(2),
-    );
-    expect(
-      requestOrder.where((item) => item.startsWith('看图 ')),
-      hasLength(2),
-    );
+    expect(requestOrder.where((item) => item.startsWith('生图 ')), hasLength(2));
+    expect(requestOrder.where((item) => item.startsWith('看图 ')), hasLength(2));
     final prompt = imageRequests.first['prompt'] as String;
     expect(prompt.runes.length, lessThanOrEqualTo(4000));
     expect(prompt, contains(plannedImagePrompt!));
@@ -835,10 +837,10 @@ void main() {
         requestOrder.where((item) => item.startsWith('看图 ')),
         hasLength(2),
       );
-      expect(
-        captionRequests.map((request) => request['model']).toSet(),
-        {'gpt-4o-mini', 'gpt-4o'},
-      );
+      expect(captionRequests.map((request) => request['model']).toSet(), {
+        'gpt-4o-mini',
+        'gpt-4o',
+      });
       expect(imageCalls, 3);
       expect(
         draft.candidates.where(

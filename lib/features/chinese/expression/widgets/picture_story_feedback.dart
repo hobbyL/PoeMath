@@ -31,6 +31,11 @@ class PictureStoryFeedback extends StatelessWidget {
     return !_missingResponseReason.hasMatch(reason);
   }
 
+  bool _needsAttention(PictureStoryFeedbackItem value) =>
+      value.status != PictureStoryAssessment.met ||
+      (value.coverage != null &&
+          value.coverage != PictureStoryQuestionCoverage.answered);
+
   Widget _heading(BuildContext context, String title) {
     final theme = Theme.of(context);
     final headingStyle = theme.textTheme.bodySmall?.copyWith(
@@ -57,7 +62,9 @@ class PictureStoryFeedback extends StatelessWidget {
     try {
       final decoded = jsonDecode(feedbackJson);
       if (decoded is! Map<String, dynamic>) return const SizedBox.shrink();
-      if (decoded['version'] == 1 && decoded['source'] == 'vision') {
+      final isLocal = decoded['source'] == 'local';
+      if (decoded['version'] == 1 &&
+          (isLocal || decoded['source'] == 'vision')) {
         final prompts = (decoded['prompts'] as List).cast<String>();
         final evaluation = PictureStoryEvaluation.parse(
           feedbackJson,
@@ -76,6 +83,18 @@ class PictureStoryFeedback extends StatelessWidget {
         final quoteStyle = contentStyle?.copyWith(
           color: theme.colorScheme.onSurfaceVariant,
         );
+        final pictureEvidence = evaluation.dimensions
+            .firstWhere((dimension) => dimension.id == 'picture')
+            .evidence;
+        final dimensionsNeedingAttention = evaluation.dimensions
+            .where((dimension) => _needsAttention(dimension))
+            .toList(growable: false);
+        final questionsNeedingAttention = evaluation.questions
+            .where((question) => _needsAttention(question))
+            .toList(growable: false);
+        final hasItemsNeedingAttention =
+            dimensionsNeedingAttention.isNotEmpty ||
+            questionsNeedingAttention.isNotEmpty;
         Widget item(String title, PictureStoryFeedbackItem value) => Padding(
           padding: const EdgeInsets.only(top: SpacingTokens.md),
           child: Column(
@@ -83,7 +102,8 @@ class PictureStoryFeedback extends StatelessWidget {
             children: [
               Semantics(header: true, child: Text(title, style: headingStyle)),
               const SizedBox(height: SpacingTokens.sm),
-              if (value.coverage != null) ...[
+              if (value.coverage != null &&
+                  value.coverage != PictureStoryQuestionCoverage.answered) ...[
                 Text(
                   '问题回应：${value.coverage!.label}',
                   style: headingStyle?.copyWith(
@@ -92,12 +112,16 @@ class PictureStoryFeedback extends StatelessWidget {
                 ),
               ],
               if (value.evidence.isNotEmpty) ...[
-                if (value.coverage != null)
+                if (value.coverage != null &&
+                    value.coverage != PictureStoryQuestionCoverage.answered)
                   const SizedBox(height: SpacingTokens.xs),
                 Text('你的原话：“${value.evidence}”', style: quoteStyle),
               ],
               if (_hasDistinctReason(value)) ...[
-                if (value.coverage != null || value.evidence.isNotEmpty)
+                if ((value.coverage != null &&
+                        value.coverage !=
+                            PictureStoryQuestionCoverage.answered) ||
+                    value.evidence.isNotEmpty)
                   const SizedBox(height: SpacingTokens.xs),
                 Text(value.reason, style: contentStyle),
               ],
@@ -107,16 +131,23 @@ class PictureStoryFeedback extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _heading(context, 'AI 表达点评'),
+            _heading(context, isLocal ? '点评' : 'AI 表达点评'),
             Text(evaluation.summary, style: contentStyle),
-            for (final dimension in evaluation.dimensions)
-              item(
-                PictureStoryEvaluation.dimensionLabels[dimension.id]!,
-                dimension,
-              ),
-            for (final question in evaluation.questions)
-              item(prompts[int.parse(question.id) - 1], question),
-            if (evaluation.suggestions.isNotEmpty) ...[
+            if (isLocal && pictureEvidence.isNotEmpty) ...[
+              const SizedBox(height: SpacingTokens.xs),
+              Text('你的原话：“$pictureEvidence”', style: quoteStyle),
+            ],
+            if (!isLocal) ...[
+              for (final dimension in dimensionsNeedingAttention)
+                item(
+                  PictureStoryEvaluation.dimensionLabels[dimension.id]!,
+                  dimension,
+                ),
+              for (final question in questionsNeedingAttention)
+                item(prompts[int.parse(question.id) - 1], question),
+            ],
+            if (hasItemsNeedingAttention &&
+                evaluation.suggestions.isNotEmpty) ...[
               const SizedBox(height: SpacingTokens.lg),
               Text('试着这样改', style: headingStyle),
               for (final suggestion in evaluation.suggestions)
@@ -134,8 +165,10 @@ class PictureStoryFeedback extends StatelessWidget {
                   ),
                 ),
             ],
-            const SizedBox(height: SpacingTokens.sm),
-            Text('根据图片与文字提供建议，不评价发音和语调。', style: contentStyle),
+            if (!isLocal) ...[
+              const SizedBox(height: SpacingTokens.sm),
+              Text('根据图片与文字提供建议，不评价发音和语调。', style: contentStyle),
+            ],
           ],
         );
       }

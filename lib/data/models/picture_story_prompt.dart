@@ -6,10 +6,10 @@ enum PictureStoryImageKind { builtin, local }
 
 class PictureStoryImage {
   const PictureStoryImage.builtin(this.value)
-      : kind = PictureStoryImageKind.builtin;
+    : kind = PictureStoryImageKind.builtin;
 
   const PictureStoryImage.local(this.value)
-      : kind = PictureStoryImageKind.local;
+    : kind = PictureStoryImageKind.local;
 
   static const builtinKinds = ['kite', 'umbrella', 'toys'];
   static final _shaPattern = RegExp(r'^[a-f0-9]{64}$');
@@ -50,6 +50,89 @@ class PictureStoryImage {
   int get hashCode => Object.hash(kind, value);
 }
 
+/// 生成题时为本地验收保存的画面事实及可接受表达。
+class PictureStoryLocalEvaluationFact {
+  const PictureStoryLocalEvaluationFact({
+    required this.fact,
+    required this.phrases,
+  });
+
+  static const maxPhraseLength = PictureStoryPrompt.maxLineLength;
+  static const maxPhrases = 8;
+
+  final String fact;
+  final List<String> phrases;
+
+  PictureStoryLocalEvaluationFact normalized({
+    required List<String> sceneFacts,
+  }) {
+    final normalizedFact = PictureStoryPrompt.checkedText(
+      fact,
+      label: '本地验收事实',
+      maxLength: PictureStoryPrompt.maxLineLength,
+      required: true,
+    );
+    if (!sceneFacts.any(
+      (sceneFact) =>
+          _normalizePictureStoryEvidence(sceneFact) ==
+          _normalizePictureStoryEvidence(normalizedFact),
+    )) {
+      throw const FormatException('本地验收事实必须对应题目的观察提示');
+    }
+    if (phrases.isEmpty || phrases.length > maxPhrases) {
+      throw const FormatException('本地验收表达数量无效');
+    }
+    final checkedPhrases = <String>[];
+    for (final raw in phrases) {
+      final phrase = PictureStoryPrompt.checkedText(
+        raw,
+        label: '本地验收表达',
+        maxLength: maxPhraseLength,
+        required: true,
+      );
+      if (phrase.runes.length < 2 ||
+          checkedPhrases.any(
+            (item) =>
+                _normalizePictureStoryEvidence(item) ==
+                _normalizePictureStoryEvidence(phrase),
+          )) {
+        throw const FormatException('本地验收表达过短或重复');
+      }
+      checkedPhrases.add(phrase);
+    }
+    if (!checkedPhrases.any(
+      (phrase) =>
+          _normalizePictureStoryEvidence(phrase) ==
+          _normalizePictureStoryEvidence(normalizedFact),
+    )) {
+      throw const FormatException('本地验收表达必须包含原始画面事实');
+    }
+    return PictureStoryLocalEvaluationFact(
+      fact: normalizedFact,
+      phrases: List.unmodifiable(checkedPhrases),
+    );
+  }
+
+  Map<String, Object> toJson() => {'fact': fact, 'phrases': phrases};
+
+  factory PictureStoryLocalEvaluationFact.fromJson(Object? value) {
+    if (value is! Map<String, dynamic> ||
+        value['fact'] is! String ||
+        value['phrases'] is! List ||
+        (value['phrases'] as List).any((item) => item is! String)) {
+      throw const FormatException('本地验收事实格式无效');
+    }
+    return PictureStoryLocalEvaluationFact(
+      fact: value['fact'] as String,
+      phrases: (value['phrases'] as List).cast<String>(),
+    );
+  }
+}
+
+String _normalizePictureStoryEvidence(String value) => value
+    .toLowerCase()
+    .replaceAll(RegExp(r'[\s，。！？、；：,.!?;:（）()【】\[\]{}“”‘’"「」『』《》…—\-]+'), '');
+
 class PictureStoryPrompt {
   const PictureStoryPrompt({
     required this.id,
@@ -60,6 +143,7 @@ class PictureStoryPrompt {
     required this.questions,
     required this.goals,
     required this.reference,
+    this.localEvaluationFacts = const [],
     required this.illustration,
     this.imageId,
     this.version = 1,
@@ -80,6 +164,7 @@ class PictureStoryPrompt {
   final List<String> questions;
   final List<String> goals;
   final String reference;
+  final List<PictureStoryLocalEvaluationFact> localEvaluationFacts;
 
   /// 兼容原有内置题构造；本地题图的实际身份由 [imageId] 提供。
   final String illustration;
@@ -115,11 +200,7 @@ class PictureStoryPrompt {
   }) {
     final result = values
         .map(
-          (value) => checkedText(
-            value,
-            label: label,
-            maxLength: maxLineLength,
-          ),
+          (value) => checkedText(value, label: label, maxLength: maxLineLength),
         )
         .where((value) => value.isNotEmpty)
         .toList();
@@ -135,6 +216,18 @@ class PictureStoryPrompt {
       throw const FormatException('题目标识或版本无效');
     }
     image.validate();
+    final checkedSceneFacts = checkedLines(sceneFacts, label: '观察提示');
+    final checkedLocalFacts = localEvaluationFacts
+        .map((fact) => fact.normalized(sceneFacts: checkedSceneFacts))
+        .toList(growable: false);
+    if (checkedLocalFacts.length > maxLines ||
+        checkedLocalFacts
+                .map((fact) => _normalizePictureStoryEvidence(fact.fact))
+                .toSet()
+                .length !=
+            checkedLocalFacts.length) {
+      throw const FormatException('本地验收事实重复或数量过多');
+    }
     return PictureStoryPrompt(
       id: id,
       title: checkedText(
@@ -145,7 +238,7 @@ class PictureStoryPrompt {
       ),
       level: level,
       theme: checkedText(theme, label: '主题', maxLength: maxThemeLength),
-      sceneFacts: checkedLines(sceneFacts, label: '观察提示'),
+      sceneFacts: checkedSceneFacts,
       questions: checkedLines(questions, label: '引导问题', required: true),
       goals: checkedLines(goals, label: '练习目标'),
       reference: checkedText(
@@ -153,6 +246,7 @@ class PictureStoryPrompt {
         label: '参考表达',
         maxLength: maxReferenceLength,
       ),
+      localEvaluationFacts: List.unmodifiable(checkedLocalFacts),
       illustration: image.isLocal ? '' : image.value,
       imageId: image.isLocal ? image.value : null,
       version: version,
@@ -167,6 +261,7 @@ class PictureStoryPrompt {
     List<String>? questions,
     List<String>? goals,
     String? reference,
+    List<PictureStoryLocalEvaluationFact>? localEvaluationFacts,
     PictureStoryImage? image,
     int? version,
   }) {
@@ -180,6 +275,10 @@ class PictureStoryPrompt {
       questions: List.unmodifiable(questions ?? this.questions),
       goals: List.unmodifiable(goals ?? this.goals),
       reference: reference ?? this.reference,
+      localEvaluationFacts: List.unmodifiable(
+        localEvaluationFacts ??
+            (sceneFacts == null ? this.localEvaluationFacts : const []),
+      ),
       illustration: picture.isLocal ? '' : picture.value,
       imageId: picture.isLocal ? picture.value : null,
       version: version ?? this.version,
@@ -191,17 +290,21 @@ class PictureStoryPrompt {
       jsonEncode({...other.toJson(), 'version': 1});
 
   Map<String, Object> toJson() => {
-        'id': id,
-        'version': version,
-        'title': title,
-        'level': level.name,
-        'theme': theme,
-        'sceneFacts': sceneFacts,
-        'questions': questions,
-        'goals': goals,
-        'reference': reference,
-        'image': image.toJson(),
-      };
+    'id': id,
+    'version': version,
+    'title': title,
+    'level': level.name,
+    'theme': theme,
+    'sceneFacts': sceneFacts,
+    'questions': questions,
+    'goals': goals,
+    'reference': reference,
+    if (localEvaluationFacts.isNotEmpty)
+      'localEvaluationFacts': localEvaluationFacts
+          .map((fact) => fact.toJson())
+          .toList(),
+    'image': image.toJson(),
+  };
 
   factory PictureStoryPrompt.fromJson(Object? value) {
     if (value is! Map<String, dynamic>) {
@@ -223,6 +326,17 @@ class PictureStoryPrompt {
       return result.cast<String>();
     }
 
+    List<PictureStoryLocalEvaluationFact> localFacts() {
+      final result = value['localEvaluationFacts'];
+      if (result == null) return const [];
+      if (result is! List) {
+        throw const FormatException('题目本地验收事实必须是列表');
+      }
+      return result
+          .map(PictureStoryLocalEvaluationFact.fromJson)
+          .toList(growable: false);
+    }
+
     final version = value['version'];
     if (version is! int || version < 1) {
       throw const FormatException('题目版本无效');
@@ -242,6 +356,7 @@ class PictureStoryPrompt {
       questions: lines('questions'),
       goals: lines('goals'),
       reference: text('reference', optional: true),
+      localEvaluationFacts: localFacts(),
       illustration: image.isLocal ? '' : image.value,
       imageId: image.isLocal ? image.value : null,
     ).normalized();
@@ -250,22 +365,22 @@ class PictureStoryPrompt {
 
 extension PictureStoryLevelLabel on PictureStoryLevel {
   String get label => switch (this) {
-        PictureStoryLevel.starter => '入门',
-        PictureStoryLevel.growing => '进阶',
-        PictureStoryLevel.storyteller => '提高',
-      };
+    PictureStoryLevel.starter => '入门',
+    PictureStoryLevel.growing => '进阶',
+    PictureStoryLevel.storyteller => '提高',
+  };
 }
 
 class PictureStoryCatalogState {
   const PictureStoryCatalogState.empty()
-      : versions = const [],
-        deletedIds = const {};
+    : versions = const [],
+      deletedIds = const {};
 
   PictureStoryCatalogState(
     Iterable<PictureStoryPrompt> versions, {
     Iterable<String> deletedIds = const [],
-  })  : versions = _checkedVersions(versions),
-        deletedIds = _checkedDeletedIds(deletedIds);
+  }) : versions = _checkedVersions(versions),
+       deletedIds = _checkedDeletedIds(deletedIds);
 
   static const schemaVersion = 3;
   static const retainedVersionsSchemaVersion = 2;
@@ -299,17 +414,16 @@ class PictureStoryCatalogState {
   }
 
   Set<String> get imageIds => {
-        for (final prompt in versions)
-          if (prompt.image.isLocal) prompt.image.value,
-      };
+    for (final prompt in versions)
+      if (prompt.image.isLocal) prompt.image.value,
+  };
 
   Map<String, Object> toJson() => {
-        // 删除状态需新版识别；未删除的目录仍可供旧版读取。
-        'schemaVersion':
-            deletedIds.isEmpty ? legacySchemaVersion : schemaVersion,
-        'versions': versions.map((prompt) => prompt.toJson()).toList(),
-        if (deletedIds.isNotEmpty) 'deletedIds': deletedIds.toList(),
-      };
+    // 删除状态需新版识别；未删除的目录仍可供旧版读取。
+    'schemaVersion': deletedIds.isEmpty ? legacySchemaVersion : schemaVersion,
+    'versions': versions.map((prompt) => prompt.toJson()).toList(),
+    if (deletedIds.isNotEmpty) 'deletedIds': deletedIds.toList(),
+  };
 
   factory PictureStoryCatalogState.fromJson(Object? value) {
     if (value is! Map<String, dynamic> ||
@@ -358,9 +472,6 @@ class PictureStoryCatalogState {
         throw const FormatException('题库的题目版本不连续');
       }
     }
-    return PictureStoryCatalogState(
-      versions,
-      deletedIds: deletedIds,
-    );
+    return PictureStoryCatalogState(versions, deletedIds: deletedIds);
   }
 }
