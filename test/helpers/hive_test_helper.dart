@@ -13,6 +13,7 @@ import 'package:poemath/core/constants/app_constants.dart';
 import 'package:poemath/core/constants/hive_keys.dart';
 import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/hive/hive_registrar.dart';
+import 'package:poemath/data/repositories/practice_draft_repository.dart';
 import 'package:poemath/data/repositories/poem_repository.dart';
 
 Directory? _tempDir;
@@ -103,17 +104,18 @@ Future<void> drainHiveWritesForTesting(WidgetTester tester) async {
     );
   });
   final stopwatch = Stopwatch()..start();
-  while (!completed && stopwatch.elapsed < _drainTimeout) {
+  while ((!completed || PracticeDraftRepository.hasPendingWritesForTesting) &&
+      stopwatch.elapsed < _drainTimeout) {
     await tester.pump();
-    if (!completed) {
+    if (!completed || PracticeDraftRepository.hasPendingWritesForTesting) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
       );
     }
   }
   if (failure != null) Error.throwWithStackTrace(failure!, failureStack!);
-  if (!completed) {
-    throw TimeoutException('Hive 写入在 $_drainTimeout 内未完成', _drainTimeout);
+  if (!completed || PracticeDraftRepository.hasPendingWritesForTesting) {
+    throw TimeoutException('Hive 或练习草稿写入在 $_drainTimeout 内未完成', _drainTimeout);
   }
 }
 

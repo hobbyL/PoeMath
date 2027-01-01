@@ -375,28 +375,28 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
     await drainHiveWritesForTesting(tester);
+    expect(PracticeDraftRepository.hasPendingWritesForTesting, isFalse);
     final original = _checkpoint(_addition())..['startedAt'] = 'invalid';
-    await tester.runAsync(() async {
-      await PracticeDraftRepository().save('math', original);
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: const MaterialApp(
-            builder: appFeedbackTestBuilder,
-            home: MathPracticePage(resume: true),
-          ),
+    await tester.runAsync(
+      () => PracticeDraftRepository().save('math', original),
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          builder: appFeedbackTestBuilder,
+          home: MathPracticePage(resume: true),
         ),
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-    });
+      ),
+    );
     await tester.pump();
     expect(find.text('上次练习暂时无法恢复，请返回首页放弃草稿后重试'), findsOneWidget);
     expect(find.byIcon(Icons.check_rounded), findsNothing);
     expect(HiveBoxes.mathSessions.isEmpty, isTrue);
-    await tester.runAsync(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-    });
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await drainHiveWritesForTesting(tester);
+    expect(PracticeDraftRepository.hasPendingWritesForTesting, isFalse);
     expect(PracticeDraftRepository().get('math')!['startedAt'], 'invalid');
   });
   _practiceTest('恢复相同题组、位置、输入与已答结果，多次打开不重复统计', (tester) async {

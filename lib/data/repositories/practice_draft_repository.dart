@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:hive/hive.dart';
 
 import 'package:poemath/core/utils/profile_scope.dart';
@@ -80,6 +81,9 @@ class PracticeDraftRepository {
   static final Map<String, Future<void>> _writes = {};
   static final Map<String, Object> _owners = {};
   final Map<String, Object> _leases = {};
+
+  @visibleForTesting
+  static bool get hasPendingWritesForTesting => _writes.isNotEmpty;
 
   String _key(String kind, [String? scope]) {
     if (scopedKinds.contains(kind)) {
