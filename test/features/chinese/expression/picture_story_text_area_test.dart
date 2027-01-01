@@ -48,12 +48,14 @@ void main() {
               .bottom,
           SpacingTokens.md,
         );
+        final count = find.text('6 字');
+        expect(count, findsNWidgets(2));
         expect(
-          tester.widget<Text>(find.text('6 字')).style,
+          tester.widget<Text>(count.last).style,
           textField.decoration?.floatingLabelStyle,
         );
         final initialFieldRect = tester.getRect(field);
-        var countRect = tester.getRect(find.text('6 字'));
+        var countRect = tester.getRect(count.last);
         expect(countRect.right, lessThan(initialFieldRect.right));
         expect(countRect.top, lessThan(initialFieldRect.bottom));
         expect(countRect.bottom, greaterThan(initialFieldRect.bottom));
@@ -71,9 +73,10 @@ void main() {
         final longText = List.filled(12, '小猫在窗前。').join('\n');
         await tester.enterText(field, longText);
         await tester.pump();
-        expect(find.text('72 字'), findsOneWidget);
+        final longCount = find.text('72 字');
+        expect(longCount, findsNWidgets(2));
         final longFieldRect = tester.getRect(field);
-        countRect = tester.getRect(find.text('72 字'));
+        countRect = tester.getRect(longCount.last);
         expect(longFieldRect.height, greaterThan(initialFieldRect.height));
         expect(countRect.right, lessThan(longFieldRect.right));
         expect(countRect.top, lessThan(longFieldRect.bottom));
