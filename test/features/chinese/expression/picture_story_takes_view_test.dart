@@ -72,7 +72,8 @@ void main() {
     final firstAnswer = tester.widget<Text>(find.text('第一段的表达'));
     expect(
       (firstSection.title as Text).style,
-      Theme.of(tester.element(find.text('第一道题？'))).textTheme.bodySmall,
+      Theme.of(tester.element(find.text('第一道题？'))).textTheme.bodySmall
+          ?.copyWith(fontSize: TypographyTokens.fsBodySmall),
     );
     expect(firstAnswer.style, isNotNull);
     expect(firstAnswer.style?.fontSize, TypographyTokens.fsLabel);
