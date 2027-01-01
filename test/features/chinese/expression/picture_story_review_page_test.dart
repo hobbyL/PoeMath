@@ -7,20 +7,75 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:poemath/core/services/speech/preferred_speech_recognition_service.dart';
+import 'package:poemath/core/services/speech/speech_recognition_models.dart';
+import 'package:poemath/core/services/speech/tencent_speech_recognition_service.dart';
 import 'package:poemath/core/services/llm/llm_explain_providers.dart';
 import 'package:poemath/core/services/llm/llm_scenario.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/data/models/picture_story_practice_record.dart';
+import 'package:poemath/data/hive/hive_boxes.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/repositories/picture_story_repository.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/features/chinese/expression/picture_story_review_page.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_image_view.dart';
+import 'package:poemath/features/chinese/expression/widgets/picture_story_text_area.dart';
 
 import '../../../helpers/hive_test_helper.dart';
 import '../../../helpers/parent_access_test_helper.dart';
 import '../../../helpers/picture_story_feedback_fixture.dart';
 import '../../../helpers/picture_story_fixture.dart';
+
+class _FakeSpeechRecognitionService
+    implements SpeechRecognitionService, StreamingSpeechRecognitionService {
+  final transcripts = StreamController<String>.broadcast(sync: true);
+  int startCount = 0;
+  int stopCount = 0;
+  int cancelCount = 0;
+  int disposeCount = 0;
+  bool _recording = false;
+
+  @override
+  Stream<String> get transcriptStream => transcripts.stream;
+
+  @override
+  String get recognitionMode => 'offline';
+
+  @override
+  bool get usedFallback => false;
+
+  @override
+  bool get isRecording => _recording;
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<void> start() async {
+    startCount++;
+    _recording = true;
+  }
+
+  @override
+  Future<SpeechRecognitionResult> stop() async {
+    stopCount++;
+    _recording = false;
+    return const SpeechRecognitionResult(text: '识别完成');
+  }
+
+  @override
+  Future<void> cancel() async {
+    cancelCount++;
+    _recording = false;
+  }
+
+  @override
+  Future<void> dispose() async {
+    disposeCount++;
+    await transcripts.close();
+  }
+}
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
@@ -94,6 +149,7 @@ void main() {
     http.Client client, {
     bool narrow = false,
     bool landscape = false,
+    SpeechRecognitionService? speechService,
   }) async {
     tester.view.physicalSize = narrow
         ? const Size(320, 900)
@@ -113,6 +169,10 @@ void main() {
         overrides: [
           settingsRepositoryProvider.overrideWithValue(settings),
           llmExplainHttpClientProvider.overrideWithValue(client),
+          if (speechService != null)
+            speechRecognitionServiceFactoryProvider.overrideWithValue(
+              () => speechService,
+            ),
         ],
         child: MaterialApp(
           navigatorKey: navigator,
@@ -251,6 +311,59 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(tester.getRect(image), imageRect);
     expect(tester.getRect(submit), submitRect);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('修改页支持语音输入，实时转写并在结束后保存草稿', (tester) async {
+    await tester.runAsync(
+      () => HiveBoxes.settings.put('speech_recognition_mode', 'offline'),
+    );
+    final speech = _FakeSpeechRecognitionService();
+    await mount(
+      tester,
+      MockClient((request) async => valid(request)),
+      speechService: speech,
+    );
+
+    final voiceButton = find.widgetWithText(FilledButton, '语音输入');
+    final textField = find.byType(TextField);
+    expect(
+      tester
+          .widget<PictureStoryTextArea>(find.byType(PictureStoryTextArea))
+          .key,
+      const PageStorageKey<String>('review-editor-record'),
+    );
+    expect(
+      tester.getRect(voiceButton).bottom,
+      lessThan(tester.getRect(textField).top),
+    );
+    expect(
+      tester.getRect(voiceButton).right,
+      greaterThan(tester.getRect(textField).right - 40),
+    );
+    await tester.runAsync(() => tester.tap(find.text('语音输入')));
+    await waitFor(
+      tester,
+      () => speech.startCount == 1 && find.text('说完了').evaluate().isNotEmpty,
+    );
+    speech.transcripts.add('实时转写');
+    await tester.pump();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      '小猫在窗前。\n实时转写',
+    );
+
+    await tester.runAsync(() => tester.tap(find.text('说完了')));
+    await waitFor(
+      tester,
+      () =>
+          speech.stopCount == 1 &&
+          repo.find('record')!.revisionDraft == '小猫在窗前。\n识别完成' &&
+          find.text('语音输入').evaluate().isNotEmpty,
+    );
+    expect(speech.disposeCount, 1);
+    expect(repo.find('record')!.answerText, '最初的答案');
+    expect(repo.find('record')!.feedbackJson, original.feedbackJson);
     expect(tester.takeException(), isNull);
   });
 

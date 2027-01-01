@@ -7,10 +7,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:poemath/core/services/llm/llm_explain_providers.dart';
 import 'package:poemath/core/services/picture_story_feedback_service.dart';
+import 'package:poemath/core/services/speech/preferred_speech_recognition_service.dart';
+import 'package:poemath/core/services/speech/speech_recognition_models.dart';
+import 'package:poemath/core/services/speech/tencent_speech_recognition_service.dart';
 import 'package:poemath/core/theme/spacing_tokens.dart';
+import 'package:poemath/core/utils/logger.dart';
 import 'package:poemath/core/utils/picture_story_answer_validation.dart';
 import 'package:poemath/core/utils/profile_scope.dart';
 import 'package:poemath/core/widgets/app_widgets.dart';
+import 'package:poemath/core/widgets/speech_recognition_consent.dart';
 import 'package:poemath/data/models/picture_story_practice_record.dart';
 import 'package:poemath/data/providers/llm_runtime_providers.dart';
 import 'package:poemath/data/providers/repository_providers.dart';
@@ -40,6 +45,8 @@ class _PictureStoryReviewPageState extends ConsumerState<PictureStoryReviewPage>
   final _text = TextEditingController();
   final _scroll = ScrollController();
   final _promptScroll = ScrollController();
+  SpeechRecognitionService? _speech;
+  StreamSubscription<String>? _speechTranscriptSubscription;
   PictureStoryPracticeRecord? _record;
   PictureStoryPrompt? _prompt;
   PictureStoryFeedbackService? _feedback;
@@ -48,8 +55,16 @@ class _PictureStoryReviewPageState extends ConsumerState<PictureStoryReviewPage>
   bool _busy = false;
   bool _editing = false;
   bool _foreground = true;
+  bool _speechPreparing = false;
+  bool _speechRecording = false;
+  bool _speechStopping = false;
   int _generation = 0;
+  int _speechGeneration = 0;
+  String _speechBaseText = '';
   String? _error;
+
+  bool get _speechBusy =>
+      _speechPreparing || _speechRecording || _speechStopping;
 
   @override
   void initState() {
@@ -90,9 +105,17 @@ class _PictureStoryReviewPageState extends ConsumerState<PictureStoryReviewPage>
       generation == _generation &&
       (ModalRoute.of(context)?.isCurrent ?? false);
 
+  bool _speechActive(int generation) =>
+      mounted &&
+      _foreground &&
+      _sameProfile &&
+      generation == _speechGeneration &&
+      (ModalRoute.of(context)?.isCurrent ?? false);
+
   void _cancel() {
     _generation++;
     _feedback?.cancel();
+    unawaited(_cancelVoiceInput(persistPartial: _sameProfile));
     if (mounted) {
       setState(() {
         if (_busy) _error = '点评已暂停，修改文字已保留，可重新发起。';
@@ -107,6 +130,196 @@ class _PictureStoryReviewPageState extends ConsumerState<PictureStoryReviewPage>
     if (!_foreground) _cancel();
     if (mounted) setState(() {});
   }
+
+  Future<void> _startVoiceInput() async {
+    if (!mounted || !_editing || _busy || _speechBusy || !_sameProfile) return;
+    final generation = ++_speechGeneration;
+    final settings = ref.read(settingsRepositoryProvider);
+    SpeechRecognitionService? speech;
+    StreamSubscription<String>? subscription;
+    var started = false;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _speechPreparing = true;
+      _error = null;
+    });
+    try {
+      if (!await ensureSpeechRecognitionConsent(context, settings)) return;
+      if (!_speechActive(generation)) return;
+
+      _speechBaseText = _text.text;
+      speech = ref.read(speechRecognitionServiceFactoryProvider)();
+      _speech = speech;
+      await speech.initialize();
+      if (!_speechActive(generation)) return;
+
+      if (speech is StreamingSpeechRecognitionService) {
+        subscription = (speech as StreamingSpeechRecognitionService)
+            .transcriptStream
+            .listen((transcript) {
+              if (_speechActive(generation) && _speechBusy) {
+                _applyVoiceTranscript(transcript);
+              }
+            });
+        _speechTranscriptSubscription = subscription;
+      }
+      await speech.start();
+      if (!_speechActive(generation)) return;
+      started = true;
+      setState(() {
+        _speechPreparing = false;
+        _speechRecording = true;
+      });
+    } on Object catch (error, stackTrace) {
+      AppLogger.e(
+        '看图说话修改页语音输入启动失败',
+        tag: 'PictureStoryReview',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (_speechActive(generation)) {
+        setState(() => _error = _speechInputError(error));
+      }
+    } finally {
+      if (!started) {
+        if (identical(_speechTranscriptSubscription, subscription)) {
+          _speechTranscriptSubscription = null;
+        }
+        await subscription?.cancel();
+        if (speech != null) {
+          await _disposeSpeechService(speech, cancel: true);
+        }
+        if (mounted && generation == _speechGeneration) {
+          setState(() {
+            _speechPreparing = false;
+            _speechRecording = false;
+            _speechStopping = false;
+          });
+        }
+      }
+    }
+  }
+
+  Future<void> _stopVoiceInput() async {
+    if (!mounted || !_speechRecording) return;
+    final speech = _speech;
+    if (speech == null) return;
+    final generation = _speechGeneration;
+    var cancelAfterStop = false;
+    setState(() {
+      _speechRecording = false;
+      _speechStopping = true;
+    });
+    try {
+      final result = await speech.stop();
+      if (!_speechActive(generation)) return;
+      if (result.text.trim().isNotEmpty) _applyVoiceTranscript(result.text);
+      await _saveText(_text.text);
+    } on Object catch (error, stackTrace) {
+      AppLogger.e(
+        '看图说话修改页语音识别失败',
+        tag: 'PictureStoryReview',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      cancelAfterStop = true;
+      if (_speechActive(generation)) {
+        await _saveText(_text.text);
+        if (mounted) setState(() => _error = _speechInputError(error));
+      }
+    } finally {
+      if (generation == _speechGeneration) {
+        await _stopSpeechTranscriptUpdates();
+        await _disposeSpeechService(speech, cancel: cancelAfterStop);
+        if (mounted) {
+          setState(() {
+            _speechPreparing = false;
+            _speechRecording = false;
+            _speechStopping = false;
+          });
+        }
+      }
+    }
+  }
+
+  Future<void> _cancelVoiceInput({bool persistPartial = true}) async {
+    if (!_speechBusy) return;
+    _speechGeneration++;
+    final speech = _speech;
+    _speech = null;
+    final subscription = _speechTranscriptSubscription;
+    _speechTranscriptSubscription = null;
+    final partialText = _text.text;
+    if (mounted) {
+      setState(() {
+        _speechPreparing = false;
+        _speechRecording = false;
+        _speechStopping = false;
+      });
+    }
+    await subscription?.cancel();
+    if (speech != null) await _disposeSpeechService(speech, cancel: true);
+    if (persistPartial &&
+        _sameProfile &&
+        partialText != _record?.revisionDraft) {
+      await _saveText(partialText);
+    }
+  }
+
+  Future<void> _stopSpeechTranscriptUpdates() async {
+    final subscription = _speechTranscriptSubscription;
+    _speechTranscriptSubscription = null;
+    await subscription?.cancel();
+  }
+
+  Future<void> _disposeSpeechService(
+    SpeechRecognitionService speech, {
+    required bool cancel,
+  }) async {
+    if (identical(_speech, speech)) _speech = null;
+    if (cancel) {
+      try {
+        await speech.cancel();
+      } on Object catch (error, stackTrace) {
+        AppLogger.e(
+          '取消看图说话修改页语音输入失败',
+          tag: 'PictureStoryReview',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+    }
+    try {
+      await speech.dispose();
+    } on Object catch (error, stackTrace) {
+      AppLogger.e(
+        '释放看图说话修改页语音服务失败',
+        tag: 'PictureStoryReview',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
+  void _applyVoiceTranscript(String transcript) {
+    final recognized = transcript.trim();
+    final prefix = _speechBaseText;
+    final separator =
+        prefix.isEmpty || prefix.endsWith('\n') || prefix.endsWith(' ')
+        ? ''
+        : '\n';
+    final text = recognized.isEmpty ? prefix : '$prefix$separator$recognized';
+    _text.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
+  String _speechInputError(Object error) => switch (error) {
+    SpeechPermissionDeniedException() => '未获得麦克风权限，请在系统设置中允许访问麦克风后重试。',
+    SpeechRecognitionException() => error.message,
+    _ => '语音识别暂时不可用，请检查语音识别设置后重试。',
+  };
 
   Future<bool> _saveText(String text) {
     return _saving = _saving.then((_) async {
@@ -142,6 +355,7 @@ class _PictureStoryReviewPageState extends ConsumerState<PictureStoryReviewPage>
 
   Future<void> _evaluate() async {
     if (_busy ||
+        _speechBusy ||
         !_foreground ||
         !_sameProfile ||
         _prompt == null) {
@@ -239,7 +453,14 @@ class _PictureStoryReviewPageState extends ConsumerState<PictureStoryReviewPage>
   @override
   void dispose() {
     _generation++;
+    _speechGeneration++;
     _feedback?.cancel();
+    final speech = _speech;
+    _speech = null;
+    final subscription = _speechTranscriptSubscription;
+    _speechTranscriptSubscription = null;
+    unawaited(subscription?.cancel());
+    if (speech != null) unawaited(_disposeSpeechService(speech, cancel: true));
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_profileChanges?.cancel());
     _text.dispose();
@@ -290,14 +511,29 @@ class _PictureStoryReviewPageState extends ConsumerState<PictureStoryReviewPage>
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(_editing ? '修改我的表达' : '本次表达', style: theme.textTheme.titleLarge),
+        if (_editing)
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: SpacingTokens.sm,
+              runSpacing: SpacingTokens.xs,
+              children: [
+                Text('修改我的表达', style: theme.textTheme.titleLarge),
+                _voiceInputAction(theme),
+              ],
+            ),
+          )
+        else
+          Text('本次表达', style: theme.textTheme.titleLarge),
         const SizedBox(height: SpacingTokens.sm),
         if (_editing) ...[
           PictureStoryTextArea(
             key: PageStorageKey<String>('review-editor-${record.id}'),
             controller: _text,
             maxLength: PictureStoryAnswerValidation.maxLength,
-            readOnly: _busy || !_sameProfile,
+            readOnly: _busy || _speechBusy || !_sameProfile,
             label: '表达文字',
             onChanged: (text) => unawaited(_saveText(text)),
           ),
@@ -328,9 +564,50 @@ class _PictureStoryReviewPageState extends ConsumerState<PictureStoryReviewPage>
     ),
   );
 
+  Widget _voiceInputAction(ThemeData theme) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      FilledButton.tonalIcon(
+        onPressed:
+            !_foreground ||
+                !_sameProfile ||
+                _busy ||
+                _speechPreparing ||
+                _speechStopping
+            ? null
+            : _speechRecording
+            ? _stopVoiceInput
+            : _startVoiceInput,
+        icon: Icon(
+          _speechRecording
+              ? Icons.stop_circle_outlined
+              : Icons.mic_none_outlined,
+        ),
+        label: Text(
+          _speechPreparing
+              ? '正在准备…'
+              : _speechStopping
+              ? '正在识别…'
+              : _speechRecording
+              ? '说完了'
+              : '语音输入',
+        ),
+      ),
+      if (_speechBusy) ...[
+        const SizedBox(width: SpacingTokens.sm),
+        Text(
+          _speechRecording ? '正在听你说…' : '语音识别准备中…',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    ],
+  );
+
   Widget _reviewAction(PictureStoryPrompt? prompt) {
     final enabled =
-        !_busy && _foreground && _sameProfile && prompt != null;
+        !_busy && !_speechBusy && _foreground && _sameProfile && prompt != null;
     if (_editing) {
       return SizedBox(
         width: double.infinity,
