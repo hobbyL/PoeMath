@@ -15,6 +15,7 @@ import 'package:poemath/data/providers/repository_providers.dart';
 import 'package:poemath/data/repositories/picture_story_repository.dart';
 import 'package:poemath/data/repositories/settings_repository.dart';
 import 'package:poemath/features/chinese/expression/picture_story_review_page.dart';
+import 'package:poemath/features/chinese/expression/widgets/picture_story_image_view.dart';
 
 import '../../../helpers/hive_test_helper.dart';
 import '../../../helpers/parent_access_test_helper.dart';
@@ -92,9 +93,12 @@ void main() {
     WidgetTester tester,
     http.Client client, {
     bool narrow = false,
+    bool landscape = false,
   }) async {
     tester.view.physicalSize = narrow
         ? const Size(320, 900)
+        : landscape
+        ? const Size(1280, 720)
         : const Size(800, 1500);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -208,6 +212,45 @@ void main() {
     expect(find.textContaining('表达质量：'), findsNothing);
     expect(find.text('达标'), findsOneWidget);
     expect(requests, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('横屏重评页左侧固定题图，右侧滚动表达且操作留在右侧底部', (tester) async {
+    original.revisionDraft = List.generate(
+      24,
+      (index) => '小猫坐在窗前，正在看窗外的鸟儿，这是第 ${index + 1} 句补充描述。',
+    ).join('\n');
+    await tester.runAsync(() => repo.save(original));
+    await mount(
+      tester,
+      MockClient((request) async => valid(request)),
+      landscape: true,
+    );
+
+    final image = find.byWidgetPredicate(
+      (widget) => widget is PictureStoryImageView && !widget.preview,
+    );
+    final divider = find.byType(VerticalDivider);
+    final answerScroll = find.byKey(
+      const PageStorageKey<String>('review-answer-record'),
+    );
+    final submit = find.widgetWithText(FilledButton, '保存并重新点评');
+    expect(image, findsOneWidget);
+    expect(divider, findsOneWidget);
+    expect(answerScroll, findsOneWidget);
+    expect(submit.hitTestable(), findsOneWidget);
+    final imageRect = tester.getRect(image);
+    final dividerRect = tester.getRect(divider);
+    final answerRect = tester.getRect(find.byType(TextField));
+    final submitRect = tester.getRect(submit);
+    expect(imageRect.right, lessThan(dividerRect.left));
+    expect(answerRect.left, greaterThan(dividerRect.right));
+    expect(submitRect.left, greaterThan(dividerRect.right));
+
+    await tester.drag(answerScroll, const Offset(0, -220));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.getRect(image), imageRect);
+    expect(tester.getRect(submit), submitRect);
     expect(tester.takeException(), isNull);
   });
 

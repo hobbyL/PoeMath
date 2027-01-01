@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' as ui;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -17,6 +18,7 @@ import 'package:poemath/data/repositories/picture_story_repository.dart';
 import 'package:poemath/features/chinese/expression/providers/picture_story_providers.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_achievement_view.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_feedback.dart';
+import 'package:poemath/features/chinese/expression/widgets/picture_story_history_prompt_card.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_image_view.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_illustration.dart';
 import 'package:poemath/features/chinese/expression/widgets/picture_story_text_area.dart';
@@ -37,6 +39,7 @@ class _PictureStoryReviewPageState extends ConsumerState<PictureStoryReviewPage>
   late final int _profileRevision;
   final _text = TextEditingController();
   final _scroll = ScrollController();
+  final _promptScroll = ScrollController();
   PictureStoryPracticeRecord? _record;
   PictureStoryPrompt? _prompt;
   PictureStoryFeedbackService? _feedback;
@@ -138,7 +141,12 @@ class _PictureStoryReviewPageState extends ConsumerState<PictureStoryReviewPage>
   }
 
   Future<void> _evaluate() async {
-    if (_busy || !_foreground || !_sameProfile || _prompt == null) return;
+    if (_busy ||
+        !_foreground ||
+        !_sameProfile ||
+        _prompt == null) {
+      return;
+    }
     final validation = PictureStoryAnswerValidation.inspect(_text.text);
     if (validation.readiness == PictureStoryAnswerReadiness.empty) {
       setState(() => _error = '请填写有意义的表达文字，不能只输入空白或标点。');
@@ -236,8 +244,240 @@ class _PictureStoryReviewPageState extends ConsumerState<PictureStoryReviewPage>
     unawaited(_profileChanges?.cancel());
     _text.dispose();
     _scroll.dispose();
+    _promptScroll.dispose();
     super.dispose();
   }
+
+  Widget _promptImage(PictureStoryPrompt prompt) {
+    final theme = Theme.of(context);
+    return ColoredCard(
+      color: theme.colorScheme.primary,
+      padding: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ExcludeSemantics(
+            child: IgnorePointer(
+              child: ImageFiltered(
+                imageFilter: ui.ImageFilter.blur(
+                  sigmaX: SpacingTokens.imageBackdropBlur,
+                  sigmaY: SpacingTokens.imageBackdropBlur,
+                  tileMode: TileMode.clamp,
+                ),
+                child: PictureStoryImageView(
+                  image: prompt.image,
+                  preview: true,
+                  fit: BoxFit.cover,
+                  borderRadius: BorderRadius.zero,
+                ),
+              ),
+            ),
+          ),
+          Center(child: PictureStoryImageView(image: prompt.image)),
+        ],
+      ),
+    );
+  }
+
+  Widget _expressionCard(
+    ThemeData theme,
+    PictureStoryPracticeRecord record,
+    PictureStoryPrompt? prompt, {
+    required bool landscape,
+  }) => ColoredCard(
+    color: theme.colorScheme.primary,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(_editing ? '修改我的表达' : '本次表达', style: theme.textTheme.titleLarge),
+        const SizedBox(height: SpacingTokens.sm),
+        if (_editing) ...[
+          PictureStoryTextArea(
+            key: PageStorageKey<String>('review-editor-${record.id}'),
+            controller: _text,
+            maxLength: PictureStoryAnswerValidation.maxLength,
+            readOnly: _busy || !_sameProfile,
+            label: '表达文字',
+            onChanged: (text) => unawaited(_saveText(text)),
+          ),
+          const SizedBox(height: SpacingTokens.xs),
+          const Text('修改文字不会改变原录音，之前的表达和点评会保留。'),
+          if (_busy) ...[
+            const SizedBox(height: SpacingTokens.sm),
+            const LinearProgressIndicator(semanticsLabel: '正在点评'),
+          ],
+          if (!landscape) ...[
+            const SizedBox(height: SpacingTokens.sm),
+            _reviewAction(prompt),
+          ],
+        ] else ...[
+          Text(record.answerText),
+          PictureStoryAchievementView(feedbackJson: record.feedbackJson),
+          PictureStoryFeedback(feedbackJson: record.feedbackJson),
+          if (!landscape) ...[
+            const SizedBox(height: SpacingTokens.md),
+            _reviewAction(prompt),
+          ],
+        ],
+        if (_error != null) ...[
+          const SizedBox(height: SpacingTokens.sm),
+          Text(_error!),
+        ],
+      ],
+    ),
+  );
+
+  Widget _reviewAction(PictureStoryPrompt? prompt) {
+    final enabled =
+        !_busy && _foreground && _sameProfile && prompt != null;
+    if (_editing) {
+      return SizedBox(
+        width: double.infinity,
+        child: FilledButton(
+          onPressed: enabled ? _evaluate : null,
+          child: Text(_busy ? '正在点评…' : '保存并重新点评'),
+        ),
+      );
+    }
+    return SizedBox(
+      width: double.infinity,
+      child: FilledButton.tonalIcon(
+        onPressed: !_sameProfile || prompt == null
+            ? null
+            : () {
+                setState(() {
+                  _editing = true;
+                  _error = null;
+                });
+              },
+        icon: const Icon(Icons.edit_outlined),
+        label: const Text('修改表达并重新点评'),
+      ),
+    );
+  }
+
+  List<Widget> _answerContent(
+    ThemeData theme,
+    PictureStoryPracticeRecord record,
+    PictureStoryPrompt? prompt,
+    List<PictureStoryAnswerRevision> previous, {
+    required bool landscape,
+  }) => [
+    if (!_sameProfile) const Text('孩子档案已切换，请返回重新打开记录。'),
+    _expressionCard(theme, record, prompt, landscape: landscape),
+    if (previous.isNotEmpty) ...[
+      const SizedBox(height: SpacingTokens.md),
+      ColoredCard(
+        color: theme.colorScheme.primary,
+        child: Material(
+          type: MaterialType.transparency,
+          child: ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: const Text('之前的表达与点评'),
+            children: [
+              for (final (index, version) in previous.indexed)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: SpacingTokens.lg),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        index == 0 ? '最初的表达' : '第 ${index + 1} 版表达',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      Text(version.answer),
+                      PictureStoryAchievementView(
+                        feedbackJson: version.feedbackJson,
+                      ),
+                      PictureStoryFeedback(feedbackJson: version.feedbackJson),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  ];
+
+  Widget _landscapeBody(
+    ThemeData theme,
+    PictureStoryPracticeRecord record,
+    PictureStoryPrompt prompt,
+    List<PictureStoryAnswerRevision> previous,
+  ) => SafeArea(
+    top: false,
+    bottom: false,
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          flex: 2,
+          child: Padding(
+            padding: const EdgeInsets.all(SpacingTokens.md),
+            child: LayoutBuilder(
+              builder: (context, constraints) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    height: constraints.maxHeight * .55,
+                    child: _promptImage(prompt),
+                  ),
+                  const SizedBox(height: SpacingTokens.md),
+                  Expanded(
+                    child: ListView(
+                      key: PageStorageKey('review-prompt-${record.id}'),
+                      controller: _promptScroll,
+                      padding: EdgeInsets.zero,
+                      children: [
+                        PictureStoryHistoryPromptCard(
+                          prompt: prompt,
+                          showImage: false,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const VerticalDivider(width: SpacingTokens.md),
+        Expanded(
+          flex: 3,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: ListView(
+                  key: PageStorageKey('review-answer-${record.id}'),
+                  controller: _scroll,
+                  padding: const EdgeInsets.all(SpacingTokens.md),
+                  children: _answerContent(
+                    theme,
+                    record,
+                    prompt,
+                    previous,
+                    landscape: true,
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  SpacingTokens.md,
+                  0,
+                  SpacingTokens.md,
+                  SpacingTokens.md,
+                ),
+                child: _reviewAction(prompt),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -258,6 +498,9 @@ class _PictureStoryReviewPageState extends ConsumerState<PictureStoryReviewPage>
                 ]
               : revisions)
         : revisions.take(revisions.isEmpty ? 0 : revisions.length - 1).toList();
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape &&
+        prompt != null;
     return AppScaffold(
       backgroundScene: PineInkScene.study,
       appBar: AppBar(title: const Text('修改表达与点评')),
@@ -267,116 +510,24 @@ class _PictureStoryReviewPageState extends ConsumerState<PictureStoryReviewPage>
               title: '暂时无法打开这次表达',
               description: _error ?? '请返回练习记录重试。',
             )
+          : landscape
+          ? _landscapeBody(theme, record, prompt, previous)
           : ListView(
               controller: _scroll,
               padding: const EdgeInsets.all(SpacingTokens.md),
               children: [
-                if (prompt != null) PictureStoryImageView(image: prompt.image),
-                if (prompt == null) const Text('原题版本暂时无法读取，仍可查看已有表达与点评。'),
-                if (prompt != null) ...[
-                  const SizedBox(height: SpacingTokens.sm),
-                  Text(prompt.title, style: theme.textTheme.titleMedium),
-                  for (final question in prompt.questions) Text(question),
-                ],
+                if (prompt != null)
+                  PictureStoryHistoryPromptCard(prompt: prompt)
+                else
+                  const Text('原题版本暂时无法读取，仍可查看已有表达与点评。'),
                 const SizedBox(height: SpacingTokens.md),
-                if (!_sameProfile) const Text('孩子档案已切换，请返回重新打开记录。'),
-                ColoredCard(
-                  color: theme.colorScheme.primary,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _editing ? '修改我的表达' : '本次表达',
-                        style: theme.textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: SpacingTokens.sm),
-                      if (_editing) ...[
-                        PictureStoryTextArea(
-                          controller: _text,
-                          maxLength: PictureStoryAnswerValidation.maxLength,
-                          readOnly: _busy || !_sameProfile,
-                          label: '表达文字',
-                          onChanged: (text) => unawaited(_saveText(text)),
-                        ),
-                        const Text('修改文字不会改变原录音，之前的表达和点评会保留。'),
-                        const SizedBox(height: SpacingTokens.sm),
-                        if (_busy)
-                          const LinearProgressIndicator(semanticsLabel: '正在点评'),
-                        const SizedBox(height: SpacingTokens.sm),
-                        FilledButton(
-                          onPressed:
-                              _busy ||
-                                  !_foreground ||
-                                  !_sameProfile ||
-                                  prompt == null
-                              ? null
-                              : _evaluate,
-                          child: Text(_busy ? '正在点评…' : '保存并重新点评'),
-                        ),
-                      ] else ...[
-                        Text(record.answerText),
-                        PictureStoryAchievementView(
-                          feedbackJson: record.feedbackJson,
-                        ),
-                        PictureStoryFeedback(feedbackJson: record.feedbackJson),
-                        const SizedBox(height: SpacingTokens.md),
-                        FilledButton.tonalIcon(
-                          onPressed: !_sameProfile || prompt == null
-                              ? null
-                              : () {
-                                  setState(() {
-                                    _editing = true;
-                                    _error = null;
-                                  });
-                                },
-                          icon: const Icon(Icons.edit_outlined),
-                          label: const Text('修改表达并重新点评'),
-                        ),
-                      ],
-                      if (_error != null) ...[
-                        const SizedBox(height: SpacingTokens.sm),
-                        Text(_error!),
-                      ],
-                    ],
-                  ),
+                ..._answerContent(
+                  theme,
+                  record,
+                  prompt,
+                  previous,
+                  landscape: false,
                 ),
-                if (previous.isNotEmpty) ...[
-                  const SizedBox(height: SpacingTokens.md),
-                  ColoredCard(
-                    color: theme.colorScheme.primary,
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: ExpansionTile(
-                        tilePadding: EdgeInsets.zero,
-                        title: const Text('之前的表达与点评'),
-                        children: [
-                          for (final (index, version) in previous.indexed)
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                bottom: SpacingTokens.lg,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    index == 0 ? '最初的表达' : '第 ${index + 1} 版表达',
-                                    style: theme.textTheme.titleSmall,
-                                  ),
-                                  Text(version.answer),
-                                  PictureStoryAchievementView(
-                                    feedbackJson: version.feedbackJson,
-                                  ),
-                                  PictureStoryFeedback(
-                                    feedbackJson: version.feedbackJson,
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
               ],
             ),
     );
