@@ -103,13 +103,17 @@ class SettingsRepository {
     ImageGenerationConfig successful, {
     required bool Function() isActive,
     String? expectedSignature,
+    void Function(String signature)? onSelectionSaving,
     void Function(String signature)? onSelectionSaved,
+    void Function()? onSelectionSaveFailed,
   }) => _imageGenerationSettings.promoteSuccessfulImageSelection(
     request,
     successful,
     isActive: isActive,
     expectedSignature: expectedSignature,
+    onSelectionSaving: onSelectionSaving,
     onSelectionSaved: onSelectionSaved,
+    onSelectionSaveFailed: onSelectionSaveFailed,
     captureGenerationSignature: _pictureStoryGenerationSignature,
   );
 
@@ -530,12 +534,16 @@ class SettingsRepository {
     LlmConfig request,
     LlmConfig successful, {
     required bool Function() isActive,
+    void Function(String signature)? onSelectionSaving,
     void Function(String signature)? onSelectionSaved,
+    void Function()? onSelectionSaveFailed,
   }) => _llmSettings.promoteSuccessfulLlmSelection(
     request,
     successful,
     isActive: isActive,
+    onSelectionSaving: onSelectionSaving,
     onSelectionSaved: onSelectionSaved,
+    onSelectionSaveFailed: onSelectionSaveFailed,
     captureGenerationSignature: _pictureStoryGenerationSignature,
   );
 

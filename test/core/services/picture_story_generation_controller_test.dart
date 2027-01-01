@@ -76,10 +76,17 @@ class _ProgressService extends PictureStoryGenerationService {
     required bool Function() isActive,
     void Function()? onChanged,
     void Function(int attempt)? onPlanningAttempt,
+    void Function(String signature)? onLlmSelectionSaving,
     void Function(String signature)? onLlmSelectionSaved,
+    void Function()? onLlmSelectionSaveFailed,
     void Function(int index, int attempt)? onImageAttempt,
     void Function(int index, int attempt)? onCaptionAttempt,
-    Future<void> Function(ImageGenerationConfig successful)? onImageSuccess,
+    Future<void> Function(
+      ImageGenerationConfig successful, {
+      void Function(String signature)? onSelectionSaving,
+      void Function()? onSelectionSaveFailed,
+    })?
+    onImageSuccess,
     String? candidateId,
     String? reuseImageId,
     bool regenerateImage = false,
@@ -209,17 +216,19 @@ void main() {
       final draft = harness.service.readDraft('default')!;
       expect(draft.readyCount, 2);
       expect(draft.options.requirements, '孩子观察花朵');
-      expect(draft.candidates.map((c) => c.edit.toPrompt().title), [
-        '观察花朵 1',
-        '观察花朵 2',
-      ]);
-      expect(harness.order, [
-        'plan',
-        'image:1',
-        'caption:1',
-        'image:2',
-        'caption:2',
-      ]);
+      expect(
+        draft.candidates.map((c) => c.edit.toPrompt().title),
+        unorderedEquals(['观察花朵 1', '观察花朵 2']),
+      );
+      expect(harness.order.first, 'plan');
+      expect(
+        harness.order.where((step) => step.startsWith('image:')),
+        hasLength(2),
+      );
+      expect(
+        harness.order.where((step) => step.startsWith('caption:')),
+        hasLength(2),
+      );
       expect(harness.settings.imageConfigReads, 1);
       expect(
         controller.stateFor('default').phase,
@@ -251,46 +260,70 @@ void main() {
     );
     await start(count: 3);
     expect(harness.service.readDraft('default')!.readyCount, 3);
-    expect(harness.imageModels, [
-      'image',
-      'backup-bad',
-      'backup-good',
-      'backup-good',
-      'backup-good',
-    ]);
+    expect(harness.imageModels.toSet(), {'image', 'backup-bad', 'backup-good'});
+    expect(
+      harness.imageModels.where((model) => model == 'backup-good'),
+      hasLength(3),
+    );
     expect(harness.settings.imageGenerationActiveProviderId, 'backup');
     expect(harness.settings.imageGenerationProvider!.model, 'backup-good');
     expect(harness.settings.llmProviders.single.model, 'gpt-4.1');
     expect(controller.stateFor('default').phase, PictureStoryRunPhase.finished);
-    expect(progress, contains('第 1 道题正在切换生图模型重试（第 2 次）…'));
-    expect(progress, contains('第 1 道题正在重试看图出题（第 2 次）…'));
+    expect(progress.any((item) => item.contains('正在切换生图模型重试')), isTrue);
+    expect(progress.any((item) => item.contains('正在重试看图出题')), isTrue);
     expect(progress, contains('正在根据第 3 张图片出题…'));
-    expect(CloudUsageService.instance.used(CloudUsageKind.imageGeneration), 5);
+    expect(
+      CloudUsageService.instance.used(CloudUsageKind.imageGeneration),
+      harness.imageModels.length,
+    );
     expect(harness.repository.catalogState().versions, isEmpty);
   });
 
   test('看图 DNS 全部失败立即停止后续生图，网络恢复后复用图片继续三题', () async {
     harness.captionDnsFailure = true;
-    await start(count: 3);
+    final gates = [
+      harness.hold('caption:1'),
+      harness.hold('caption:2'),
+      harness.hold('caption:3'),
+    ];
+    final work = start(count: 3);
+    await Future.wait(gates.map((gate) => gate.entered.future))
+        .timeout(const Duration(seconds: 5));
+    gates.first.release();
+    await work;
+    for (final gate in gates.skip(1)) {
+      gate.release();
+    }
     final interrupted = harness.service.readDraft('default')!;
-    final image = interrupted.candidates.first.edit.image!.value;
+    final imagesByCandidate = {
+      for (final candidate in interrupted.candidates)
+        candidate.id: candidate.edit.image!.value,
+    };
     expect(
-      interrupted.candidates.first.stage,
-      PictureStoryGenerationStage.failed,
+      interrupted.candidates.where(
+        (item) => item.stage == PictureStoryGenerationStage.failed,
+      ),
+      hasLength(1),
     );
-    expect(interrupted.candidates.first.error, contains('无法解析看图服务地址'));
-    expect(interrupted.candidates.skip(1).map((item) => item.stage), [
-      PictureStoryGenerationStage.planned,
-      PictureStoryGenerationStage.planned,
-    ]);
-    expect(harness.imageCalls, 1);
-    expect(harness.captionCalls, 1);
+    expect(
+      interrupted.candidates
+          .singleWhere(
+            (item) => item.stage == PictureStoryGenerationStage.failed,
+          )
+          .error,
+      contains('无法解析看图服务地址'),
+    );
+    expect(harness.imageCalls, 3);
+    expect(harness.captionCalls, 3);
     harness.captionDnsFailure = false;
     await start(count: 3);
     final completed = harness.service.readDraft('default')!;
     expect(completed.readyCount, 3);
-    expect(completed.candidates.first.edit.image!.value, image);
+    expect({
+      for (final item in completed.candidates) item.id: item.edit.image!.value,
+    }, imagesByCandidate);
     expect(harness.imageCalls, 3);
+    expect(harness.captionCalls, 6);
     expect(harness.planningCalls, 1);
   });
 
@@ -303,9 +336,10 @@ void main() {
       apiKey: '',
     );
     harness.imageFallback = true;
-    final gate = harness.hold('image:2');
+    final gates = [harness.hold('image:1'), harness.hold('image:2')];
     final work = start();
-    await gate.entered.future.timeout(const Duration(seconds: 5));
+    await Future.wait(gates.map((gate) => gate.entered.future))
+        .timeout(const Duration(seconds: 5));
     await harness.settings.saveImageGenerationProviderConfig(
       id: 'manual',
       name: '手动设置',
@@ -314,7 +348,9 @@ void main() {
       apiKey: '',
     );
     await harness.settings.setImageGenerationActiveProvider('manual');
-    gate.release();
+    for (final gate in gates) {
+      gate.release();
+    }
     await work;
     expect(harness.settings.imageGenerationActiveProviderId, 'manual');
     expect(harness.settings.imageGenerationProvider!.model, 'manual');
@@ -325,12 +361,19 @@ void main() {
 
   for (final stop in ['background', 'lock', 'profile', 'pause', 'dispose']) {
     test('页面不存在时 $stop 终止批次，原图保留且不自动复活', () async {
-      final gate = harness.hold('caption:1');
+      final gates = [harness.hold('caption:1'), harness.hold('caption:2')];
       final work = start();
-      await gate.entered.future.timeout(const Duration(seconds: 5));
+      await Future.wait(gates.map((gate) => gate.entered.future))
+          .timeout(const Duration(seconds: 5));
       final before = harness.service.readDraft('default')!;
-      final image = before.candidates.first.edit.image!;
-      final bytes = await harness.images.readImage(image.value);
+      final images = {
+        for (final candidate in before.candidates)
+          candidate.id: candidate.edit.image!,
+      };
+      final bytes = {
+        for (final image in images.values)
+          image.value: await harness.images.readImage(image.value),
+      };
       switch (stop) {
         case 'background':
           controller.didChangeAppLifecycleState(AppLifecycleState.paused);
@@ -350,18 +393,31 @@ void main() {
       }
       // 客户端取消必须能独立结束，不能等服务器释放响应。
       await work.timeout(const Duration(seconds: 5));
-      gate.release();
+      for (final gate in gates) {
+        gate.release();
+      }
       await Future<void>.delayed(Duration.zero);
       final draft = harness.service.readDraft('default')!;
       expect(draft.id, before.id);
       expect(
-        draft.candidates.first.stage,
-        PictureStoryGenerationStage.imageReady,
+        draft.candidates.map((candidate) => candidate.stage),
+        everyElement(PictureStoryGenerationStage.imageReady),
       );
-      expect(draft.candidates.first.edit.image, image);
-      expect(await harness.images.readImage(image.value), bytes);
-      expect(draft.candidates.last.edit.image, isNull);
-      expect(harness.order, ['plan', 'image:1', 'caption:1']);
+      expect({
+        for (final item in draft.candidates) item.id: item.edit.image,
+      }, images);
+      for (final image in images.values) {
+        expect(await harness.images.readImage(image.value), bytes[image.value]);
+      }
+      expect(harness.order.first, 'plan');
+      expect(
+        harness.order.where((step) => step.startsWith('image:')),
+        hasLength(2),
+      );
+      expect(
+        harness.order.where((step) => step.startsWith('caption:')),
+        hasLength(2),
+      );
       expect(harness.service.isRunning('default'), isFalse);
       expect(harness.repository.catalogState().versions, isEmpty);
       if (!disposed) {
@@ -369,9 +425,10 @@ void main() {
           controller.stateFor('default').phase,
           PictureStoryRunPhase.paused,
         );
-        await start(id: draft.candidates.first.id, image: image.value);
-        expect(harness.imageCalls, 1);
-        expect(harness.captionCalls, 2);
+        final candidate = draft.candidates.first;
+        await start(id: candidate.id, image: images[candidate.id]!.value);
+        expect(harness.imageCalls, 2);
+        expect(harness.captionCalls, 3);
         expect(harness.service.readDraft('default')!.readyCount, 1);
       }
     });
@@ -392,9 +449,9 @@ void main() {
   });
 
   test('设置仓储刷新不重建应用级任务，已有请求继续完成', () async {
-    final gate = harness.hold('caption:1');
+    final gates = [harness.hold('caption:1'), harness.hold('caption:2')];
     final work = start();
-    await gate.entered.future;
+    await Future.wait(gates.map((gate) => gate.entered.future));
     container.invalidate(settingsRepositoryProvider);
     container.updateOverrides([
       pictureStoryGenerationServiceProvider.overrideWithValue(harness.service),
@@ -409,16 +466,20 @@ void main() {
       isTrue,
     );
     expect(controller.stateFor('default').isBusy, isTrue);
-    gate.release();
+    for (final gate in gates) {
+      gate.release();
+    }
     await work;
     expect(harness.service.readDraft('default')!.readyCount, 2);
-    expect(harness.order, [
-      'plan',
-      'image:1',
-      'caption:1',
-      'image:2',
-      'caption:2',
-    ]);
+    expect(harness.order.first, 'plan');
+    expect(
+      harness.order.where((step) => step.startsWith('image:')),
+      hasLength(2),
+    );
+    expect(
+      harness.order.where((step) => step.startsWith('caption:')),
+      hasLength(2),
+    );
   });
 
   test('任务不会延长管理页退出后的五分钟授权，过期保留原图', () async {
@@ -433,7 +494,7 @@ void main() {
       parent: parent,
     );
     scoped.didChangeAppLifecycleState(AppLifecycleState.resumed);
-    final gate = harness.hold('caption:1');
+    final gates = [harness.hold('caption:1'), harness.hold('caption:2')];
     final work = scoped.start(
       profileId: 'default',
       profileRevision: ProfileScope.revision,
@@ -445,16 +506,29 @@ void main() {
     );
     tasks.add(work);
     try {
-      await gate.entered.future;
+      await Future.wait(gates.map((gate) => gate.entered.future));
       now = now.add(ParentAccessService.unlockDuration);
       expect(parent.isUnlocked, isFalse);
-      gate.release();
+      for (final gate in gates) {
+        gate.release();
+      }
       await work;
       expect(scoped.stateFor('default').phase, PictureStoryRunPhase.paused);
-      expect(harness.order, ['plan', 'image:1', 'caption:1']);
+      expect(harness.order.first, 'plan');
       expect(
-        harness.service.readDraft('default')!.candidates.first.stage,
-        PictureStoryGenerationStage.imageReady,
+        harness.order.where((step) => step.startsWith('image:')),
+        hasLength(2),
+      );
+      expect(
+        harness.order.where((step) => step.startsWith('caption:')),
+        hasLength(2),
+      );
+      expect(
+        harness.service
+            .readDraft('default')!
+            .candidates
+            .map((candidate) => candidate.stage),
+        everyElement(PictureStoryGenerationStage.imageReady),
       );
     } finally {
       scoped.dispose();

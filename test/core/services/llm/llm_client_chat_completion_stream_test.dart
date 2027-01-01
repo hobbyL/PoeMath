@@ -103,7 +103,13 @@ void main() {
             headers: {'content-type': 'application/json; charset=utf-8'},
           );
         }),
-        onCompletionAccepted: (_, _, {onSelectionSaved}) async => accepted++,
+        onCompletionAccepted: (
+          _,
+          _, {
+          onSelectionSaving,
+          onSelectionSaved,
+          onSelectionSaveFailed,
+        }) async => accepted++,
       );
       addTearDown(client.close);
       Future<ChatCompletion> complete() => client.chatComplete(
@@ -758,10 +764,18 @@ void main() {
         return _response(_delta('{"title":"完整题目"}') + _finish('stop'));
       }),
       onSelectionSucceeded: (_, _) async => legacyNotifications++,
-      onCompletionAccepted: (request, successful, {onSelectionSaved}) async {
-        saved.add((request, successful.baseUrl, successful.model));
-        onSelectionSaved?.call('saved-selection');
-      },
+      onCompletionAccepted:
+          (
+            request,
+            successful, {
+            onSelectionSaving,
+            onSelectionSaved,
+            onSelectionSaveFailed,
+          }) async {
+            onSelectionSaving?.call('pending-selection');
+            saved.add((request, successful.baseUrl, successful.model));
+            onSelectionSaved?.call('saved-selection');
+          },
     );
     final otherClient = LlmClient();
     addTearDown(client.close);

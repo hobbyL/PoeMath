@@ -64,7 +64,9 @@ final class LlmClient {
   final Future<void> Function(
     LlmConfig request,
     LlmConfig successful, {
+    void Function(String signature)? onSelectionSaving,
     void Function(String signature)? onSelectionSaved,
+    void Function()? onSelectionSaveFailed,
   })?
   _onCompletionAccepted;
   final _completions =
@@ -256,7 +258,9 @@ final class LlmClient {
   /// 工具探测、无效场景和不完整题目不得调用此方法。
   Future<void> acceptCompletion(
     ChatCompletion completion, {
+    void Function(String signature)? onSelectionSaving,
     void Function(String signature)? onSelectionSaved,
+    void Function()? onSelectionSaveFailed,
   }) async {
     _checkActive();
     final selection = _completions[completion];
@@ -272,7 +276,9 @@ final class LlmClient {
         await _onCompletionAccepted(
           selection.request,
           selection.provider.withModel(selection.model),
+          onSelectionSaving: onSelectionSaving,
           onSelectionSaved: onSelectionSaved,
+          onSelectionSaveFailed: onSelectionSaveFailed,
         );
       } else {
         await _reportSuccess(

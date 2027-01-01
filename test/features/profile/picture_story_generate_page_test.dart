@@ -56,10 +56,17 @@ class _GenerationFlow extends PictureStoryGenerationService {
     required bool Function() isActive,
     void Function()? onChanged,
     void Function(int attempt)? onPlanningAttempt,
+    void Function(String signature)? onLlmSelectionSaving,
     void Function(String signature)? onLlmSelectionSaved,
+    void Function()? onLlmSelectionSaveFailed,
     void Function(int index, int attempt)? onImageAttempt,
     void Function(int index, int attempt)? onCaptionAttempt,
-    Future<void> Function(ImageGenerationConfig successful)? onImageSuccess,
+    Future<void> Function(
+      ImageGenerationConfig successful, {
+      void Function(String signature)? onSelectionSaving,
+      void Function()? onSelectionSaveFailed,
+    })?
+    onImageSuccess,
     String? candidateId,
     String? reuseImageId,
     bool regenerateImage = false,
@@ -316,6 +323,21 @@ void main() {
       return completion({
         'title': '雨中互助',
         'questions': ['孩子正在做什么？'],
+        'sceneFacts': ['画面中有两位孩子', '孩子在雨天共撑雨伞', '孩子们正在互相帮助'],
+        'localEvaluationFacts': [
+          {
+            'fact': '画面中有两位孩子',
+            'phrases': ['画面中有两位孩子', '两个孩子'],
+          },
+          {
+            'fact': '孩子在雨天共撑雨伞',
+            'phrases': ['孩子在雨天共撑雨伞', '两人一起撑伞'],
+          },
+          {
+            'fact': '孩子们正在互相帮助',
+            'phrases': ['孩子们正在互相帮助', '他们互相帮忙'],
+          },
+        ],
       });
     });
     addTearDown(transport.close);
@@ -439,6 +461,21 @@ void main() {
             result = {
               'title': '雨天共撑一把伞',
               'questions': ['两只小动物是怎样互相帮助的？'],
+              'sceneFacts': ['画面中有两只小动物', '两只动物共撑一把伞', '动物在雨天户外'],
+              'localEvaluationFacts': [
+                {
+                  'fact': '画面中有两只小动物',
+                  'phrases': ['画面中有两只小动物', '有两只动物'],
+                },
+                {
+                  'fact': '两只动物共撑一把伞',
+                  'phrases': ['两只动物共撑一把伞', '它们一起撑伞'],
+                },
+                {
+                  'fact': '动物在雨天户外',
+                  'phrases': ['动物在雨天户外', '雨天在室外'],
+                },
+              ],
             };
           }
           return http.Response.bytes(
@@ -895,6 +932,21 @@ void main() {
                         'content': jsonEncode({
                           'title': '复用已有图片的题目',
                           'questions': ['图中的孩子在做什么？'],
+                          'sceneFacts': ['画面中有一个孩子', '孩子正在观察物品', '孩子站在室内'],
+                          'localEvaluationFacts': [
+                            {
+                              'fact': '画面中有一个孩子',
+                              'phrases': ['画面中有一个孩子', '有个孩子'],
+                            },
+                            {
+                              'fact': '孩子正在观察物品',
+                              'phrases': ['孩子正在观察物品', '孩子在看东西'],
+                            },
+                            {
+                              'fact': '孩子站在室内',
+                              'phrases': ['孩子站在室内', '孩子在屋里'],
+                            },
+                          ],
                         }),
                       },
                     },
@@ -1048,7 +1100,13 @@ void main() {
         await tester.runAsync(() async {
           gate.release();
         });
-        await _until(tester, () => last.entered.isCompleted, settle: false);
+        await _until(
+          tester,
+          () =>
+              last.entered.isCompleted &&
+              service.readDraft('default')?.readyCount == 1,
+          settle: false,
+        );
         expect(service.readDraft('default')!.readyCount, 1);
         expect(
           tester
@@ -1071,13 +1129,15 @@ void main() {
         await _until(tester, () => !controller.stateFor('default').isBusy);
         expect(service.readDraft('default')!.id, batch.id);
         expect(service.readDraft('default')!.readyCount, 2);
-        expect(harness.order, [
-          'plan',
-          'image:1',
-          'caption:1',
-          'image:2',
-          'caption:2',
-        ]);
+        expect(harness.order.first, 'plan');
+        expect(
+          harness.order.where((step) => step.startsWith('image:')),
+          hasLength(2),
+        );
+        expect(
+          harness.order.where((step) => step.startsWith('caption:')),
+          hasLength(2),
+        );
         expect(repository.catalogState().versions, isEmpty);
         await tester.runAsync(() async {
           await tester.tap(find.byTooltip('AI 出题'));
@@ -1142,7 +1202,7 @@ void main() {
     images = harness.images;
     repository = harness.repository;
     service = harness.service;
-    final gate = harness.hold('caption:1');
+    final gates = [harness.hold('caption:1'), harness.hold('caption:2')];
     final router = await mount(tester, settings: harness.settings);
     final controller = ProviderScope.containerOf(
       tester.element(find.byType(PictureStoryGeneratePage)),
@@ -1152,7 +1212,11 @@ void main() {
       await chooseCount(tester, 2);
       await tester.ensureVisible(find.text('生成图文题目'));
       await tester.runAsync(() => tester.tap(find.text('生成图文题目')));
-      await _until(tester, () => gate.entered.isCompleted, settle: false);
+      await _until(
+        tester,
+        () => gates.every((gate) => gate.entered.isCompleted),
+        settle: false,
+      );
       final before = service.readDraft('default')!;
       await tester.runAsync(() async {
         router.go(AppRoutes.pictureStoryManagement);
@@ -1171,7 +1235,9 @@ void main() {
         settle: false,
       );
       await tester.runAsync(() async {
-        gate.release();
+        for (final gate in gates) {
+          gate.release();
+        }
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );
@@ -1189,10 +1255,21 @@ void main() {
         before.candidates.first.edit.image,
       );
       expect(
-        service.readDraft('default')!.candidates.first.stage,
-        PictureStoryGenerationStage.imageReady,
+        service
+            .readDraft('default')!
+            .candidates
+            .map((candidate) => candidate.stage),
+        everyElement(PictureStoryGenerationStage.imageReady),
       );
-      expect(harness.order, ['plan', 'image:1', 'caption:1']);
+      expect(harness.order.first, 'plan');
+      expect(
+        harness.order.where((step) => step.startsWith('image:')),
+        hasLength(2),
+      );
+      expect(
+        harness.order.where((step) => step.startsWith('caption:')),
+        hasLength(2),
+      );
       expect(tester.takeException(), isNull);
     } finally {
       await tester.runAsync(() async {

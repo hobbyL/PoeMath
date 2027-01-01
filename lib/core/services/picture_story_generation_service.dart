@@ -6,6 +6,7 @@ import 'package:poemath/core/prompts/generation_prompt_defaults.dart';
 import 'package:poemath/core/services/cache_activity.dart';
 import 'package:poemath/core/services/cloud_usage_service.dart';
 import 'package:poemath/core/services/image_generation_client.dart';
+import 'package:poemath/core/services/llm/chat_completion.dart';
 import 'package:poemath/core/services/llm/chat_message.dart';
 import 'package:poemath/core/services/llm/llm_client.dart';
 import 'package:poemath/core/services/llm/llm_config.dart';
@@ -39,24 +40,14 @@ class PictureStoryGenerationEditSession {
 class _GenerationRun {
   _GenerationRun(this.llm);
   final LlmClient llm;
-  final _workerLlms = <LlmClient>[];
-  final _workerImages = <ImageGenerationClient>[];
+  ImageGenerationClient? images;
   bool cancelled = false;
 
-  void addWorker(LlmClient llm, ImageGenerationClient? images) {
-    _workerLlms.add(llm);
-    if (images != null) _workerImages.add(images);
-  }
-
   void cancel() {
+    if (cancelled) return;
     cancelled = true;
     llm.close();
-    for (final worker in _workerLlms) {
-      worker.close();
-    }
-    for (final worker in _workerImages) {
-      worker.close();
-    }
+    images?.close();
   }
 }
 
@@ -199,10 +190,17 @@ class PictureStoryGenerationService {
     required bool Function() isActive,
     void Function()? onChanged,
     void Function(int attempt)? onPlanningAttempt,
+    void Function(String signature)? onLlmSelectionSaving,
     void Function(String signature)? onLlmSelectionSaved,
+    void Function()? onLlmSelectionSaveFailed,
     void Function(int index, int attempt)? onImageAttempt,
     void Function(int index, int attempt)? onCaptionAttempt,
-    Future<void> Function(ImageGenerationConfig successful)? onImageSuccess,
+    Future<void> Function(
+      ImageGenerationConfig successful, {
+      void Function(String signature)? onSelectionSaving,
+      void Function()? onSelectionSaveFailed,
+    })?
+    onImageSuccess,
     String? candidateId,
     String? reuseImageId,
     bool regenerateImage = false,
@@ -260,19 +258,30 @@ class PictureStoryGenerationService {
       if (isActive()) onChanged?.call();
     }
 
-    // 多题并行时，成功的生图模型选择仍按完成顺序串行落盘，避免并发更新覆盖。
-    var imageSelectionWrites = Future<void>.value();
-    Future<void> promoteImageSelection(ImageGenerationConfig successful) {
-      final write = imageSelectionWrites.then((_) async {
+    // 并行请求共享同一批的模型回退状态，只有默认模型的回写需要串行。
+    var selectionWrites = Future<void>.value();
+    Future<void> saveSelection(Future<void> Function() save) {
+      final write = selectionWrites.then((_) async {
         check();
-        await onImageSuccess?.call(successful);
+        await save();
       });
-      imageSelectionWrites = write.then<void>(
+      selectionWrites = write.then<void>(
         (_) {},
         onError: (Object _, StackTrace _) {},
       );
       return write;
     }
+
+    Future<void> acceptCompletion(ChatCompletion completion) => saveSelection(
+      () => run.llm.acceptCompletion(
+        completion,
+        onSelectionSaving: onLlmSelectionSaving,
+        onSelectionSaved: (signature) {
+          onLlmSelectionSaved?.call(signature);
+        },
+        onSelectionSaveFailed: onLlmSelectionSaveFailed,
+      ),
+    );
 
     try {
       check();
@@ -303,8 +312,8 @@ class PictureStoryGenerationService {
           run.llm,
           planningPrompt,
           sceneDirections: sceneDirections,
+          acceptCompletion: acceptCompletion,
           onAttempt: onPlanningAttempt,
-          onSelectionSaved: onLlmSelectionSaved,
         );
         final directedItems = [
           for (var index = 0; index < items.length; index++)
@@ -380,11 +389,9 @@ class PictureStoryGenerationService {
           if (!candidateActive()) throw const ImageGenerationCancelled();
         }
 
-        final workerLlm = _llmFactory(candidateActive);
         final workerImages = item.edit.image == null
-            ? _imageFactory(candidateActive)
+            ? (run.images ??= _imageFactory(active))
             : null;
-        run.addWorker(workerLlm, workerImages);
         try {
           if (item.edit.image == null) {
             item = item.copyWith(
@@ -407,7 +414,15 @@ class PictureStoryGenerationService {
                 saved.candidates.indexWhere((c) => c.id == item.id),
                 attempt,
               ),
-              onSuccess: promoteImageSelection,
+              onSuccess: onImageSuccess == null
+                  ? null
+                  : (successful) => saveSelection(
+                      () => onImageSuccess(
+                        successful,
+                        onSelectionSaving: onLlmSelectionSaving,
+                        onSelectionSaveFailed: onLlmSelectionSaveFailed,
+                      ),
+                    ),
               prompt: _buildImagePrompt(
                 item,
                 imagePromptOverride,
@@ -450,13 +465,14 @@ class PictureStoryGenerationService {
             item,
             saved.options.level,
             config,
-            workerLlm,
+            run.llm,
             questionPrompt,
+            check: candidateCheck,
+            acceptCompletion: acceptCompletion,
             onAttempt: (attempt) => onCaptionAttempt?.call(
               saved.candidates.indexWhere((c) => c.id == item.id),
               attempt,
             ),
-            onSelectionSaved: onLlmSelectionSaved,
           );
           candidateCheck();
           item = item.copyWith(
@@ -480,6 +496,14 @@ class PictureStoryGenerationService {
               '生成未完成：${item.stage.name}，${error.runtimeType}',
               tag: 'PictureStory',
             );
+            // 先中止其他请求，再等待失败检查点落盘。
+            if (error is CloudQuotaExceededException ||
+                error is ImageGenerationException ||
+                error is LlmHostLookupError ||
+                error is LlmRateLimitError ||
+                error is LlmAuthError) {
+              run.cancel();
+            }
           }
           item = item.copyWith(
             stage: stopped
@@ -491,15 +515,6 @@ class PictureStoryGenerationService {
           );
           await _update(saved, item, expectedRequest: item.requestId);
           changed();
-          if (stopped) return;
-          // 本机用量失败或服务商拒绝后，取消其余并行题目，避免继续消耗请求。
-          if (error is CloudQuotaExceededException ||
-              error is ImageGenerationException ||
-              error is LlmHostLookupError ||
-              error is LlmRateLimitError ||
-              error is LlmAuthError) {
-            run.cancel();
-          }
         }
       }
 
@@ -548,8 +563,8 @@ class PictureStoryGenerationService {
     LlmClient client,
     String systemPrompt, {
     required List<PictureStorySceneDirection> sceneDirections,
+    required Future<void> Function(ChatCompletion completion) acceptCompletion,
     void Function(int attempt)? onAttempt,
-    void Function(String signature)? onSelectionSaved,
   }) async {
     // 单题无需跨题去重，生图模型可以直接理解主题和补充要求。
     // 保存同样的候选检查点，后续暂停、重试、看图和家长确认保持一致。
@@ -570,8 +585,8 @@ class PictureStoryGenerationService {
         client,
         systemPrompt,
         sceneDirections: sceneDirections,
+        acceptCompletion: acceptCompletion,
         onAttempt: onAttempt,
-        onSelectionSaved: onSelectionSaved,
       ),
     );
   }
@@ -582,8 +597,8 @@ class PictureStoryGenerationService {
     LlmClient client,
     String systemPrompt, {
     required List<PictureStorySceneDirection> sceneDirections,
+    required Future<void> Function(ChatCompletion completion) acceptCompletion,
     void Function(int attempt)? onAttempt,
-    void Function(String signature)? onSelectionSaved,
   }) async {
     final timer = Stopwatch()..start();
     final items = <PictureStoryGenerationCandidate>[];
@@ -685,10 +700,7 @@ class PictureStoryGenerationService {
         );
         items.addAll(planned);
         if (items.length != draft.options.count) continue;
-        await client.acceptCompletion(
-          response,
-          onSelectionSaved: onSelectionSaved,
-        );
+        await acceptCompletion(response);
         break;
       } on LlmResponseFormatError catch (error) {
         // 传输层已完成模型回退；保留截断或请求限制的明确错误。
@@ -755,12 +767,14 @@ class PictureStoryGenerationService {
     LlmConfig config,
     LlmClient client,
     String systemPrompt, {
+    required void Function() check,
+    required Future<void> Function(ChatCompletion completion) acceptCompletion,
     void Function(int attempt)? onAttempt,
-    void Function(String signature)? onSelectionSaved,
   }) async {
     return client.trackSuccessfulOperation(() async {
       final timer = Stopwatch()..start();
       final bytes = await _images.readForVision(item.edit.image!.value);
+      check();
       AppLogger.d(
         '看图上传准备：${timer.elapsedMilliseconds}ms，${bytes.length} bytes',
         tag: 'PictureStory',
@@ -798,10 +812,8 @@ class PictureStoryGenerationService {
         },
       );
       AppLogger.d('看图出题响应：${timer.elapsedMilliseconds}ms', tag: 'PictureStory');
-      await client.acceptCompletion(
-        response,
-        onSelectionSaved: onSelectionSaved,
-      );
+      check();
+      await acceptCompletion(response);
       return edit;
     });
   }

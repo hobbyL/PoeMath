@@ -142,9 +142,9 @@ class PictureStoryGenerationHarness {
           },
       ]);
     }
-    captionCalls++;
-    order.add('caption:$captionCalls');
-    await settings.gates['caption:$captionCalls']?.wait();
+    final captionCall = ++captionCalls;
+    order.add('caption:$captionCall');
+    await settings.gates['caption:$captionCall']?.wait();
     if (captionDnsFailure) {
       throw const SocketException(
         "Failed host lookup: 'unreachable.example.com'",
@@ -152,7 +152,7 @@ class PictureStoryGenerationHarness {
     }
     if (fallbackTwice && model != 'gpt-4.1') return http.Response('', 503);
     return completion({
-      'title': '观察花朵 $captionCalls',
+      'title': '观察花朵 $captionCall',
       'questions': ['孩子正在做什么？'],
       'sceneFacts': ['孩子在花朵旁边', '孩子正低头观察花朵', '花朵长在绿色草地上'],
       'localEvaluationFacts': [

@@ -173,7 +173,9 @@ class ImageGenerationSettings {
     required String Function(Map<String, Object?> changes)
     captureGenerationSignature,
     String? expectedSignature,
+    void Function(String signature)? onSelectionSaving,
     void Function(String signature)? onSelectionSaved,
+    void Function()? onSelectionSaveFailed,
   }) => PictureStoryRepository.exclusive(() async {
     final expected = expectedSignature ?? request.selectionSignature;
     final approved = [
@@ -224,6 +226,7 @@ class ImageGenerationSettings {
         ),
     };
     final signature = captureGenerationSignature(changes);
+    onSelectionSaving?.call(signature);
     try {
       await HiveBoxes.settings.putAll(changes);
       onSelectionSaved?.call(signature);
@@ -236,6 +239,7 @@ class ImageGenerationSettings {
           await HiveBoxes.settings.delete(entry.key);
         }
       }
+      onSelectionSaveFailed?.call();
       rethrow;
     }
     return _imageSelectionSignature();

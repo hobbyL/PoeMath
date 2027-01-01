@@ -57,6 +57,7 @@ class _Operation {
   final done = Completer<void>();
   void Function()? authorize;
   String? signature;
+  String? pendingSignature;
   String? stopReason;
   bool pipelineStarted = false;
   Timer? progressTimer;
@@ -127,8 +128,10 @@ class PictureStoryGenerationController extends ChangeNotifier
       return false;
     }
     operation.authorize?.call();
+    final currentSignature = settings.pictureStoryGenerationSignature;
     return !settings.hasPendingLlmSave &&
-        operation.signature == settings.pictureStoryGenerationSignature;
+        (operation.signature == currentSignature ||
+            operation.pendingSignature == currentSignature);
   }
 
   bool _allowed(_Operation operation) {
@@ -191,7 +194,13 @@ class PictureStoryGenerationController extends ChangeNotifier
             );
           }
         },
-        onLlmSelectionSaved: (signature) => operation.signature = signature,
+        onLlmSelectionSaving: (signature) =>
+            operation.pendingSignature = signature,
+        onLlmSelectionSaved: (signature) {
+          operation.signature = signature;
+          operation.pendingSignature = null;
+        },
+        onLlmSelectionSaveFailed: () => operation.pendingSignature = null,
         onImageAttempt: (index, attempt) {
           if (!_allowed(operation)) return;
           _setState(
@@ -202,16 +211,22 @@ class PictureStoryGenerationController extends ChangeNotifier
                 : '第 ${index + 1} 道题正在切换生图模型重试（第 $attempt 次）…',
           );
         },
-        onImageSuccess: (successful) async {
-          final saved = await settings.promoteSuccessfulImageSelection(
-            images,
-            successful,
-            expectedSignature: imageSignature,
-            isActive: () => _allowed(operation),
-            onSelectionSaved: (signature) => operation.signature = signature,
-          );
-          if (saved != null) imageSignature = saved;
-        },
+        onImageSuccess:
+            (successful, {onSelectionSaving, onSelectionSaveFailed}) async {
+              final saved = await settings.promoteSuccessfulImageSelection(
+                images,
+                successful,
+                expectedSignature: imageSignature,
+                isActive: () => _allowed(operation),
+                onSelectionSaving: onSelectionSaving,
+                onSelectionSaved: (signature) {
+                  operation.signature = signature;
+                  operation.pendingSignature = null;
+                },
+                onSelectionSaveFailed: onSelectionSaveFailed,
+              );
+              if (saved != null) imageSignature = saved;
+            },
         onCaptionAttempt: (index, attempt) {
           if (!_allowed(operation)) return;
           _setState(

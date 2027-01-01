@@ -88,6 +88,26 @@ http.Response _completion(Object value, {required bool streaming}) =>
       },
     );
 
+Map<String, Object?> _validCaption() => {
+  'title': '雨中互助',
+  'questions': ['小朋友正在做什么？'],
+  'sceneFacts': ['画面中有两位人物', '有人在户外', '人物正在互相帮助'],
+  'localEvaluationFacts': [
+    {
+      'fact': '画面中有两位人物',
+      'phrases': ['画面中有两位人物', '有两个人'],
+    },
+    {
+      'fact': '有人在户外',
+      'phrases': ['有人在户外', '在室外'],
+    },
+    {
+      'fact': '人物正在互相帮助',
+      'phrases': ['人物正在互相帮助', '他们在帮助对方'],
+    },
+  ],
+};
+
 const _image = ImageGenerationConfig(
   provider: ImageGenerationProviderConfig(
     name: '测试图片',
@@ -270,10 +290,7 @@ void main() {
       return _completion(
         (invalidCaption || (invalidFirstCaption && model == 'gpt-4o-mini'))
             ? {'title': '不完整题目'}
-            : {
-                'title': '雨中互助',
-                'questions': ['小朋友正在做什么？'],
-              },
+            : _validCaption(),
         streaming: streaming,
       );
     });
@@ -298,6 +315,7 @@ void main() {
 
   Future<PictureStoryGenerationDraft> generate() async {
     var signature = settings.pictureStoryGenerationSignature;
+    String? pendingSignature;
     final config = (await settings.readLlmConfigForScenario(
       LlmScenario.pictureStory,
     ))!;
@@ -312,8 +330,16 @@ void main() {
       draft: draft,
       config: config,
       imageConfig: _image,
-      isActive: () => signature == settings.pictureStoryGenerationSignature,
-      onLlmSelectionSaved: (saved) => signature = saved,
+      isActive: () {
+        final current = settings.pictureStoryGenerationSignature;
+        return signature == current || pendingSignature == current;
+      },
+      onLlmSelectionSaving: (pending) => pendingSignature = pending,
+      onLlmSelectionSaved: (saved) {
+        signature = saved;
+        pendingSignature = null;
+      },
+      onLlmSelectionSaveFailed: () => pendingSignature = null,
     );
     return service.readDraft('default')!;
   }
@@ -355,14 +381,17 @@ void main() {
       changeCaptionModel = true;
       final draft = await generate();
       expect(draft.readyCount, 2);
-      expect(requests, [
-        ('bad.example.com', 'gpt-4o-bad', 'plan', true),
-        ('bad.example.com', 'gpt-4o-bad', 'plan', false),
-        ('good.example.com', 'gpt-4o-mini', 'plan', true),
-        ('good.example.com', 'gpt-4o-mini', 'caption', true),
-        ('good.example.com', 'gpt-4o', 'caption', true),
-        ('good.example.com', 'gpt-4o', 'caption', true),
-      ]);
+      expect(
+        requests,
+        unorderedEquals([
+          ('bad.example.com', 'gpt-4o-bad', 'plan', true),
+          ('bad.example.com', 'gpt-4o-bad', 'plan', false),
+          ('good.example.com', 'gpt-4o-mini', 'plan', true),
+          ('good.example.com', 'gpt-4o-mini', 'caption', true),
+          ('good.example.com', 'gpt-4o', 'caption', true),
+          ('good.example.com', 'gpt-4o', 'caption', true),
+        ]),
+      );
       expect(CloudUsageService.instance.used(CloudUsageKind.llm), 3);
       expect(settings.llmActiveProviderId, explicit ? 'p1' : 'p2');
       expect(

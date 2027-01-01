@@ -286,7 +286,9 @@ class LlmSettings {
     required bool Function() isActive,
     required String Function(Map<String, Object?> changes)
     captureGenerationSignature,
+    void Function(String signature)? onSelectionSaving,
     void Function(String signature)? onSelectionSaved,
+    void Function()? onSelectionSaveFailed,
   }) async {
     final source = request.selection;
     final target = successful.selection;
@@ -355,11 +357,15 @@ class LlmSettings {
         source.scenario.modelKey: model,
     };
     // 捕获这一次回写应产生的签名，不能在异步落盘后接受并发的手动改动。
-    final signature = onSelectionSaved == null
-        ? null
-        : captureGenerationSignature(changes);
-    await HiveBoxes.settings.putAll(changes);
-    if (signature != null) onSelectionSaved?.call(signature);
+    final signature = captureGenerationSignature(changes);
+    onSelectionSaving?.call(signature);
+    try {
+      await HiveBoxes.settings.putAll(changes);
+    } on Object {
+      onSelectionSaveFailed?.call();
+      rethrow;
+    }
+    onSelectionSaved?.call(signature);
     return true;
   }
 

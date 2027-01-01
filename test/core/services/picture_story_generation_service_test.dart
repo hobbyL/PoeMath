@@ -539,9 +539,9 @@ void main() {
     expect(requestOrder.where((item) => item.startsWith('看图 ')), hasLength(3));
     expect(planRequests.map((request) => request['stream']), [true, null]);
     expect(captionRequests.map((request) => request['stream']), [
-      true,
-      true,
-      true,
+      null,
+      null,
+      null,
     ]);
     expect(draft.candidates.every((item) => item.edit.image != null), isTrue);
     expect(repository.catalogState().versions, isEmpty);

@@ -21,7 +21,9 @@ LlmClient createRuntimeLlmClient({
   Future<void> saveAcceptedCompletion(
     LlmConfig request,
     LlmConfig successful, {
+    void Function(String signature)? onSelectionSaving,
     void Function(String signature)? onSelectionSaved,
+    void Function()? onSelectionSaveFailed,
   }) async {
     if (!isActive()) return;
     var source = request;
@@ -67,6 +69,8 @@ LlmClient createRuntimeLlmClient({
         );
         onSelectionSaved?.call(signature);
       },
+      onSelectionSaving: onSelectionSaving,
+      onSelectionSaveFailed: onSelectionSaveFailed,
     );
     if (changed) {
       acceptedSelections[request] = (
