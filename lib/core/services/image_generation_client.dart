@@ -167,11 +167,14 @@ class ImageGenerationClient {
     if (config.apiKey.trim().isNotEmpty) {
       request.headers['Authorization'] = 'Bearer ${config.apiKey.trim()}';
     }
+    CloudUsageReservation? reservation;
     try {
-      await _usage.reserve(CloudUsageKind.imageGeneration, check: _check);
+      reservation = await _usage.reserveImageGeneration(check: _check);
       _check();
       final timer = Stopwatch()..start();
-      final stream = await _http.sendBounded(request);
+      final sending = _http.sendBounded(request);
+      reservation.commit();
+      final stream = await sending;
       final headersMs = timer.elapsedMilliseconds;
       final response = await http.Response.fromStream(stream);
       AppLogger.d(
@@ -235,6 +238,8 @@ class ImageGenerationClient {
         throw const ImageGenerationCancelled();
       }
       throw const ImageGenerationException('图片请求失败，请检查网络或服务配置');
+    } finally {
+      await reservation?.release();
     }
   }
 

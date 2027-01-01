@@ -29,6 +29,24 @@ class CloudQuotaExceededException implements Exception {
   String toString() => message;
 }
 
+/// 用量已预留，但网络请求尚未发送时可撤销这次预留。
+class CloudUsageReservation {
+  CloudUsageReservation(this._release);
+
+  Future<void> Function()? _release;
+  bool _committed = false;
+
+  /// HTTP 客户端已开始发送，请求按一次计数。
+  void commit() => _committed = true;
+
+  Future<void> release() async {
+    if (_committed) return;
+    final release = _release;
+    _release = null;
+    await release?.call();
+  }
+}
+
 /// 某一天的云服务用量快照（所有种类齐全，缺失的为 0）。
 class DailyCloudUsage {
   const DailyCloudUsage({required this.date, required this.counts});
@@ -237,6 +255,36 @@ class CloudUsageService {
       final saved = HiveBoxes.meta.get(key);
       final current = saved is int && saved >= 0 ? saved : 0;
       await HiveBoxes.meta.put(key, current + 1);
+      await _pruneCounts(HiveBoxes.meta);
+    }();
+    _tail = work.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return work;
+  }
+
+  /// 为生图 POST 做可取消的本地预留，避免并发排队后在取消时多扣计数。
+  Future<CloudUsageReservation> reserveImageGeneration({
+    void Function()? check,
+  }) async {
+    check?.call();
+    if (!_ready) return CloudUsageReservation(null);
+    final key =
+        '$_usagePrefix$dayKey:${CloudUsageKind.imageGeneration.counterKey}';
+    await _changeCount(key, 1, check: check);
+    return CloudUsageReservation(() => _changeCount(key, -1));
+  }
+
+  Future<void> _changeCount(String key, int delta, {void Function()? check}) {
+    final previous = _tail;
+    final work = () async {
+      try {
+        await previous;
+      } on Object {
+        // 失败不阻塞下一次请求。
+      }
+      check?.call();
+      final saved = HiveBoxes.meta.get(key);
+      final current = saved is int && saved >= 0 ? saved : 0;
+      await HiveBoxes.meta.put(key, (current + delta).clamp(0, 1 << 31));
       await _pruneCounts(HiveBoxes.meta);
     }();
     _tail = work.then<void>((_) {}, onError: (Object _, StackTrace _) {});

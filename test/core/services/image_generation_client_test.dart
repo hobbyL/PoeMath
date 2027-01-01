@@ -26,10 +26,12 @@ class _WaitingUsage extends CloudUsageService {
   final reached = Completer<void>();
   final proceed = Completer<void>();
   @override
-  Future<void> reserve(CloudUsageKind kind, {void Function()? check}) async {
+  Future<CloudUsageReservation> reserveImageGeneration({
+    void Function()? check,
+  }) async {
     reached.complete();
     await proceed.future;
-    await super.reserve(kind, check: check);
+    return super.reserveImageGeneration(check: check);
   }
 }
 
